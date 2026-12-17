@@ -48,7 +48,7 @@ function hostMsg(id, m, c) {
   if (m.type === 'ready') { p.ready = true; p.torch = !!m.torch; pushState(); return; }
   if (m.type === 'team' && st.phase === 'lobby') { const t = 1 - p.team; if (teamCount(t) < 4) { p.team = t; pushState(); } return; }
   if (m.type === 'shot') return hostShot(id, m.to, m.w, m.z);
-  if (m.type === 'sig' && m.id !== id && st.players[m.id] && Array.isArray(m.sig) && m.sig.length === 27) { st.players[m.id].sig = track.mergeSig(st.players[m.id].sig, m.sig.map(Number)); sigDirty = sigDirty || Date.now(); return; }
+  if (m.type === 'sig' && m.id !== id && st.players[m.id] && Array.isArray(m.sig) && m.sig.length === track.SIG_LEN && m.sig.every(v => Number.isFinite(+v))) { st.players[m.id].sig = track.mergeSig(st.players[m.id].sig, m.sig.map(Number)); sigDirty = sigDirty || Date.now(); return; }
   if (m.type === 'nade') return hostNade(id, m.to);
   if (m.type === 'med') { if (st.phase === 'play' && p.alive && p.meds > 0) { p.meds--; p.hp = Math.min(100, p.hp + 50); sendEv({ k: 'heal', to: id }); pushState(); } }
 }
@@ -242,6 +242,7 @@ async function startPlay() {
     canAct: () => { const st = S.st, m = me(); return !!(st && m && m.alive && st.phase === 'play' && gnow() >= st.startAt); },
     canHeal: () => (me()?.hp ?? 100) < 100,
     onFire: w => {
+      fireCheck();
       const lp = lock && P()[lock];
       if (lp && !friendly(lp) && (lockSrc === 'body' || w !== 'sniper' || lockScore >= .7)) send({ type: 'shot', to: lock, w, z: lockZone });
       else if (!lp && unknownTarget && Date.now() - unknownHintT > 3000) { unknownHintT = Date.now(); hud.feed('Unknown player: get their flash in view once to identify them'); }
@@ -252,7 +253,7 @@ async function startPlay() {
     onScope: on => { cam.setZoom(on ? (arsenal.cur === 'sniper' ? 3 : 1.6) : 1); }
   });
   lastBeep = -1; wasAlive = true; lock = null; lastLockId = null;
-  track.start({ now: gnow, chip: S.st.chip, fps: settings.gfx === 'saver' ? 8 : 12,
+  track.start({ now: gnow, chip: S.st.chip, gfx: settings.gfx,
     others: () => Object.values(P()).filter(p => p.id !== S.me && p.alive).map(p => ({ id: p.id, slot: p.slot, sig: p.sig })),
     sendSig: (id, sig) => send({ type: 'sig', id, sig }) });
   clearInterval(hudT); hudT = setInterval(hudLoop, 90);
@@ -264,6 +265,13 @@ function scanNade() {
   if (!nadeSet) return; const st = S.st, c = others().filter(p => !friendly(p)), t = gnow();
   for (let i = 0; i < 9; i++) { const r = detect(cam.H.t, cam.H.v[i], t, st.chip, others()); if (r.id && c.some(p => p.id === r.id)) nadeSet.add(r.id); }
 }
+// tracking: re-check the target at the moment of firing (bodies move between HUD updates; a stale lock must not hit)
+function fireCheck() {
+  track.poke();
+  const u = track.under(innerWidth / 2, innerHeight / 2), p = u && u.t.pid && P()[u.t.pid];
+  if (p && p.alive) { lock = u.t.pid; lockZone = u.zone; lockSrc = 'body'; lockScore = u.t.score; lockUntil = gnow() + 200; }
+  else if (u || track.status.amb || lockSrc === 'body') { if (!(u && !u.t.pid && lockSrc === 'flash' && lock && track.flashOK(lock))) lock = null; }
+}
 function hudLoop() {
   const st = S.st, m = me(); if (!st || st.phase !== 'play' || !m) return; const t = gnow();
   hud.tick();
@@ -272,7 +280,7 @@ function hudLoop() {
   const u = track.under(innerWidth / 2, innerHeight / 2);
   unknownTarget = !!(u && !u.t.pid);
   if (u && u.t.pid && P()[u.t.pid]?.alive) { lock = u.t.pid; lockZone = u.zone; lockSrc = 'body'; lockUntil = t + 200; lockScore = u.t.score; }
-  else if (r.id) { lock = r.id; lockZone = 'body'; lockSrc = 'flash'; lockUntil = t + 300; lockScore = r.score; }
+  else if (r.id && track.flashOK(r.id)) { lock = r.id; lockZone = 'body'; lockSrc = 'flash'; lockUntil = t + 300; lockScore = r.score; }
   else if (t > lockUntil) lock = null;
   drawTracks(u);
   if (nadeSet) scanNade();

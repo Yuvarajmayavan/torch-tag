@@ -11,6 +11,8 @@ export const setClock = f => { clock = f; };
 let beacon = () => null;                 // returns {chip, shift, clock} or null
 export const setBeacon = f => { beacon = f; torchTick(); };
 
+// time (performance.now) the newest camera frame was captured, for motion prediction in track.js
+export const frame = { t: 0 };
 // history: one time array, 9 brightness arrays (3x3 grid, cell 4 = aim box)
 export const H = { t: [], v: Array.from({ length: 9 }, () => []) };
 
@@ -96,14 +98,22 @@ function sample() {
 }
 let sampling = false, regionsFn = null;
 export const setRegions = f => { regionsFn = f; };
-// a person's hands/chest area split into 6x4 cells; the blinking phone shows up as one cell changing
-const CX = 6, CY = 4, CW = 16, rcv = document.createElement('canvas'); rcv.width = CX * CW; rcv.height = CY * CW; const rcx = rcv.getContext('2d', { willReadFrequently: true });
+// a person's hands/chest area split into 6x4 cells; the blinking phone shows up as one cell changing.
+// Each cell reports its brightest few pixels (like the aim box): a small far-away flash changes the peak a lot
+// but the cell average only a little.
+const CX = 6, CY = 4, CW = 16, PEAK = 6, rcv = document.createElement('canvas'); rcv.width = CX * CW; rcv.height = CY * CW; const rcx = rcv.getContext('2d', { willReadFrequently: true });
+const rh = new Uint16Array(CX * CY * 64);
 function sampleRegion(r, vw, vh) {
   const x0 = r.x0 * vw, y0 = r.y0 * vh, w = (r.x1 - r.x0) * vw, h = (r.y1 - r.y0) * vh; if (w < 6 || h < 6) return null;
   rcx.drawImage(video, x0, y0, w, h, 0, 0, CX * CW, CY * CW);
   const d = rcx.getImageData(0, 0, CX * CW, CY * CW).data, out = new Array(CX * CY).fill(0), W = CX * CW;
-  for (let y = 0; y < CY * CW; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4; out[((y / CW) | 0) * CX + ((x / CW) | 0)] += d[i] * 54 + d[i + 1] * 183 + d[i + 2] * 19; }
-  for (let i = 0; i < out.length; i++) out[i] = out[i] / (CW * CW * 256);
+  rh.fill(0);
+  for (let y = 0; y < CY * CW; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4; rh[(((y / CW) | 0) * CX + ((x / CW) | 0)) * 64 + ((d[i] * 54 + d[i + 1] * 183 + d[i + 2] * 19) >> 10)]++; }
+  for (let c = 0; c < out.length; c++) {
+    let acc = 0, sum = 0;
+    for (let b = 63; b >= 0 && acc < PEAK; b--) { const n = Math.min(rh[c * 64 + b], PEAK - acc); acc += n; sum += n * (b * 4 + 2); }
+    out[c] = sum / PEAK;
+  }
   return out;
 }
 export const setSampling = on => { sampling = on; if (!on) { H.t.length = 0; H.v.forEach(a => a.length = 0); } };
@@ -112,6 +122,8 @@ function loop() {
   const next = () => rv ? video.requestVideoFrameCallback(cb) : requestAnimationFrame(() => cb());
   const cb = (ts, meta) => {
     if (g !== loopGen || !S.track) return;
+    const pn = performance.now();
+    frame.t = meta && meta.captureTime && Math.abs(meta.captureTime - pn) < 800 ? meta.captureTime : meta && meta.presentationTime && pn - meta.presentationTime < 300 ? meta.presentationTime - 20 : pn - 30;
     if (sampling && video.readyState >= 2) {
       const v = sample();
       if (v) {
