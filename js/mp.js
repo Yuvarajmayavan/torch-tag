@@ -4,7 +4,7 @@ import { detect, SHIFT } from './detect.js';
 import * as cam from './cam.js';
 import * as hud from './hud.js';
 import { W, NADE, ICON, arsenal } from './hud.js';
-import { $, esc, toast, show, settings, fmt } from './ui.js';
+import { $, esc, toast, show, settings, fmt, notice } from './ui.js';
 import { sfx, vib, ac } from './audio.js';
 import * as track from './track.js';
 
@@ -139,7 +139,7 @@ export function createRoom(mode, tries = 0) {
   peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) { } });
   peer.on('error', e => {
     if (e.type === 'unavailable-id' && tries < 4) { peer.destroy(); createRoom(mode, tries + 1); return; }
-    toast('Network problem: ' + e.type); if (!S.st) leave();
+    netError(e.type); if (!S.st) leave();
   });
   toast('Creating room…');
 }
@@ -147,16 +147,20 @@ export function joinRoom(code) {
   if (typeof Peer === 'undefined') return toast('Network library failed to load. Check internet.');
   S.isHost = false; S.code = code; syncs = [];
   const peer = new Peer({ debug: 0 }); S.peer = peer;
-  const to = setTimeout(() => { if (!S.st) { toast('Could not reach room ' + code + '. Check the code, or join the same hotspot.', 4000); leave(); } }, 15000);
+  const to = setTimeout(() => { if (!S.st) { notice('Could not reach room ' + code, 'The room did not answer. Check the code with the host, or connect both phones to the same Wi-Fi or hotspot and try again.', { kind: 'err' }); leave(); } }, 15000);
   peer.on('open', () => {
     const c = peer.connect(PREFIX + code, { reliable: true, serialization: 'json' }); S.host = c;
     c.on('open', () => { c.send({ type: 'hello', name: settings.name }); clearInterval(pingT); pingT = setInterval(ping, 700); ping(); });
     c.on('data', m => { if (m.type === 'state') clearTimeout(to); try { clientMsg(m); } catch (e) { console.error(e); } });
-    c.on('close', () => { if (S.peer) { toast('Disconnected from host'); leave(); } });
+    c.on('close', () => { if (S.peer) { notice('Disconnected', 'The connection to the host was lost. The host may have left, or the internet dropped.', { kind: 'err' }); leave(); } });
   });
   peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) { } });
-  peer.on('error', e => { clearTimeout(to); toast(e.type === 'peer-unavailable' ? 'Room ' + code + ' not found' : 'Network problem: ' + e.type, 3500); leave(); });
+  peer.on('error', e => { clearTimeout(to); if (e.type === 'peer-unavailable') notice('Room ' + code + ' not found', 'No room is open with this code. Check the 4 letters with the host. The host must keep the lobby open.', { kind: 'err' }); else netError(e.type); leave(); });
   toast('Joining ' + code + '…');
+}
+function netError(type) {
+  const msg = { network: 'Could not reach the game server. Check your internet connection.', 'server-error': 'The game server is busy. Try again in a minute.', 'socket-error': 'The connection dropped. Check your internet connection.', 'socket-closed': 'The connection dropped. Check your internet connection.', 'browser-incompatible': 'This browser cannot play multiplayer. Use Chrome on Android.', 'ssl-unavailable': 'Secure connection failed. Open the game over https.' }[type];
+  notice('Connection problem', msg || 'Network problem (' + type + '). Try again, or join the same Wi-Fi or hotspot.', { kind: 'err' });
 }
 function ping() { if (S.host && S.host.open) S.host.send({ type: 'ping', t0: now() }); }
 function clientMsg(m) {
@@ -164,7 +168,7 @@ function clientMsg(m) {
   else if (m.type === 'state') onState(m.st);
   else if (m.type === 'ev') onEv(m.ev);
   else if (m.type === 'pong') { const t1 = now(), rtt = t1 - m.t0; syncs.push({ rtt, off: m.th - (m.t0 + t1) / 2 }); if (syncs.length > 20) syncs.shift(); const b = syncs.reduce((a, c) => c.rtt < a.rtt ? c : a); offset = b.off; S.rtt = b.rtt; }
-  else if (m.type === 'reject') { toast(m.why, 4000); leave(); }
+  else if (m.type === 'reject') { notice('Can\'t join this room', m.why, { kind: 'err' }); leave(); }
 }
 function send(m) { if (S.isHost) hostMsg(S.me, m, { send: x => clientMsg(x) }); else if (S.host && S.host.open) S.host.send(m); }
 export function leave() {
@@ -204,7 +208,10 @@ function renderLobby() {
   $('#bStart').textContent = ps.length < 2 ? 'NEED 2+ PLAYERS' : !teamsOk ? 'BOTH TEAMS NEED A PLAYER' : 'START MATCH';
   $('#bReady').classList.toggle('done', !!(m && m.ready));
   $('#bReady').innerHTML = m && m.ready ? (m.torch ? 'CAMERA & FLASH ARMED ✓' : 'CAMERA ON · NO FLASH FOUND') : 'ARM CAMERA & FLASH';
-  $('#lSync').textContent = S.isHost ? '' : (S.rtt ? 'Clock sync ' + Math.round(S.rtt) + ' ms' : 'Syncing…');
+  $('#lSync').textContent = S.isHost ? '' : (S.rtt ? 'PING ' + Math.round(S.rtt) + ' MS' : 'SYNCING…');
+  const nReady = ps.filter(p => p.ready).length, allReady = ps.length > 1 && nReady === ps.length, rn = $('#lReadyN'), stp = $('#lSteps');
+  if (rn) { rn.textContent = nReady + ' / ' + ps.length + ' ARMED'; rn.className = nReady === ps.length ? 'ok' : 'warn'; }
+  if (stp) { const c = stp.children; c[0].className = ps.length > 1 ? 'ok' : 'on'; c[1].className = allReady ? 'ok' : ps.length > 1 ? 'on' : ''; c[2].className = allReady ? 'on' : ''; }
 }
 export function lobbySet(k, v) {
   if (!S.isHost || !S.st || S.st.phase !== 'lobby') return;
@@ -336,16 +343,16 @@ function onEv(ev) {
   if (!S.st) return;
   if (ev.k === 'kill') hud.feed(`${nm(ev.from)} ${wicon(ev.w)} ${nm(ev.to)}${ev.out ? ' <em>OUT</em>' : ''}`);
   if (ev.to === S.me) {
-    if (ev.k === 'hit') { hud.hurt(ev.d > 30); hud.banner('', `${ev.z === 'head' ? 'HEADSHOT by' : 'Hit by'} ${esc(P()[ev.from]?.name || '?')}`, 700); }
+    if (ev.k === 'hit') { hud.hurt(ev.d > 30); hud.notify(`${ev.z === 'head' ? 'HEADSHOT BY' : 'HIT BY'} ${P()[ev.from]?.name || '?'}`, 'bad', 900); }
     if (ev.k === 'kill') { hud.hurt(true); sfx.die(); vib(500); hud.cancelActions(); }
     if (ev.k === 'spawn') { hud.refill(2, 1); sfx.reload(); hud.banner('BACK IN', 'Shield on for 2.5s', 1200); }
     if (ev.k === 'heal') sfx.heal();
   }
   if (ev.from === S.me) {
     if (ev.k === 'hit') { hud.hitMarker(ev.z === 'head' ? 'head' : 'hit'); hud.floatText(innerWidth / 2 + 30, innerHeight / 2 - 30, ev.d, ev.z === 'head' ? 'crit' : ev.z === 'legs' ? 'low' : ''); }
-    if (ev.k === 'kill') { hud.hitMarker('kill'); hud.banner(ev.out ? 'ELIMINATED' : 'TAGGED OUT', esc(P()[ev.to]?.name || ''), 1300); }
-    if (ev.k === 'block') { sfx.block(); hud.feed(`${nm(ev.to)} has a spawn shield`); }
-    if (ev.k === 'boom') hud.feed(ev.n ? `Grenade hit ${ev.n} ${ev.n === 1 ? 'enemy' : 'enemies'}` : 'Grenade missed');
+    if (ev.k === 'kill') { hud.hitMarker('kill'); hud.kill(P()[ev.to]?.name || '', { head: ev.z === 'head' }); if (ev.out) hud.banner('ELIMINATED', esc(P()[ev.to]?.name || ''), 1300); }
+    if (ev.k === 'block') { sfx.block(); hud.hitMarker('shield'); hud.notify(`${P()[ev.to]?.name || '?'} HAS A SPAWN SHIELD`, 'warn'); }
+    if (ev.k === 'boom') hud.notify(ev.n ? `GRENADE HIT ${ev.n} ${ev.n === 1 ? 'ENEMY' : 'ENEMIES'}` : 'GRENADE MISSED', ev.n ? 'ok' : '');
   }
 }
 function rows(st) {
