@@ -206,10 +206,10 @@ def calm():
     tr = Track('calm', 128, 16, 64); r = tr.rng
     CH = [(28, [52, 55, 59, 66], 40), (24, [52, 55, 59, 64], 36), (33, [52, 57, 60, 71], 45), (35, [52, 54, 59, 64], 47)]
     for bar in range(16):
-        root, voic, broot = CH[bar // 4]; q4 = bar % 4 == 0
+        root, voic, broot = CH[(bar // 2) % 4]; q4 = bar % 2 == 0      # same 2-bar chord rhythm as combat: they crossfade in harmony
         if q4:
-            tr.add('drone', drone(r, root + 12, tr.sb * 16 + .2, .5), bar, 0, 1.0, human=0)
-            tr.add('pad', pad(r, voic, tr.sb * 16 - .2, .35, 1.6, 1.6), bar)
+            tr.add('drone', drone(r, root + 12, tr.sb * 8 + .2, .5), bar, 0, 1.0, human=0)
+            tr.add('pad', pad(r, voic, tr.sb * 8 - .2, .35, 1.2, 1.4), bar)
         for s in range(0, 16, 2):
             if bar == 15 and s >= 12: break
             tr.add('pulse', bass(r, broot + (12 if s % 8 == 6 else 0), tr.sb / 2 * .8, tr.hv(.6 if s % 4 else .8), 90, 260, .3), bar, s / 4, 1.0, human=.002)
@@ -217,10 +217,10 @@ def calm():
         for s in range(2, 16, 4): tr.add('tick', tick(r, tr.hv(.4), 2100), bar, s / 4, 1.0, -.4, human=.002)
         if bar % 2 == 0:                                                       # heartbeat-like low drum
             tr.add('taiko', taiko(r, 50, .8, .8), bar, 0, 1.0, human=0); tr.add('taiko', taiko(r, 54, .5, .7), bar, .5, 1.0, human=0)
-        if bar >= 8 and q4: tr.add('trem', tremolo_strings(r, [voic[-1] + 12, voic[1] + 12], tr.sb * 16 - .3), bar)
+        if bar >= 8 and q4: tr.add('trem', tremolo_strings(r, [voic[-1] + 12, voic[1] + 12], tr.sb * 8 - .3), bar)
     for st, m in [(0, 64), (1.5, 67), (2, 71), (4, 69), (8, 64), (11, 67), (12, 64)]:
         tr.add('keys', keys(r, m + 12, .7, 3.5), 8 + int(st // 4), st % 4, 1.0, .25)
-    for b in (3, 7, 11): tr.add('fx', swell(r, tr.sb * 4, 2500), b, 0, .6, human=0)
+    for b in (3, 7, 11): tr.add('fx', swell(r, tr.sb * 4, 2500), b, 0, .6, human=0)   # into bars 4, 8, 12
     tr.add('fx', riser(r, tr.sb * 2, 400, 5000), 15, 2, .7, human=0)
     levels = dict(drone=-21, pad=-21, pulse=-22, tick=-31, taiko=-20, trem=-28, keys=-24, fx=-27)
     sends = dict(drone=.1, pad=.5, pulse=.15, tick=.25, taiko=.35, trem=.5, keys=.7, fx=.3)
