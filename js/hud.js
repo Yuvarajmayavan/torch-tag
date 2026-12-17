@@ -1,5 +1,5 @@
 // Weapons + the shared 2-thumb controls used by solo and multiplayer (landscape).
-import { $, settings, saveSettings } from './ui.js';
+import { $, esc, settings, saveSettings } from './ui.js';
 import { sfx, vib, ac } from './audio.js';
 
 export const W = {
@@ -17,7 +17,8 @@ export const ICON = {
   nade: '<svg viewBox="0 0 40 40"><ellipse cx="20" cy="24" rx="11" ry="12" fill="currentColor"/><rect x="15" y="8" width="10" height="7" rx="2" fill="currentColor"/><path d="M25 10q8-2 7 8" stroke="currentColor" stroke-width="2.5" fill="none"/></svg>'
 };
 
-const A = { cur: 'rifle', ammo: {}, reloading: null, last: 0, holding: false, nades: 3, meds: 1, cooking: 0, healing: 0, scoped: false };
+const A = { cur: 'rifle', ammo: {}, reloading: null, last: 0, holding: false, nades: 3, meds: 1, cooking: 0, healing: 0, scoped: false, bloom: 0 };
+let bloomShown = -1;
 let H = {}, vm = null, vmOwn = null, vmShared = null, vmP = null;
 export const arsenal = A;
 
@@ -38,7 +39,15 @@ export function initHud(hooks) {
   A.cur = 'rifle'; A.reloading = null; A.holding = false; A.cooking = 0; A.healing = 0; A.scoped = false;
   ORDER.forEach(w => A.ammo[w] = W[w].mag);
   A.nades = hooks.nades ?? 3; A.meds = hooks.meds ?? 1;
+  A.bloom = 0; bloomShown = -1; resetFx();
   render(); setScope(false); vmP = startGun(!!hooks.shared);
+}
+// clear every transient HUD effect (new match / respawn screen)
+function resetFx() {
+  ['#lowhp', '#vig', '#kconf', '#hitm'].forEach(s => { const e = $(s); if (e) e.className = ''; });
+  const hd = $('#hurtdir'); if (hd) hd.innerHTML = '';
+  const hn = $('#hnote'); if (hn) hn.innerHTML = '';
+  lastHp = -1; streak = 0;
 }
 export function refill(nades, meds) { ORDER.forEach(w => A.ammo[w] = W[w].mag); A.reloading = null; if (nades != null) A.nades = nades; if (meds != null) A.meds = meds; render(); }
 export function addItems(n = 0, m = 0) { A.nades += n; A.meds += m; render(); }
@@ -52,7 +61,7 @@ function shoot() {
   if (A.ammo[A.cur] <= 0) { sfx.empty(); reload(); return; }
   A.last = t; A.ammo[A.cur]--;
   sfx[A.cur](); vib(A.cur === 'rifle' ? 12 : 35);
-  vm && vm.fire(w.kick); kickX();
+  vm && vm.fire(w.kick); kickX(); A.bloom = Math.min(1, A.bloom + .18 + w.kick * .22);
   H.onFire && H.onFire(A.cur);
   if (A.ammo[A.cur] === 0) reload(); else render();
 }
@@ -84,15 +93,21 @@ export function tick() {
     if (p >= 1) { A.healing = 0; A.meds--; $('#fMed').classList.remove('cook'); sfx.heal(); H.onMed && H.onMed(); render(); }
   }
   const r = A.reloading ? 1 - (A.reloading.until - t) / W[A.reloading.w].reload : 0;
-  $('#fReload').style.setProperty('--p', r);
+  $('#fReload').style.setProperty('--p', r); if (A.reloading) $('#rring').style.setProperty('--p', r);
+  // crosshair bloom: opens while firing, settles back when you stop
+  if (A.bloom > 0) A.bloom = Math.max(0, A.bloom - (A.holding ? .02 : .06));
+  const b = Math.round(A.bloom * 20) / 20;
+  if (b !== bloomShown) { bloomShown = b; $('#xhair').style.setProperty('--b', b); }
 }
 export function cancelActions() { A.holding = false; A.cooking = 0; A.healing = 0; $('#fNade').classList.remove('cook'); $('#fMed').classList.remove('cook'); $('#fFire').classList.remove('down'); if (A.scoped) setScope(false); }
 
 function kickX() { const c = $('#xhair'); c.classList.remove('kick'); void c.offsetWidth; c.classList.add('kick'); }
 export function render() {
   const w = W[A.cur], n = A.ammo[A.cur], rel = A.reloading && A.reloading.w === A.cur;
+  const low = !rel && n <= Math.ceil(w.mag * .25);
   $('#ammoN').innerHTML = rel ? '<span class="rl">RELOADING</span>' : `${n}<small>/${w.mag}</small>`;
-  $('#ammoN').classList.toggle('low', !rel && n <= Math.ceil(w.mag * .25));
+  $('#ammoN').classList.toggle('low', low); $('#ammo').classList.toggle('low', low);
+  const play = $('#play'); play.classList.toggle('rel', !!rel); play.classList.toggle('empty', !rel && n === 0);
   $('#ammoBar').innerHTML = Array.from({ length: Math.min(w.mag, 30) }, (_, i) => `<i class="${i < (rel ? 0 : n) ? '' : 'e'}"></i>`).join('');
   $('#wchip').innerHTML = `<span class="wi">${ICON[A.cur]}</span><b>${w.name}</b>`;
   $('#relp').classList.toggle('on', !rel && n === 0);
@@ -136,28 +151,64 @@ export function bindControls() {
   addEventListener('keyup', e => { if (e.key === ' ') A.holding = false; });
 }
 
-// feedback
+// ---------------- feedback (called by solo.js and mp.js) ----------------
+// hitMarker(kind): 'hit' white X, 'head' gold X, 'kill' big red X, 'shield' blue X (silent)
 export function hitMarker(kind = 'hit') {
   const h = $('#hitm'); h.className = kind; void h.offsetWidth; h.classList.add('on');
-  (kind === 'kill' ? sfx.kill : kind === 'head' ? sfx.head : sfx.hit)();
+  const x = $('#xhair'); if (x && kind !== 'shield') { x.classList.add('hit'); clearTimeout(x._ht); x._ht = setTimeout(() => x.classList.remove('hit'), 120); }
+  if (kind !== 'shield') (kind === 'kill' ? sfx.kill : kind === 'head' ? sfx.head : sfx.hit)();   // shield: caller plays its own sound
+  if (kind === 'kill') vib(30); else if (kind === 'head') vib(12);
 }
 export function hurt(big) {
   const v = $('#vig'); v.classList.remove('on'); void v.offsetWidth; v.classList.add('on');
-  document.body.classList.remove('shake'); void document.body.offsetWidth; document.body.classList.add('shake');
+  if (!document.body.classList.contains('gfx-saver')) { document.body.classList.remove('shake'); void document.body.offsetWidth; document.body.classList.add('shake'); }
   sfx.hurt(); vib(big ? [90, 40, 90] : 60);
 }
+// damage direction: rad = where the damage came from, clockwise from straight ahead
+// (0 = in front, PI/2 = right, -PI/2 = left, PI = behind). Each call shows a red wedge for 1 s.
+export function damageFrom(rad, strength = 1) {
+  const c = $('#hurtdir'); if (!c || !isFinite(rad)) return;
+  while (c.children.length >= 4) c.firstChild.remove();
+  const i = document.createElement('i'); i.style.transform = `rotate(${rad}rad)`; i.style.opacity = Math.max(.4, Math.min(1, strength));
+  c.appendChild(i); setTimeout(() => i.remove(), 1050);
+}
+let lastHp = -1;
 export function setHp(hp, max = 100) {
-  const p = Math.max(0, hp / max * 100);
+  const p = Math.max(0, Math.min(100, hp / max * 100));
   $('#hpf').style.height = p + '%'; $('#hpn').textContent = Math.max(0, Math.ceil(hp));
-  $('#hp').classList.toggle('low', p <= 30);
+  const g = $('#hpg'); if (g) { if (p >= lastHp || lastHp < 0) { g.style.transition = 'none'; g.style.height = p + '%'; void g.offsetWidth; g.style.transition = ''; } else g.style.height = p + '%'; }
+  lastHp = p;
+  $('#hp').classList.toggle('low', p <= 30); $('#hp').classList.toggle('mid', p > 30 && p <= 55);
+  const lv = $('#lowhp'); if (lv) { lv.classList.toggle('on', p > 0 && p <= 30); lv.classList.toggle('crit', p > 0 && p <= 15); }
 }
 export function feed(html) {
   const f = $('#feed'), d = document.createElement('div'); d.innerHTML = html; f.prepend(d);
   while (f.children.length > 4) f.lastChild.remove(); setTimeout(() => d.classList.add('out'), 4200); setTimeout(() => d.remove(), 4700);
 }
-export function banner(big, small = '', ms = 1800) {
+// banner(big, small, ms, kind): kind '' (cyan) or 'warn' (amber, e.g. boss incoming)
+export function banner(big, small = '', ms = 1800, kind = '') {
   const b = $('#banner'); b.innerHTML = `${big ? `<b>${big}</b>` : ''}${small ? `<span>${small}</span>` : ''}`;
-  b.classList.remove('on'); void b.offsetWidth; b.classList.add('on'); clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove('on'), ms);
+  b.className = kind; b.style.setProperty('--bd', Math.max(700, ms) + 'ms');
+  void b.offsetWidth; b.classList.add('on'); clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove('on'), ms);
+}
+// wave(n, sub): standard wave intro banner
+export const wave = (n, sub = '') => banner('WAVE ' + n, sub, 2000);
+// kill(name, {head}): kill confirmation under the crosshair; counts quick multi-kills itself
+let streak = 0, streakT = 0;
+const STREAK = ['', '', 'DOUBLE KILL', 'TRIPLE KILL', 'MULTI KILL', 'RAMPAGE'];
+export function kill(name = '', o = {}) {
+  const k = $('#kconf'); if (!k) return;
+  const t = performance.now(); streak = t - streakT < 4000 ? streak + 1 : 1; streakT = t;
+  const st = STREAK[Math.min(streak, STREAK.length - 1)];
+  k.querySelector('b').innerHTML = `${o.head ? 'HEADSHOT' : 'ELIMINATED'}${name ? ' · ' + esc(name) : ''}${st ? `<small>${st}</small>` : ''}`;
+  k.className = o.head ? 'head' : ''; void k.offsetWidth; k.classList.add('on');
+}
+// notify(text, kind, ms): small HUD notice above the weapon panel. kind: '' | 'ok' | 'warn' | 'bad'
+export function notify(text, kind = '', ms = 2200) {
+  const c = $('#hnote'); if (!c) return;
+  const d = document.createElement('div'); d.textContent = text; if (kind) d.className = kind;
+  c.appendChild(d); while (c.children.length > 3) c.firstChild.remove();
+  setTimeout(() => d.classList.add('out'), ms); setTimeout(() => d.remove(), ms + 450);
 }
 const pool = [];
 export function floatText(x, y, text, cls = '') {
