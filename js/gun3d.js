@@ -165,7 +165,7 @@ export function createViewmodel(canvas, opts = {}) {
     if (ejectAt && now >= ejectAt) { ejectAt = 0; eject(); }
     rig.position.copy(p); rig.rotation.set(rx, ry, rz);
     // muzzle flash: bright on the first frame, then shrinks and fades within ~50 ms
-    const [fs, fl, fms] = FLASH[w], fa = (now - flashT0) / fms;
+    const FL = FLASH[w], fs = FL[0], fl = FL[1], fa = (now - flashT0) / FL[2];
     flash.visible = flame.visible = fa < 1;
     if (fa < 1) {
       const f = 1 - fa * .6;

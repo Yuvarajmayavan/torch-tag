@@ -75,6 +75,29 @@ function takeBolt(big) {
 }
 const dropBolt = b => { b.on = false; b.m.visible = false; };
 
+/* ---------- light estimation: robots take on the brightness and colour cast of the room the camera sees ---------- */
+const LE = { c: null, x: null, t: 0, k: 1, tint: new THREE.Color(1, 1, 1), sky: new THREE.Color(0xe6efff), hemi: null, key: null, ok: false };
+function sampleLight(now) {
+  if (now - LE.t < 500) return; LE.t = now;
+  const v = cam.video; if (document.body.classList.contains('nocam') || !v || !(v.readyState >= 2) || !v.videoWidth) { LE.ok = false; return; }
+  try {
+    if (!LE.c) { LE.c = document.createElement('canvas'); LE.c.width = LE.c.height = 8; LE.x = LE.c.getContext('2d', { willReadFrequently: true }); }
+    LE.x.drawImage(v, 0, 0, 8, 8); const d = LE.x.getImageData(0, 0, 8, 8).data; if (!d || d.length < 256) return;
+    let r = 0, g = 0, b = 0; for (let i = 0; i < 256; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
+    r /= 16320; g /= 16320; b /= 16320; const lum = .2126 * r + .7152 * g + .0722 * b, mx = Math.max(r, g, b, .01);
+    if (!(lum >= 0)) return;
+    LE.k = Math.max(.6, Math.min(1.45, .62 + lum * 1.25));          // dim room -> darker robots, bright room -> brighter
+    LE.tint.setRGB(.6 + .4 * r / mx, .6 + .4 * g / mx, .6 + .4 * b / mx); LE.ok = true;   // gentle colour cast (warm indoor light, daylight...)
+  } catch (e) { LE.ok = false; }
+}
+function applyLight(dt) {
+  if (!LE.hemi) return;
+  const k = LE.ok ? LE.k : 1, a = Math.min(1, dt * 1.5);
+  LE.hemi.intensity += (.85 * k - LE.hemi.intensity) * a; LE.key.intensity += (1.9 * k - LE.key.intensity) * a;
+  tmpC.copy(LE.sky); if (LE.ok) tmpC.multiply(LE.tint); LE.hemi.color.lerp(tmpC, a);
+}
+const tmpC = new THREE.Color();
+
 /* ---------- setup ---------- */
 const EL = {};
 async function init3d() {
@@ -87,8 +110,8 @@ async function init3d() {
   camera = new THREE.PerspectiveCamera(baseFov(), 1, .05, 300); rig = new THREE.Group(); rig.add(camera); scene.add(rig);
   // lighting: sky/ground ambient, a warm key from above and a cool rim light that always comes from behind the robots
   // (fixed to the camera), so their silhouettes pop out of a busy camera picture instead of looking flat
-  scene.add(new THREE.HemisphereLight(0xe6efff, 0x3a3530, .85));
-  const key = new THREE.DirectionalLight(0xfff4e6, 1.9); key.position.set(4, 10, 6); scene.add(key);
+  LE.hemi = new THREE.HemisphereLight(0xe6efff, 0x3a3530, .85); scene.add(LE.hemi);
+  const key = LE.key = new THREE.DirectionalLight(0xfff4e6, 1.9); key.position.set(4, 10, 6); scene.add(key);
   const rim = new THREE.DirectionalLight(0x9fd4ff, 1.5); rim.position.set(-2, 5, -12); camera.add(rim); camera.add(rim.target);
   makeMats(); makeBolts();
   F = createFX(scene, FLOOR); F.fx = Q.fx;
@@ -272,12 +295,14 @@ function frame() {
   if (Q.fps < 60 && now - lastDraw < 1000 / Q.fps - 2) return; lastDraw = now;
   let dt = Math.min(.05, clk.getDelta());
   if (now < G.slowT) dt *= .3;                 // brief hit-stop on kills: sells the impact
-  applyOri();
+  applyOri(); sampleLight(now); applyLight(dt);
   if (!paused && !G.over) update(dt, now);
   if (!paused) F.update(dt);
-  camera.fov += (G.fovT - camera.fov) * Math.min(1, dt * 12); camera.updateProjectionMatrix();
-  const cs = `scale(${(Math.tan(baseFov() * Math.PI / 360) / Math.tan(camera.fov * Math.PI / 360)).toFixed(3)})`;
-  if (cs !== camScale) { camScale = cs; EL.cam.style.transform = cs; }
+  if (Math.abs(G.fovT - camera.fov) > .001 || camScale === '') {
+    camera.fov += (G.fovT - camera.fov) * Math.min(1, dt * 12); camera.updateProjectionMatrix();
+    const cs = `scale(${(Math.tan(baseFov() * Math.PI / 360) / Math.tan(camera.fov * Math.PI / 360)).toFixed(3)})`;
+    if (cs !== camScale) { camScale = cs; EL.cam.style.transform = cs; }
+  }
   hud.tick();
   R.clear(); R.render(scene, camera);
   const vm = hud.viewmodel(); if (vm && !document.body.classList.contains('scoped') && vm.update()) { R.clearDepth(); R.render(vm.scene, vm.cam); }
@@ -343,7 +368,7 @@ function updateEnemy(e, dt, now) {
     if (d < 8 && Math.sin(e.ph * 20) > .95) sfx.beepFast();
     if (p.length() < 1.6) { e.alive = false; explode(tmp3.copy(p), .8, false); if (G.mode !== 'training') damagePlayer(T.dmg, p); }
   } else {
-    const [rMin, rMax] = T.range, move = d > rMax ? 1 : d < rMin ? -.6 : 0;
+    const rMin = T.range[0], rMax = T.range[1], move = d > rMax ? 1 : d < rMin ? -.6 : 0;
     const run = !T.fly && T.anim.run && d > rMax + 5 && !e.shots;
     p.addScaledVector(tmp, move * T.speed * (run ? 1.9 : 1) * dt);
     // sideways movement: drones drift all the time, walkers sidestep in short bursts (no sliding while standing)
