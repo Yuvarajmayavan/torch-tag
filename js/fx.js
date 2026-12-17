@@ -43,40 +43,63 @@ export function makeTextures() {
   return TX;
 }
 
-/* ---------- billboard sprites with colour ramp, drag, spin and start delay ---------- */
+/* ---------- billboards with colour ramp, drag, spin and start delay: one instanced draw call per pool ----------
+   (was one THREE.Sprite per particle: up to ~160 draw calls and 160 matrix updates per frame in a big fight) */
+const BB_VS = `attribute vec3 iPos; attribute vec4 iCol; attribute vec2 iSR;
+varying vec2 vUv; varying vec4 vCol;
+void main() {
+  vUv = uv; vCol = iCol;
+  vec4 mv = modelViewMatrix * vec4(iPos, 1.0);
+  float c = cos(iSR.y), s = sin(iSR.y); vec2 p = position.xy * iSR.x;
+  mv.xy += vec2(c * p.x - s * p.y, s * p.x + c * p.y);
+  gl_Position = projectionMatrix * mv;
+}`;
+const BB_FS = `uniform sampler2D map; varying vec2 vUv; varying vec4 vCol;
+void main() {
+  vec4 t = texture2D(map, vUv);
+  gl_FragColor = vec4(vCol.rgb * t.rgb, vCol.a * t.a);
+  #include <colorspace_fragment>
+}`;
 class SpritePool {
-  constructor(scene, map, blending, n) {
-    this.list = []; this.i = 0; this.live = 0;
-    for (let k = 0; k < n; k++) {
-      const m = new THREE.SpriteMaterial({ map, blending, depthWrite: false, transparent: true, toneMapped: false, fog: false });
-      const s = new THREE.Sprite(m); s.visible = false; scene.add(s);
-      this.list.push({ s, t: 1, life: 1, on: false, v: new V(), c0: new THREE.Color(), c1: new THREE.Color(), s0: 1, s1: 1, a0: 1, rs: 0, drag: 0, up: 0, delay: 0 });
-    }
+  constructor(scene, map, blending, n, order = 0) {
+    this.list = []; this.i = 0; this.live = 0; this.n = n;
+    const quad = new THREE.PlaneGeometry(1, 1), g = new THREE.InstancedBufferGeometry();
+    g.index = quad.index; g.setAttribute('position', quad.attributes.position); g.setAttribute('uv', quad.attributes.uv);
+    this.aP = new Float32Array(n * 3); this.aC = new Float32Array(n * 4); this.aS = new Float32Array(n * 2);
+    const att = (arr, k) => new THREE.InstancedBufferAttribute(arr, k).setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('iPos', this.bP = att(this.aP, 3)); g.setAttribute('iCol', this.bC = att(this.aC, 4)); g.setAttribute('iSR', this.bS = att(this.aS, 2));
+    g.instanceCount = 0; this.geo = g;
+    const mat = new THREE.ShaderMaterial({ uniforms: { map: { value: map } }, vertexShader: BB_VS, fragmentShader: BB_FS, blending, transparent: true, depthWrite: false, toneMapped: false });
+    this.mesh = new THREE.Mesh(g, mat); this.mesh.frustumCulled = false; this.mesh.visible = false; this.mesh.renderOrder = order; scene.add(this.mesh);
+    for (let k = 0; k < n; k++) this.list.push({ p: new V(), t: 1, life: 1, on: false, v: new V(), c0: new THREE.Color(), c1: new THREE.Color(), s0: 1, s1: 1, a0: 1, rs: 0, rot: 0, drag: 0, up: 0 });
   }
   // o: { life, v, s0, s1, a0, c, c1, rs (spin), drag, up (buoyancy), delay }
   emit(p, o) {
-    const it = this.list[this.i++ % this.list.length];
+    const it = this.list[this.i++ % this.n];
     it.t = -(o.delay || 0); it.life = o.life; it.s0 = o.s0; it.s1 = o.s1; it.a0 = o.a0 ?? 1; it.rs = o.rs ?? rnd() * 2; it.drag = o.drag || 0; it.up = o.up || 0;
     if (o.v) it.v.copy(o.v); else it.v.set(0, 0, 0);
     it.c0.set(o.c ?? 0xffffff); it.c1.set(o.c1 ?? o.c ?? 0xffffff);
-    it.s.position.copy(p); it.s.material.rotation = Math.random() * 6.283; it.s.material.color.copy(it.c0); it.s.material.opacity = 0;
-    it.s.scale.setScalar(o.s0); it.s.visible = it.t >= 0; if (!it.on) { it.on = true; this.live++; }
+    it.p.copy(p); it.rot = Math.random() * 6.283;
+    if (!it.on) { it.on = true; this.live++; }
   }
   update(dt) {
-    if (!this.live) return;
-    for (const it of this.list) {
-      if (!it.on) continue;
+    if (!this.live) { if (this.mesh.visible) { this.mesh.visible = false; this.geo.instanceCount = 0; } return; }
+    const P = this.aP, C = this.aC, S = this.aS; let j = 0;
+    for (let i = 0; i < this.n; i++) {
+      const it = this.list[i]; if (!it.on) continue;
       it.t += dt; if (it.t < 0) continue;
-      const k = it.t / it.life; if (k >= 1) { it.s.visible = false; it.on = false; this.live--; continue; }
-      it.s.visible = true;
+      const k = it.t / it.life; if (k >= 1) { it.on = false; this.live--; continue; }
       if (it.drag) it.v.multiplyScalar(Math.max(0, 1 - it.drag * dt));
-      it.v.y += it.up * dt; it.s.position.addScaledVector(it.v, dt);
-      const e = 1 - Math.pow(1 - k, 3); it.s.scale.setScalar(it.s0 + (it.s1 - it.s0) * e);
-      const m = it.s.material; m.rotation += it.rs * dt; m.color.copy(it.c0).lerp(it.c1, Math.min(1, k * 1.6));
-      m.opacity = it.a0 * Math.min(1, it.t * 30) * (1 - k * k);
+      it.v.y += it.up * dt; it.p.addScaledVector(it.v, dt); it.rot += it.rs * dt;
+      const e = 1 - Math.pow(1 - k, 3), m = Math.min(1, k * 1.6), a = it.a0 * Math.min(1, it.t * 30) * (1 - k * k);
+      P[j * 3] = it.p.x; P[j * 3 + 1] = it.p.y; P[j * 3 + 2] = it.p.z;
+      C[j * 4] = it.c0.r + (it.c1.r - it.c0.r) * m; C[j * 4 + 1] = it.c0.g + (it.c1.g - it.c0.g) * m; C[j * 4 + 2] = it.c0.b + (it.c1.b - it.c0.b) * m; C[j * 4 + 3] = a;
+      S[j * 2] = it.s0 + (it.s1 - it.s0) * e; S[j * 2 + 1] = it.rot; j++;
     }
+    this.geo.instanceCount = j; this.mesh.visible = j > 0;
+    if (j) { this.bP.needsUpdate = true; this.bC.needsUpdate = true; this.bS.needsUpdate = true; }
   }
-  clear() { for (const it of this.list) { it.s.visible = false; it.on = false; } this.live = 0; }
+  clear() { for (const it of this.list) it.on = false; this.live = 0; this.geo.instanceCount = 0; this.mesh.visible = false; }
 }
 
 /* ---------- sparks / embers: one draw call, colour fades with life ---------- */
@@ -91,13 +114,14 @@ class Sparks {
     this.pts.frustumCulled = false; scene.add(this.pts); for (let i = 0; i < n; i++) this.pos[i * 3 + 1] = -999;
     this.c = new THREE.Color();
   }
-  // o: { life (s), color, grav }
+  // o: { life (s), color, grav, dir (unit vector: spray mostly this way), cone (0..1 spread around dir) }
   emit(p, n, speed = 6, up = 2, o = {}) {
-    const c = this.c.set(o.color ?? 0xffc870), life = o.life ?? .45, grav = o.grav ?? 12;
+    const c = this.c.set(o.color ?? 0xffc870), life = o.life ?? .45, grav = o.grav ?? 12, d = o.dir, cone = o.cone ?? .6;
     for (let k = 0; k < n; k++) {
       const i = this.i++ % this.n, j = i * 3;
       this.pos[j] = p.x; this.pos[j + 1] = p.y; this.pos[j + 2] = p.z;
-      this.vel[j] = rnd() * speed; this.vel[j + 1] = Math.random() * up + rnd() * speed * .5; this.vel[j + 2] = rnd() * speed;
+      if (d) { const f = speed * (.35 + Math.random() * .65); this.vel[j] = d.x * f + rnd() * speed * cone; this.vel[j + 1] = d.y * f + rnd() * speed * cone + Math.random() * up; this.vel[j + 2] = d.z * f + rnd() * speed * cone; }
+      else { this.vel[j] = rnd() * speed; this.vel[j + 1] = Math.random() * up + rnd() * speed * .5; this.vel[j + 2] = rnd() * speed; }
       const l = life * (.55 + Math.random() * .9); this.life[i] = this.life0[i] = l; this.grav[i] = grav;
       const w = .75 + Math.random() * .25; this.base[j] = c.r * w; this.base[j + 1] = c.g * w; this.base[j + 2] = c.b * w;
     }
@@ -276,9 +300,9 @@ export function createFX(scene, floorY) {
   makeTextures();
   const F = {
     floor: floorY,
-    fire: new SpritePool(scene, TX.fire, THREE.AdditiveBlending, 64),
-    smoke: new SpritePool(scene, TX.smoke, THREE.NormalBlending, 56),
-    glow: new SpritePool(scene, TX.glow, THREE.AdditiveBlending, 44),
+    smoke: new SpritePool(scene, TX.smoke, THREE.NormalBlending, 64, 1),
+    fire: new SpritePool(scene, TX.fire, THREE.AdditiveBlending, 72, 2),
+    glow: new SpritePool(scene, TX.glow, THREE.AdditiveBlending, 64, 3),
     spark: new Sparks(scene, TX.glow, 480),
     debris: new Debris(scene, 72),
     streak: new Streaks(scene, 40),
@@ -290,6 +314,15 @@ export function createFX(scene, floorY) {
   F.spark.floor = floorY;
   const P = new V(), VV = new V();
   F.update = dt => { F.fire.update(dt); F.smoke.update(dt); F.glow.update(dt); F.spark.update(dt); F.debris.update(dt, F.floor); F.streak.update(dt); F.beam.update(dt); F.ring.update(dt); F.scorch.update(dt); };
+  // loading-time warm-up: put one of every effect on screen so the first real explosion draws with everything ready
+  F.warm = on => {
+    if (!on) return;
+    P.set(0, 0, -6);
+    F.fire.emit(P, { life: 1, s0: .2, s1: .2 }); F.smoke.emit(P, { life: 1, s0: .2, s1: .2 }); F.glow.emit(P, { life: 1, s0: .2, s1: .2 });
+    F.spark.emit(P, 4, 1, 1); F.debris.emit(P, 2, .3); VV.set(0, 0, -8); F.streak.tracer(P, VV); F.streak.trail(P, VV);
+    P.y = F.floor; F.beam.emit(P, .3, 1); F.ring.emit(P, .5); F.scorch.emit(P, .5);
+    F.update(.001);
+  };
   F.clear = () => { F.fire.clear(); F.smoke.clear(); F.glow.clear(); F.spark.clear(); F.debris.clear(); F.streak.clear(); F.beam.clear(); F.ring.clear(); F.scorch.clear(); };
   // big explosion: flash, white-hot fireball cooling to red, sooty smoke column, embers, debris, floor ring + scorch
   F.explode = (p, size = 1) => {
@@ -316,14 +349,23 @@ export function createFX(scene, floorY) {
       if (q >= .8) { P.y = F.floor + .015; F.scorch.emit(P, 2.2 * size, { life: 4, a0: .85 }); }
     }
   };
-  // a bullet hitting armour: hot sparks, tiny flash, sometimes a chip and a puff
-  F.impact = (p, kind = 'metal') => {
-    if (kind === 'shield') { F.spark.emit(p, 6, 3, 2, { color: 0x66ccff, life: .35, grav: 4 }); F.glow.emit(p, { life: .2, s0: .3, s1: .9, c: 0x66ccff }); return; }
+  // a bullet hitting armour. dir = the bullet's direction: sparks ricochet back off the plate toward the shooter,
+  // a white-hot glint flashes on the panel, a chip of paint / smoke now and then. kind: 'metal' | 'head' | 'shield'
+  const BACK = new V();
+  F.impact = (p, kind = 'metal', dir = null) => {
+    if (dir) BACK.copy(dir).multiplyScalar(-1);
+    if (kind === 'shield') { F.spark.emit(p, 6, 3, 2, { color: 0x66ccff, life: .35, grav: 4, dir: dir ? BACK : null, cone: .9 }); F.glow.emit(p, { life: .2, s0: .3, s1: .9, c: 0x66ccff }); return; }
     const head = kind === 'head';
-    F.spark.emit(p, head ? 14 : 8, head ? 7 : 5, 2.5, { life: .4, color: head ? 0xffe0a0 : 0xffc070 });
-    F.glow.emit(p, { life: .07, s0: head ? .5 : .3, s1: head ? 1 : .6, c: 0xfff0d0 });
+    F.spark.emit(p, head ? 16 : 10, head ? 8 : 6, 2.5, { life: head ? .5 : .4, color: head ? 0xffe0a0 : 0xffc070, dir: dir ? BACK : null, cone: .55 });
+    F.glow.emit(p, { life: .09, s0: head ? .7 : .45, s1: head ? 1.3 : .8, c: head ? 0xfff0b0 : 0xfff4e0 });          // glint on the plate
+    F.glow.emit(p, { life: .22, s0: .2, s1: head ? .7 : .45, c: head ? 0xffb030 : 0xff8a30, a0: .6 });             // the plate glowing hot for a moment
     if (Math.random() < .35 * F.fx) F.smoke.emit(p, { life: .55, s0: .12, s1: .55, v: VV.set(rnd() * .4, .5, rnd() * .4), c: 0x55565a, c1: 0x8a8a8e, a0: .45, drag: 2 });
-    if (Math.random() < .18 * F.fx) F.debris.emit(p, 1, .15);
+    if (Math.random() < (head ? .4 : .18) * F.fx) F.debris.emit(p, 1, .15);
+  };
+  // electrical short on a damaged robot: a few blue-white sparks and a flicker (cheap; called every so often)
+  F.zap = (p, size = 1) => {
+    F.spark.emit(p, Math.max(2, Math.round(5 * F.fx * size)), 3.5 * size, 2, { life: .3, color: Math.random() < .5 ? 0xbfe8ff : 0xffd890, grav: 8 });
+    F.glow.emit(p, { life: .08, s0: .15 * size, s1: .5 * size, c: 0x9fd8ff, a0: .9 });
   };
   // dust kicked up from the floor (missed shots, footsteps)
   F.dust = (p, size = 1) => {

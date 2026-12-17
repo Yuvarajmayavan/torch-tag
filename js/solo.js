@@ -5,12 +5,16 @@ import * as cam from './cam.js';
 import * as hud from './hud.js';
 import { W, NADE, arsenal } from './hud.js';
 import { loadModel, envFor, quality } from './assets.js';
-import { $, settings, store, show, toast } from './ui.js';
+import { $, settings, store, show, toast, loadingOn } from './ui.js';
 import { sfx, vib, humLevel } from './audio.js';
 import { createFX, makeTextures, TX } from './fx.js';
+import { createPacer } from './pace.js';
+import { createOrient } from './orient.js';
+import { prewarm } from './warm.js';
 
-let R, scene, camera, rig, clk, raf = 0, G = null, F = null, paused = false, grid = null, Q = quality('balanced'), lastDraw = 0;
-const V = THREE.Vector3, tmp = new V(), tmp2 = new V(), tmp3 = new V(), FWD = new V(0, 0, -1), WHITE = new THREE.Color(1, 1, 1), CYAN = new THREE.Color(0x4fd0ff), HOT = new THREE.Color(0xff5a14);
+let R, scene, camera, rig, raf = 0, G = null, F = null, paused = false, grid = null, Q = quality('balanced'), PC = null, warmed = false, hiddenStop = false;
+const ORI = createOrient();
+const V = THREE.Vector3, tmp = new V(), tmp2 = new V(), tmp3 = new V(), FWD = new V(0, 0, -1), WHITE = new THREE.Color(1, 1, 1), GOLD = new THREE.Color(1, .78, .3), CYAN = new THREE.Color(0x4fd0ff), HOT = new THREE.Color(0xff5a14);
 const EYE = 1.5, FLOOR = -EYE;
 const MODELS = {}, BOX = {}, POOL = {};
 const rnd = () => Math.random() - .5;
@@ -32,6 +36,10 @@ const TYPES = {
   titan:  { model: 'Enemy_Trilobite', scale: 3, tint: 0x8a0018, hp: 1800, speed: .75, range: [10, 14], fire: 1.5, dmg: 12, score: 3000, boss: true, big: true, walk: 1.0,
             guns: ['GunL', 'GunR'], gunLen: .68, feet: ['FootL', 'FootR'], hits: TRILO_HITS, muzzle: [0, 2.2, 1.05], anim: { idle: 'Idle', move: 'Walk', attack: 'AttackAuto', hit: 'Hit', die: 'TurnOff' } }
 };
+// every type gets the same fields in the same order: one object shape, so the per-frame code stays fast (monomorphic)
+const TDEF = { model: '', scale: 1, tint: 0, hp: 1, speed: 1, range: null, fire: 0, dmg: 0, score: 0, fly: false, kamikaze: false, big: false, boss: false, eye: 0, walk: 1, run: 0,
+  guns: null, gunLen: 0, feet: null, hits: null, muzzle: null, anim: null, top: 0, cy: 0, cz: 0, foot: 0 };
+for (const k in TYPES) { const t = {}; for (const f in TDEF) t[f] = f in TYPES[k] ? TYPES[k][f] : TDEF[f]; TYPES[k] = t; }
 const ZONE = { 1: 2.2, 0: 1, '-1': .6 };
 // match the phone camera: ~66 degrees across the screen in landscape
 function baseFov() { const a = innerWidth / innerHeight; return a >= 1 ? 2 * Math.atan(Math.tan(33 * Math.PI / 180) / a) * 180 / Math.PI : 62; }
@@ -62,27 +70,38 @@ function makeBolts() {
   if (BOLTS.length) return;
   for (let i = 0; i < 28; i++) {
     const m = new THREE.Group(), core = new THREE.Mesh(GEO.core, M.core), gl = new THREE.Sprite(M.glowR), tr = new THREE.Mesh(GEO.trail, M.trailR);
-    m.add(core, gl, tr); m.visible = false; scene.add(m);
+    m.add(core, gl, tr);            // in the scene only while flying (fewer objects to update every frame)
     BOLTS.push({ m, core, gl, tr, v: new V(), from: new V(), on: false, big: false, life: 0, dmg: 0 });
   }
 }
 function takeBolt(big) {
-  let b = BOLTS.find(x => !x.on); if (!b) { b = BOLTS[0]; }
+  let b = null; for (const x of BOLTS) if (!x.on) { b = x; break; } if (!b) b = BOLTS[0];
+  if (!b.m.parent) scene.add(b.m);
   b.on = true; b.big = big; b.m.visible = true;
   b.core.scale.setScalar(big ? 1.8 : 1); b.gl.material = big ? M.glowO : M.glowR; b.gl.scale.setScalar(big ? 1.1 : .6);
   b.tr.material = big ? M.trailO : M.trailR; b.tr.scale.set(big ? 1.8 : 1, big ? 1.8 : 1, big ? 2.4 : 1.7);
   return b;
 }
-const dropBolt = b => { b.on = false; b.m.visible = false; };
+const dropBolt = b => { b.on = false; if (b.m.parent) scene.remove(b.m); };
 
 /* ---------- light estimation: robots take on the brightness and colour cast of the room the camera sees ---------- */
-const LE = { c: null, x: null, t: 0, k: 1, tint: new THREE.Color(1, 1, 1), sky: new THREE.Color(0xe6efff), hemi: null, key: null, ok: false };
+const LE = { c: null, x: null, t: 0, busy: false, bm: null, k: 1, tint: new THREE.Color(1, 1, 1), sky: new THREE.Color(0xe6efff), hemi: null, key: null, ok: false };
+// reading the video back to the CPU is a stall on many phones: shrink it off the main thread (createImageBitmap) and
+// only read an 8x8 picture, twice a second
 function sampleLight(now) {
-  if (now - LE.t < 500) return; LE.t = now;
+  if (now - LE.t < 600 || LE.busy) return; LE.t = now;
   const v = cam.video; if (document.body.classList.contains('nocam') || !v || !(v.readyState >= 2) || !v.videoWidth) { LE.ok = false; return; }
   try {
     if (!LE.c) { LE.c = document.createElement('canvas'); LE.c.width = LE.c.height = 8; LE.x = LE.c.getContext('2d', { willReadFrequently: true }); }
-    LE.x.drawImage(v, 0, 0, 8, 8); const d = LE.x.getImageData(0, 0, 8, 8).data; if (!d || d.length < 256) return;
+    if (typeof createImageBitmap === 'function' && LE.bm !== false) {
+      LE.busy = true;
+      createImageBitmap(v, { resizeWidth: 8, resizeHeight: 8, resizeQuality: 'low' }).then(bm => { LE.busy = false; LE.x.drawImage(bm, 0, 0); bm.close && bm.close(); readLight(); }, () => { LE.busy = false; LE.bm = false; });
+    } else { LE.x.drawImage(v, 0, 0, 8, 8); readLight(); }
+  } catch (e) { LE.ok = false; LE.busy = false; }
+}
+function readLight() {
+  try {
+    const d = LE.x.getImageData(0, 0, 8, 8).data; if (!d || d.length < 256) return;
     let r = 0, g = 0, b = 0; for (let i = 0; i < 256; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
     r /= 16320; g /= 16320; b /= 16320; const lum = .2126 * r + .7152 * g + .0722 * b, mx = Math.max(r, g, b, .01);
     if (!(lum >= 0)) return;
@@ -102,7 +121,7 @@ const tmpC = new THREE.Color();
 const EL = {};
 async function init3d() {
   makeTextures(); makeGeo(); Q = quality(settings.gfx);
-  if (R) { R.setPixelRatio(Q.dpr); F.fx = Q.fx; resize(); return; }
+  if (R) { R.setPixelRatio(Q.dpr); F.fx = Q.fx; resize(); newPacer(); return; }
   for (const id of ['tLeft', 'tWave', 'tScore', 'combo', 'cam', 'dmgdir', 'boss', 'bossf']) EL[id] = $('#' + id);
   R = new THREE.WebGLRenderer({ canvas: $('#three'), alpha: true, antialias: Q.aa, powerPreference: 'default' });
   R.setPixelRatio(Q.dpr); R.outputColorSpace = THREE.SRGBColorSpace; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.1; R.autoClear = false;
@@ -117,38 +136,59 @@ async function init3d() {
   F = createFX(scene, FLOOR); F.fx = Q.fx;
   G = { flashL: new THREE.PointLight(0xffb060, 0, 40, 1.6) }; scene.add(G.flashL);
   grid = new THREE.GridHelper(120, 60, 0x2ef2ff, 0x1d3550); grid.position.y = FLOOR; grid.material.transparent = true; grid.material.opacity = .3; scene.add(grid);
-  addEventListener('resize', resize); resize();
-  addEventListener('deviceorientation', e => { if (e.alpha == null) return; ori.a = e.alpha; ori.b = e.beta; ori.g = e.gamma; ori.ok = true; });
+  addEventListener('resize', resize); resize(); newPacer();
+  document.addEventListener('visibilitychange', onVisibility);
+  const lf = +new URLSearchParams(location.search).get('lag'); if (lf >= 0 && /[?&]lag=/.test(location.search)) ORI.lagFixed = lf;   // tuning aid: ?lag=ms
+  if (/[?&]perf\b/.test(location.search)) perfHud();
   const el = $('#dragzone'); let px = null, py = null;
   el.addEventListener('pointerdown', e => { px = e.clientX; py = e.clientY; });
   el.addEventListener('pointermove', e => {
     if (px == null || document.body.dataset.mode !== 'solo') return;
     const k = .0045 * settings.sens * (camera.fov / baseFov());
-    if (ori.ok) rig.rotation.y += (e.clientX - px) * k;
+    if (ORI.ok) rig.rotation.y += (e.clientX - px) * k;
     else { look.yaw += (e.clientX - px) * k; look.pitch = Math.max(-1.3, Math.min(1.3, look.pitch + (e.clientY - py) * k)); }
     px = e.clientX; py = e.clientY;
   });
   addEventListener('pointerup', () => px = null);
 }
 function resize() { if (!R) return; R.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; if (G) G.fovT = zoomFov(G.zoom || 1); camera.updateProjectionMatrix(); const vm = hud.viewmodel(); vm && vm.resize(); }
-const ori = { a: 0, b: 0, g: 0, ok: false }, look = { yaw: 0, pitch: 0 };
-const zee = new V(0, 0, 1), eul = new THREE.Euler(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(-Math.sqrt(.5), 0, 0, Math.sqrt(.5));
-function applyOri() {
-  if (ori.ok) {
-    const D = Math.PI / 180, so = (screen.orientation?.angle || 0) * D;
-    eul.set(ori.b * D, ori.a * D, -ori.g * D, 'YXZ'); camera.quaternion.setFromEuler(eul); camera.quaternion.multiply(q1); camera.quaternion.multiply(q0.setFromAxisAngle(zee, -so));
-  } else camera.rotation.set(look.pitch, look.yaw, 0, 'YXZ');
+const look = { yaw: 0, pitch: 0 };
+const screenDeg = () => (screen.orientation && screen.orientation.angle) || +window.orientation || 0;
+// phone pose -> camera (see orient.js: timestamped readings, interpolation, camera-delay matching, light filtering)
+function applyOri(ts, dt) {
+  if (!ORI.get(ts, dt, screenDeg(), camera.quaternion)) camera.rotation.set(look.pitch, look.yaw, 0, 'YXZ');
 }
-export function recenter() { applyOri(); tmp.copy(FWD).applyQuaternion(camera.quaternion); rig.rotation.y = -Math.atan2(-tmp.x, -tmp.z); toast('View centred'); }
+// frame pacing + dynamic resolution (pace.js); the renderer follows the pacer's pixel ratio
+function newPacer() {
+  PC = createPacer({ cap: Q.fps, minFps: Q.fps >= 60 ? 30 : 24, dprMax: Q.dpr, dprMin: Math.min(Q.dpr, Q.dprMin), onChange: d => { if (R) R.setPixelRatio(d); } });
+}
+// stop drawing while the tab is hidden (the browser also stops rAF, but this frees the sensors and the camera-frame hook)
+function onVisibility() {
+  if (document.hidden) { if (raf) { cancelAnimationFrame(raf); raf = 0; hiddenStop = true; } ORI.stop(); }
+  else if (hiddenStop) { hiddenStop = false; if (G && !G.over && document.body.dataset.mode === 'solo') { ORI.start(); ORI.reset(); PC.reset(performance.now()); raf = requestAnimationFrame(frame); } }
+}
+// the camera picture is shown ~50-120 ms after it was taken; tell orient.js so the 3D view can be held back to match
+let vfcOn = false;
+function watchVideo() {
+  const v = cam.video; if (vfcOn || !v || typeof v.requestVideoFrameCallback !== 'function') return; vfcOn = true;
+  const cb = (now, m) => {
+    if (m && m.captureTime > 0 && m.expectedDisplayTime > 0) ORI.videoLatency(Math.min(120, m.expectedDisplayTime - m.captureTime));
+    if (vfcOn) v.requestVideoFrameCallback(cb);
+  };
+  v.requestVideoFrameCallback(cb);
+}
+export function recenter() { applyOri(performance.now(), 1); tmp.copy(FWD).applyQuaternion(camera.quaternion); rig.rotation.y = -Math.atan2(-tmp.x, -tmp.z); toast('View centred'); }
 const camYaw = () => { camera.getWorldDirection(tmp); return Math.atan2(-tmp.x, -tmp.z); };
 function panOf(p) { camera.getWorldDirection(tmp2); const rx = -tmp2.z, rz = tmp2.x, l = Math.hypot(rx, rz) || 1, pl = p.length() || 1; return (p.x * rx + p.z * rz) / l / pl; }
 function shake() { document.body.classList.remove('shake'); void document.body.offsetWidth; document.body.classList.add('shake'); }
 
 /* ---------- enemy bodies: built once per type, reused after death (no model cloning mid-fight) ---------- */
 function body(type) {
-  const T = TYPES[type], pool = POOL[type] || (POOL[type] = []);
-  if (pool.length) return pool.pop();
-  const src = MODELS[T.model], g = new THREE.Group(), model = skClone(src.scene); g.add(model);
+  const pool = poolOf(type);
+  return pool.length ? pool.pop() : build(type);
+}
+function build(type) {
+  const T = TYPES[type], src = MODELS[T.model], g = new THREE.Group(), model = skClone(src.scene); g.add(model);
   const b = { g, model, mats: [], actions: {}, mixer: new THREE.AnimationMixer(model), guns: [], feet: [], eye: null, eyeS: 0 };
   model.traverse(o => {
     if (!o.isMesh) return;
@@ -165,13 +205,38 @@ function body(type) {
     s.position.set(0, -.03, .42); b.eyeS = .32; s.scale.setScalar(b.eyeS); bone.add(s); b.eye = s;
   }
   b.sh = new THREE.Mesh(GEO.plane, M.shadow.clone()); b.sh.renderOrder = -1;
+  // skinned bounding spheres now (bind pose, with room for the animations), not on the first frame the robot is drawn
+  model.updateMatrixWorld(true);
+  model.traverse(o => { if (o.isSkinnedMesh) { o.computeBoundingSphere(); o.boundingSphere.radius *= 1.2; } });
+  // play every clip once so the mixer's property bindings exist before the fight
+  for (const k in b.actions) b.actions[k].play();
+  b.mixer.update(1 / 60); b.mixer.stopAllAction();
   return b;
+}
+// shield bubble: one per body, kept with it (a disposed material frees its shader, and the next shield would compile it again)
+function shieldMesh(b) {
+  if (!b.shieldM) b.shieldM = new THREE.Mesh(GEO.sph, new THREE.MeshBasicMaterial({ map: TX.hex, color: 0x3aa8ff, transparent: true, opacity: .3, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+  return b.shieldM;
+}
+function dropShield(e) { if (e.shield) { e.g.remove(e.shield.m); e.shield = null; } }
+// robot bodies to have ready before the first wave, and how many of each to keep built for the next one
+const PREBUILD = { drone: 3, wasp: 3, walker: 4, brute: 2, titan: 1 };
+function poolOf(type) { return POOL[type] || (POOL[type] = []); }
+// between waves: build at most one missing body per frame for the wave that is coming (no long frame at spawn time)
+function topUp() {
+  if (!G.need) return;
+  for (const t in G.need) if (poolOf(t).length < G.need[t]) { poolOf(t).push(build(t)); return; }
+  G.need = null;
+}
+function needFor(list) {
+  const n = {}; for (const t of list) n[t] = Math.min(10, (n[t] || 0) + 1);
+  return n;
 }
 function release(e) {
   if (e.released) return; e.released = true;           // an enemy can sit in both lists for one frame after a kill
   scene.remove(e.g, e.sh);
-  if (e.shield) { e.g.remove(e.shield.m); e.shield.m.material.dispose(); e.shield = null; }
-  const pool = POOL[e.type] || (POOL[e.type] = []); if (pool.length < 10) pool.push(e.b);
+  dropShield(e);
+  const pool = poolOf(e.type); if (pool.length < 12) pool.push(e.b);
 }
 function resetBody(b) {
   b.mixer.stopAllAction();
@@ -185,8 +250,8 @@ function spawn(type, yaw, dist) {
   const T = TYPES[type], b = body(type); resetBody(b);
   const e = { type, T, b, g: b.g, model: b.model, mixer: b.mixer, actions: b.actions, mats: b.mats, sh: b.sh, guns: b.guns, feet: b.feet, eye: b.eye,
     hp: T.hp * (1 + (G.wave - 1) * .06), fireT: T.fire * (.6 + Math.random() * .8), ph: Math.random() * 9, alive: true, flash: 0, hitT: -9,
-    base: null, once: null, dieA: null, fl: 0, flv: 0, flz: 0, vx: 0, vz: 0, px: 0, pz: 0, lat: 0, strafe: 0, strafeT: 1 + Math.random() * 2, gi: 0, shots: 0, shotAt: 0, aim: new V(), emOn: true, sparkT: 0 };
-  e.max = e.hp; e.t0 = e.ph;
+    base: null, once: null, dieA: null, fl: 0, flv: 0, flz: 0, vx: 0, vz: 0, px: 0, pz: 0, lat: 0, strafe: 0, strafeT: 1 + Math.random() * 2, gi: 0, shots: 0, shotAt: 0, aim: new V(), emOn: true, sparkT: 0, animDt: 0, animSkip: 0, hpShow: 0, hpLag: 0, lagT: 0, zapT: 1, punch: 0, flashC: WHITE };
+  e.max = e.hp; e.t0 = e.ph; e.hpShow = e.hpLag = e.hp;
   baseAnim(e, 'idle');
   const y = T.fly ? -.4 + Math.random() * 2.4 : FLOOR;
   const g = e.g; g.position.set(-Math.sin(yaw) * dist, y, -Math.cos(yaw) * dist); e.baseY = y; e.dir = Math.random() < .5 ? 1 : -1; e.px = g.position.x; e.pz = g.position.z;
@@ -207,9 +272,8 @@ function spawn(type, yaw, dist) {
   return e;
 }
 function addShield(e, hp) {
-  const b = BOX[e.T.model], size = b.getSize(tmp3), c = b.getCenter(new V());
-  const mat = new THREE.MeshBasicMaterial({ map: TX.hex, color: 0x3aa8ff, transparent: true, opacity: .3, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
-  const m = new THREE.Mesh(GEO.sph, mat); m.scale.setScalar(Math.max(size.x, size.y, size.z) * .62 * e.T.scale); m.position.copy(c).multiplyScalar(e.T.scale);
+  const b = BOX[e.T.model], size = b.getSize(tmp3), m = shieldMesh(e.b);
+  m.scale.setScalar(Math.max(size.x, size.y, size.z) * .62 * e.T.scale); b.getCenter(m.position).multiplyScalar(e.T.scale); m.rotation.set(0, 0, 0);
   e.g.add(m); e.shield = { m, hp: hp || e.max * .6, max: hp || e.max * .6, flash: 0 };
 }
 // looping base animation (idle / walk / run) with a smooth cross-fade
@@ -235,6 +299,34 @@ function endOnce(e) {
   if (e.base) { e.base.enabled = true; e.base.setEffectiveWeight(1); e.base.fadeIn(.2); }
 }
 
+/* ---------- loading-time warm-up: no shader compiles, texture uploads or model clones during the fight ---------- */
+const idle = () => new Promise(r => setTimeout(r, 0));
+function loadMsg(p, msg) { if (!loadingOn()) return; const b = $('#ldBar'), t = $('#ldPct'), m = $('#ldMsg'); b && b.style.setProperty('--p', p); if (t) t.textContent = Math.round(p * 100) + '%'; if (m && msg) m.textContent = msg; }
+async function warmUp(vm) {
+  // 1) robot bodies, built ahead, a few per task (skeleton clone + material copies is the slowest thing a spawn can do)
+  let n = 0; const total = Object.values(PREBUILD).reduce((a, b) => a + b, 0);
+  for (const t in PREBUILD) while (poolOf(t).length < PREBUILD[t]) { poolOf(t).push(build(t)); loadMsg(.85 + .06 * ++n / total, 'Building robots'); await idle(); }
+  if (warmed) return; warmed = true;
+  // 2) one of everything in front of the camera: compile every shader, upload every texture
+  const hold = new THREE.Group(); scene.add(hold); let i = 0;
+  for (const t in PREBUILD) { const b = poolOf(t)[0]; resetBody(b); b.model.scale.setScalar(TYPES[t].scale); b.g.position.set((i++ - 2) * 2.5, FLOOR, -9); b.sh.position.set(b.g.position.x, FLOOR + .01, -9); hold.add(b.g, b.sh); const m = shieldMesh(b); m.scale.setScalar(1.5); m.position.set(0, 1, 0); b.g.add(m); }
+  const bolt = takeBolt(false), bolt2 = takeBolt(true); bolt.m.position.set(0, 0, -5); bolt2.m.position.set(1, 0, -5);
+  const nade = nadeObj(); nade.m.position.set(-1, 0, -4); scene.add(nade.m);
+  const jobs = [{ scene, camera }];
+  if (vm) {
+    jobs.push({ scene: vm.scene, camera: vm.cam });
+    try { const { buildGun } = await import('./gun3d.js'); for (const w of ['rifle', 'shotgun', 'sniper']) jobs.push({ scene: await buildGun(w), camera: vm.cam, target: vm.scene }); } catch (e) { }
+  }
+  const st = await prewarm(R, jobs, p => loadMsg(.91 + .07 * p, 'Preparing graphics'));
+  // 3) draw it all once (first-draw setup: buffers, skinning textures, uniforms), then clear it away
+  F.warm(true); scene.updateMatrixWorld(true);
+  R.clear(); R.render(scene, camera); if (vm) { R.clearDepth(); R.render(vm.scene, vm.cam); } R.clear();
+  F.warm(false); F.clear();
+  for (const t in PREBUILD) { const b = poolOf(t)[0]; b.g.remove(b.shieldM); hold.remove(b.g, b.sh); }
+  scene.remove(hold, nade.m); dropBolt(bolt); dropBolt(bolt2);
+  if (/[?&]perf\b/.test(location.search)) console.log('[perf] warm-up', st);
+}
+
 /* ---------- game ---------- */
 export async function startSolo(mode) {
   document.body.dataset.mode = 'solo'; show('play');
@@ -244,31 +336,34 @@ export async function startSolo(mode) {
   document.body.classList.toggle('nocam', !ok);
   await init3d(); grid.visible = !ok;
   clearScene();
-  Object.assign(G, { mode, wave: 0, hp: 100, score: 0, kills: 0, shots: 0, hits: 0, combo: 1, comboT: 0, enemies: [], dying: [], nades: [], queue: [], state: 'break', breakUntil: performance.now() + 2500, spawnT: 0, over: false, dirs: [], slowT: 0 });
+  Object.assign(G, { mode, wave: 0, hp: 100, score: 0, kills: 0, shots: 0, hits: 0, combo: 1, comboT: 0, enemies: [], dying: [], nades: [], queue: [], state: 'break', breakUntil: performance.now() + 2500, spawnT: 0, over: false, dirs: [], slowT: 0, need: null, next: null });
   paused = false; $('#pause').classList.remove('on');
   hud.initHud({
     shared: true,
     nades: mode === 'training' ? 99 : 2, meds: mode === 'training' ? 0 : 1,
     canAct: () => !paused && !G.over, canHeal: () => G.hp < 100,
-    onFire: w => shoot(w), onCook: () => throwNade(), onNade: () => { const n = G.nades.shift(); if (n) { scene.remove(n.m); explode(n.m.position.clone(), 1.4, true); } },
+    onFire: w => shoot(w), onCook: () => throwNade(), onNade: () => { const n = G.nades.shift(); if (n) { scene.remove(n.m); n.on = false; explode(NADEP.copy(n.m.position), 1.4, true); } },
     onMed: () => { G.hp = Math.min(100, G.hp + 50); hud.setHp(G.hp); }, onScope: on => { G.zoom = on ? (arsenal.cur === 'sniper' ? 3.5 : 1.35) : 1; G.fovT = zoomFov(G.zoom); },
     onSwap: () => { G.zoom = 1; G.fovT = baseFov(); }
   });
   const vm = await hud.viewmodelReady(); if (vm) { vm.scene.environment = scene.environment; vm.resize(); }
+  await warmUp(vm);
+  G.breakUntil = performance.now() + 2500;
   G.zoom = 1; G.fovT = baseFov(); hud.setHp(100); EL.tScore.textContent = '0'; hud.banner('', '', 1);
-  setTimeout(() => { if (ori.ok) recenter(); }, 600);
-  clk = new THREE.Clock(); cancelAnimationFrame(raf); frame();
+  ORI.start(); ORI.reset(); watchVideo();
+  setTimeout(() => { if (ORI.ok) recenter(); }, 600);
+  cancelAnimationFrame(raf); hiddenStop = false; PC.reset(performance.now()); raf = requestAnimationFrame(frame);
 }
-export function stopSolo() { hud.stopGun(); humLevel(0); cancelAnimationFrame(raf); raf = 0; if (G) { clearScene(); G.over = true; } hud.cancelActions(); EL.boss && EL.boss.classList.remove('on'); }
-export function setPaused(p) { paused = p; $('#pause').classList.toggle('on', p); if (p) humLevel(0); if (p && G) { $('#pKind').textContent = 'SOLO'; $('#pTitle').textContent = 'PAUSED'; $('#pSub').textContent = (G.mode === 'training' ? 'TRAINING' : 'SURVIVAL') + ' · WAVE ' + Math.max(1, G.wave) + ' · SCORE ' + G.score.toLocaleString(); } if (!p && clk) clk.getDelta(); }
+export function stopSolo() { hud.stopGun(); humLevel(0); cancelAnimationFrame(raf); raf = 0; ORI.stop(); vfcOn = false; if (G) { clearScene(); G.over = true; } hud.cancelActions(); EL.boss && EL.boss.classList.remove('on'); }
+export function setPaused(p) { paused = p; $('#pause').classList.toggle('on', p); if (p) humLevel(0); if (p && G) { $('#pKind').textContent = 'SOLO'; $('#pTitle').textContent = 'PAUSED'; $('#pSub').textContent = (G.mode === 'training' ? 'TRAINING' : 'SURVIVAL') + ' · WAVE ' + Math.max(1, G.wave) + ' · SCORE ' + G.score.toLocaleString(); } if (!p && PC) PC.reset(performance.now()); }
 export const isPaused = () => paused;
 function clearScene() {
   if (!G || !G.enemies) return;
   for (const e of G.enemies) release(e);
   for (const e of G.dying) release(e);
   for (const b of BOLTS) dropBolt(b);
-  for (const n of G.nades) scene.remove(n.m);
-  G.enemies = []; G.dying = []; G.nades = [];
+  for (const n of G.nades) { scene.remove(n.m); n.on = false; }
+  G.enemies.length = 0; G.dying.length = 0; G.nades.length = 0;
   F && F.clear();
 }
 function waveList(n) {
@@ -285,18 +380,19 @@ function waveList(n) {
   return L;
 }
 function nextWave() {
-  G.wave++; G.queue = waveList(G.wave); G.state = 'fight'; G.spawnT = 0; G.baseYaw = camYaw();
+  G.wave++; G.queue = G.next || waveList(G.wave); G.next = null; G.need = null; G.state = 'fight'; G.spawnT = 0; G.baseYaw = camYaw();
   G.spread = G.mode === 'training' ? .7 : [0, .7, 1.2, 1.9, 1.9][G.wave] || Math.PI;
   sfx.wave(); hud.banner('WAVE ' + G.wave, G.mode === 'training' ? 'Targets don\'t shoot back' : (G.wave % 5 === 0 ? 'Boss wave' : G.queue.length + ' hostiles'), 2000);
 }
 let camScale = '', leftTxt = '', waveTxt = '';
-function frame() {
+function frame(ts) {
   raf = requestAnimationFrame(frame);
-  const now = performance.now();
-  if (Q.fps < 60 && now - lastDraw < 1000 / Q.fps - 2) return; lastDraw = now;
-  let dt = Math.min(.05, clk.getDelta());
+  const now = performance.now(); if (!(ts > 0)) ts = now;
+  if (!PC.tick(ts)) return;                    // steady frame rate: draw on every Nth screen refresh only
+  let dt = PC.dt;                              // even, clamped step (a long frame can't teleport robots)
+  const rdt = dt;
   if (now < G.slowT) dt *= .3;                 // brief hit-stop on kills: sells the impact
-  applyOri(); sampleLight(now); applyLight(dt);
+  applyOri(ts, rdt); sampleLight(now); applyLight(dt);
   if (!paused && !G.over) update(dt, now);
   if (!paused) F.update(dt);
   if (Math.abs(G.fovT - camera.fov) > .001 || camScale === '') {
@@ -306,13 +402,37 @@ function frame() {
   }
   hud.tick();
   R.clear(); R.render(scene, camera);
-  const vm = hud.viewmodel(); if (vm && !document.body.classList.contains('scoped') && vm.update()) { R.clearDepth(); R.render(vm.scene, vm.cam); }
-  overlays();
+  const vm = hud.viewmodel(); if (vm && !scopedNow() && vm.update()) { R.clearDepth(); R.render(vm.scene, vm.cam); }
+  overlays(now, rdt);
+  if (PH) perfTick(now, performance.now() - now);
+}
+let scopedC = false, scopedF = 0;
+function scopedNow() { if (++scopedF % 6 === 1) scopedC = document.body.classList.contains('scoped'); return scopedC; }   // class read: not every frame
+// ?perf: small live readout (fps, JS ms per frame, resolution, draw calls, triangles)
+let PH = null, phT = 0, phN = 0, phW = 0, phMax = 0;
+function perfHud() { PH = document.createElement('div'); PH.style.cssText = 'position:fixed;left:6px;top:6px;z-index:99;font:11px/1.3 monospace;color:#0f0;background:#000a;padding:3px 6px;pointer-events:none;white-space:pre'; document.body.appendChild(PH); R.info.autoReset = false; }
+function perfTick(now, w) {
+  phN++; phW += w; phMax = Math.max(phMax, w);
+  if (now - phT < 500) return;
+  const i = R.info.render;
+  PH.textContent = `${(phN * 1000 / (now - phT)).toFixed(0)} fps (${PC.fps.toFixed(0)} target, ${PC.hz.toFixed(0)} Hz)  js ${(phW / phN).toFixed(1)}/${phMax.toFixed(1)} ms\ndpr ${R.getPixelRatio().toFixed(2)}  calls ${Math.round(i.calls / phN)}  tris ${Math.round(i.triangles / phN)}  progs ${R.info.programs ? R.info.programs.length : 0}\nori ${ORI.source} ${ORI.hz.toFixed(0)} Hz  lag ${ORI.lag.toFixed(0)} ms`;
+  R.info.reset(); phT = now; phN = 0; phW = 0; phMax = 0;
 }
 // keep only the items for which keep() is true, in place (no new array each frame)
 function compact(arr, keep) { let j = 0; for (let i = 0; i < arr.length; i++) if (keep(arr[i])) arr[j++] = arr[i]; arr.length = j; }
+// sweep tests made once (no new closures every frame)
+const keepEnemy = e => e.alive || (!e.dyingSet && (release(e), false)), keepDying = e => !e.done;
+let dirNow = 0; const keepDir = d => dirNow - d.t < 900;
+// what the camera looks at this frame: off-screen robots animate at a lower rate (nobody sees their legs)
+const CF = new V(); let viewCos = .3;
 function update(dt, now) {
-  if (G.state === 'break' && now > G.breakUntil) nextWave();
+  if (G.state === 'break') {
+    if (!G.next) { G.next = waveList(G.wave + 1); G.need = needFor(G.next); }   // build the next wave's robots ahead, one per frame
+    else if (dt < .03) topUp();
+    if (now > G.breakUntil) nextWave();
+  }
+  camera.getWorldDirection(CF);
+  viewCos = Math.cos(Math.min(1.45, Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)) + .35));
   if (G.state === 'fight') {
     G.spawnT -= dt;
     if (G.queue.length && G.spawnT <= 0 && G.enemies.length < 6 + G.wave) {
@@ -328,14 +448,14 @@ function update(dt, now) {
   }
   if (now > G.comboT) G.combo = 1;
   nearDrone = 99;
-  for (const e of G.enemies) if (e.alive) updateEnemy(e, dt, now);
+  for (let iE = 0; iE < G.enemies.length; iE++) { const e = G.enemies[iE]; if (e.alive) updateEnemy(e, dt, now); }
   TX.hex.offset.y += dt * .03;
   humLevel(nearDrone < 25 ? 1 - nearDrone / 25 : 0);
-  compact(G.enemies, e => e.alive || (!e.dyingSet && (release(e), false)));
+  compact(G.enemies, keepEnemy);
   // dying robots power down, spark and smoke, then blow up; the wreck is gone after the blast
-  for (const e of G.dying) updateDying(e, dt);
-  compact(G.dying, e => !e.done);
-  for (const b of BOLTS) {
+  for (let iE = 0; iE < G.dying.length; iE++) { const e = G.dying[iE]; updateDying(e, dt); }
+  compact(G.dying, keepDying);
+  for (let iB = 0; iB < BOLTS.length; iB++) { const b = BOLTS[iB];
     if (!b.on) continue;
     b.m.position.addScaledVector(b.v, dt); b.life -= dt;
     b.gl.scale.setScalar((b.big ? 1.1 : .6) * (.85 + Math.random() * .3));
@@ -343,7 +463,7 @@ function update(dt, now) {
     if (b.m.position.y < FLOOR) { F.impact(b.m.position); F.dust(b.m.position, .6); dropBolt(b); continue; }
     if (b.life <= 0) dropBolt(b);
   }
-  for (const n of G.nades) {
+  for (let iN = 0; iN < G.nades.length; iN++) { const n = G.nades[iN];
     n.v.y -= 9.8 * dt; n.m.position.addScaledVector(n.v, dt); n.m.rotation.x += dt * 8; n.t += dt;
     if (n.m.position.y < FLOOR + .08) { n.m.position.y = FLOOR + .08; n.v.y *= -.35; n.v.x *= .6; n.v.z *= .6; }
     n.l.visible = (n.t * 6 % 1) < .35;          // blinking fuse light
@@ -357,19 +477,45 @@ let nearDrone = 99;
 function updateEnemy(e, dt, now) {
   const g = e.g, p = g.position, T = e.T; e.ph += dt;
   if (e.once && e.ph >= e.once.until) endOnce(e);
-  e.mixer.update(dt);
+  // skeleton animation: every frame on screen; every 3rd frame off screen (unless it's about to shoot or reacting)
+  e.animDt += dt;
+  const dl = p.length() || 1, seen = (p.x * CF.x + p.y * CF.y + p.z * CF.z) / dl > viewCos - (T.big ? .25 : .1);
+  if (seen || e.shots || e.once || e.spawnT < 1 || ++e.animSkip >= 3) { e.mixer.update(e.animDt); e.animDt = 0; e.animSkip = 0; }
   // materialise: overshoot scale-in with a cyan glow that cools to the normal paint
   if (e.spawnT < 1) { e.spawnT = Math.min(1, e.spawnT + dt / .6); const k = e.spawnT, s = 1 + 2.2 * Math.pow(k - 1, 3) + 1.2 * Math.pow(k - 1, 2); e.model.scale.setScalar(T.scale * Math.max(.01, s)); }
+  else if (e.punch > 0) { e.punch = Math.max(0, e.punch - dt * 9); e.model.scale.setScalar(T.scale * (1 + (T.big ? .02 : .045) * e.punch * e.punch)); }   // hit punch: a quick swell
+  // damaged armour shorts out: sparks from a random panel, more often and with smoke as it gets worse
+  if (e.hp < e.max * .5 && F.fx >= .5) {
+    e.zapT -= dt;
+    if (e.zapT <= 0) {
+      const k = e.hp / e.max, h = T.hits[(Math.random() * T.hits.length) | 0];
+      tmp3.set(h[0] + rnd() * h[3], h[1] + rnd() * h[3], h[2] + rnd() * h[3]).multiplyScalar(T.scale).applyMatrix4(g.matrixWorld);
+      F.zap(tmp3, T.big ? 1.4 : 1);
+      if (k < .25 && Math.random() < .5) F.smoke.emit(tmp3, { life: .9, s0: .15 * T.scale, s1: .7 * T.scale, v: tmp2.set(rnd() * .3, .8, rnd() * .3), c: 0x26262a, c1: 0x5a5a5e, a0: .5, drag: 1 });
+      e.zapT = k < .25 ? .12 + Math.random() * .35 : .35 + Math.random() * .9;
+    }
+  }
   tmp.set(-p.x, 0, -p.z); const d = tmp.length(); tmp.normalize();
   if (T.fly) nearDrone = Math.min(nearDrone, p.length());
-  if (T.kamikaze) {
+  if (T.kamikaze) diveEnemy(e, dt, d); else walkEnemy(e, dt, d);
+  dressEnemy(e, dt);
+}
+// wasp: dives straight at you, blinking faster as it closes in
+function diveEnemy(e, dt, d) {
+  const p = e.g.position, T = e.T;
+  {
     tmp2.set(-p.x, -p.y, -p.z).normalize(); p.addScaledVector(tmp2, T.speed * dt); p.x += Math.sin(e.ph * 7) * dt * 1.2;
     turnTo(e, 0, dt, 8); const on = Math.sin(e.ph * (d < 8 ? 30 : 12)) > 0;
-    for (const o of e.mats) o.m.emissiveIntensity = on ? 1.6 : .4;
+    for (let iO = 0; iO < e.mats.length; iO++) { const o = e.mats[iO]; o.m.emissiveIntensity = on ? 1.6 : .4; }
     if (e.eye) e.eye.scale.setScalar(e.eyeS * (on ? 1.6 : .9));
     if (d < 8 && Math.sin(e.ph * 20) > .95) sfx.beepFast();
     if (p.length() < 1.6) { e.alive = false; explode(tmp3.copy(p), .8, false); if (G.mode !== 'training') damagePlayer(T.dmg, p); }
-  } else {
+  }
+}
+// walkers / drones: hold a firing range, sidestep, face you, telegraph and fire
+function walkEnemy(e, dt, d) {
+  const g = e.g, p = g.position, T = e.T;
+  {
     const rMin = T.range[0], rMax = T.range[1], move = d > rMax ? 1 : d < rMin ? -.6 : 0;
     const run = !T.fly && T.anim.run && d > rMax + 5 && !e.shots;
     p.addScaledVector(tmp, move * T.speed * (run ? 1.9 : 1) * dt);
@@ -407,10 +553,13 @@ function updateEnemy(e, dt, now) {
     }
     if (T.boss && Math.random() < dt * .08 && G.enemies.length < 14) spawn('wasp', camYaw() + (Math.random() - .5) * 2, 14);
   }
-  // emissive: warp-in glow, then white hit flash
+}
+function dressEnemy(e, dt) {
+  const g = e.g, p = g.position, T = e.T;
+  // emissive: warp-in glow, then white (gold on a headshot) hit flash
   if (e.spawnT < 1 || e.flash > 0 || e.emOn) {
-    e.flash = Math.max(0, e.flash - dt * 7); const warm = e.spawnT < 1 ? 1 - e.spawnT : 0;
-    for (const o of e.mats) { o.m.emissive.copy(o.em); if (warm) o.m.emissive.lerp(CYAN, warm); if (e.flash) o.m.emissive.lerp(WHITE, e.flash * .8); }
+    e.flash = Math.max(0, e.flash - dt * 8); const warm = e.spawnT < 1 ? 1 - e.spawnT : 0;
+    for (let iO = 0; iO < e.mats.length; iO++) { const o = e.mats[iO]; o.m.emissive.copy(o.em); if (warm) o.m.emissive.lerp(CYAN, warm); if (e.flash) o.m.emissive.lerp(e.flashC, e.flash * .9); }
     e.emOn = warm > 0 || e.flash > 0;
   }
   if (e.eye && !T.kamikaze) e.eye.scale.setScalar(e.eyeS * (e.shots ? 1.4 + .4 * Math.sin(e.ph * 40) : 1 + .08 * Math.sin(e.ph * 3)));
@@ -423,7 +572,7 @@ function updateEnemy(e, dt, now) {
   e.sh.material.opacity = T.fly ? Math.max(0, .55 - h * .12) : .9;
 }
 function footsteps(e) {   // dust where a heavy foot comes down
-  for (const f of e.feet) {
+  for (let iF = 0; iF < e.feet.length; iF++) { const f = e.feet[iF];
     f.bone.getWorldPosition(tmp2); const y = (tmp2.y - FLOOR) / e.T.scale;
     if (f.down && y > .055) f.down = false;
     else if (!f.down && y < .035) { f.down = true; F.dust(tmp2, e.T.scale * .7); const d = tmp2.length(); if (d < 14) sfx.stomp(panOf(tmp2), Math.max(.2, 1 - d / 14) * (e.T.boss ? 2.2 : 1)); }
@@ -444,7 +593,7 @@ function updateDying(e, dt) {
     if (T.boss && Math.random() < .5) { F.fire.emit(tmp, { life: .45, s0: .5, s1: 2.2, v: tmp2.set(0, 1, 0), c: 0xfff0c8, c1: 0xb02808 }); F.spark.emit(tmp, 20, 7, 4); sfx.boomSmall(panOf(tmp), .5); }
   }
   const fk = Math.random();
-  for (const o of e.mats) { o.m.emissive.copy(o.em).lerp(HOT, .25 + fk * .35); }
+  for (let iO = 0; iO < e.mats.length; iO++) { const o = e.mats[iO]; o.m.emissive.copy(o.em).lerp(HOT, .25 + fk * .35); }
   if (e.dt <= 0) {
     e.done = true; tmp.set(p.x, T.fly ? p.y : FLOOR + T.cy * .7, p.z);
     explode(tmp, T.boss ? 3.2 : T.big ? 1.8 : 1, false);
@@ -499,15 +648,15 @@ function shoot(w) {
     const spr = Wp.spread * (arsenal.scoped ? .35 : 1);
     ray.d.set((Math.random() - .5) * 2 * spr, (Math.random() - .5) * 2 * spr, -1).normalize().transformDirection(camera.matrixWorld);
     let best = 1e9, hit = null, isHead = false, zone = 0, bolt = null, onShield = false;
-    for (const e of G.enemies) {
+    for (let iE = 0; iE < G.enemies.length; iE++) { const e = G.enemies[iE];
       if (!e.alive) continue;
       if (e.shield) { e.shield.m.getWorldPosition(tmp); const t = raySphere(tmp, e.shield.m.scale.x); if (t > 0 && t < best) { best = t; hit = e; onShield = true; bolt = null; continue; } }
-      for (const h of e.T.hits) {
+      for (let iH = 0; iH < e.T.hits.length; iH++) { const h = e.T.hits[iH];
         tmp.set(h[0], h[1], h[2]).multiplyScalar(e.T.scale).applyMatrix4(e.g.matrixWorld);
         const t = raySphere(tmp, h[3] * e.T.scale); if (t > 0 && t < best - (h[4] === 1 ? .15 : 0)) { best = t; hit = e; zone = h[4] || 0; isHead = zone === 1; bolt = null; onShield = false; }
       }
     }
-    for (const b of BOLTS) { if (!b.on) continue; const t = raySphere(b.m.position, b.big ? .5 : .35); if (t > 0 && t < best) { best = t; hit = null; bolt = b; } }
+    for (let iB = 0; iB < BOLTS.length; iB++) { const b = BOLTS[iB]; if (!b.on) continue; const t = raySphere(b.m.position, b.big ? .5 : .35); if (t > 0 && t < best) { best = t; hit = null; bolt = b; } }
     // the floor stops bullets too: kick up dust where a miss lands
     let floorT = ray.d.y < -.01 ? (FLOOR - ray.o.y) / ray.d.y : 1e9;
     if (floorT < best && floorT < 80) { hit = null; bolt = null; best = floorT; } else floorT = 1e9;
@@ -523,11 +672,11 @@ function shoot(w) {
     let dmg = Wp.solo * ZONE[zone]; if (w === 'shotgun' && best > 12) dmg *= .5;
     if (onShield) {
       const s = hit.shield; s.hp -= dmg; s.flash = 1; shieldHit = true; F.impact(end, 'shield');
-      if (s.hp <= 0) { const sp = s.m.getWorldPosition(new V()); hit.g.remove(s.m); s.m.material.dispose(); hit.shield = null; F.glow.emit(sp, { life: .35, s0: 1, s1: 4, c: 0x66ccff, a0: .8 }); F.spark.emit(sp, 30, 8, 4, { color: 0x88d8ff }); hud.floatText(innerWidth / 2, innerHeight / 2 - 40, 'SHIELD DOWN', 'crit'); }
+      if (s.hp <= 0) { const sp = s.m.getWorldPosition(tmp2); dropShield(hit); F.glow.emit(sp, { life: .35, s0: 1, s1: 4, c: 0x66ccff, a0: .8 }); F.spark.emit(sp, 30, 8, 4, { color: 0x88d8ff }); hud.floatText(innerWidth / 2, innerHeight / 2 - 40, 'SHIELD DOWN', 'crit'); }
       continue;
     }
     head = head || isHead; body = true;
-    hit.hp -= dmg; F.impact(end, isHead ? 'head' : 'metal'); hit.flash = 1; hit.hitT = performance.now(); sfx.metal(isHead ? 1 : .7);
+    hit.hp -= dmg; F.impact(end, isHead ? 'head' : 'metal', ray.d); hit.flash = 1; hit.flashC = isHead ? GOLD : WHITE; hit.punch = 1; hit.hitT = performance.now(); hit.lagT = hit.hitT + 380; sfx.metal(isHead ? 1 : .7);
     const heavy = w !== 'rifle' || isHead, big = hit.T.big ? 3 : 1;
     if (!hit.T.boss) { tmp.set(ray.d.x, 0, ray.d.z).normalize().multiplyScalar((w === 'shotgun' ? .1 : w === 'sniper' ? .35 : .06) / big); hit.g.position.add(tmp); hit.px += tmp.x; hit.pz += tmp.z; }   // knockback (not counted as walking)
     hit.flv += (w === 'sniper' ? 3 : w === 'shotgun' ? .5 : .6) / big; hit.flz = Math.random() < .5 ? -.6 : .6;
@@ -544,7 +693,7 @@ function kill(e) {
   G.slowT = performance.now() + (e.T.boss ? 260 : e.T.big ? 90 : 45);
   addScore(e.T.score);
   if (e.T.boss) { EL.boss.classList.remove('on'); hud.banner('TITAN DOWN', '+' + e.T.score * G.combo, 2400); }
-  if (e.shield) { e.g.remove(e.shield.m); e.shield.m.material.dispose(); e.shield = null; }
+  dropShield(e);
   if (e.T.kamikaze) { explode(tmp3.copy(e.g.position), .7, false); e.dyingSet = false; return; }   // released by the enemy sweep
   e.shots = 0; if (e.once) { e.once.a.fadeOut(.08); e.once = null; }
   sfx.powerDown(panOf(e.g.position));
@@ -555,16 +704,23 @@ function kill(e) {
   F.glow.emit(tmp, { life: .2, s0: .6 * e.T.scale, s1: 2 * e.T.scale, c: 0xffd090 }); F.spark.emit(tmp, 24, 7, 4);
   G.dying.push(e);
 }
+const commas = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');   // (toLocaleString: slow Intl start-up on the first kill)
 function addScore(s) {
-  G.score += s * G.combo; EL.tScore.textContent = G.score.toLocaleString();
+  G.score += s * G.combo; EL.tScore.textContent = commas(G.score);
   const c = EL.combo; c.textContent = G.combo > 1 ? 'x' + G.combo : ''; c.classList.toggle('on', G.combo > 1);
 }
-function throwNade() {
+const NADES = [], NADEP = new V();
+function nadeObj() {
+  for (const n of NADES) if (!n.on) return n;
   const m = new THREE.Mesh(GEO.nade, M.nade); m.scale.set(.09, .12, .09);
   const l = new THREE.Sprite(M.nadeL); l.scale.setScalar(2.2); m.add(l);
-  const p = new V(.2, -.2, -.5); camera.localToWorld(p); m.position.copy(p);
-  camera.getWorldDirection(tmp); const v = tmp.clone().multiplyScalar(15); v.y += 4.5;
-  scene.add(m); G.nades.push({ m, v, l, t: 0 });
+  const n = { m, l, v: new V(), t: 0, on: false }; NADES.push(n); return n;
+}
+function throwNade() {
+  const n = nadeObj(); n.on = true; n.t = 0; n.m.rotation.set(0, 0, 0);
+  n.m.position.set(.2, -.2, -.5); camera.localToWorld(n.m.position);
+  camera.getWorldDirection(n.v); n.v.multiplyScalar(15); n.v.y += 4.5;
+  scene.add(n.m); G.nades.push(n);
 }
 function explode(p, size = 1, player = false) {
   F.explode(p, size);
@@ -577,7 +733,7 @@ function explode(p, size = 1, player = false) {
     const c = tmp.copy(e.g.position); if (!e.T.fly) c.y = FLOOR + e.T.cy;
     const d = c.distanceTo(p); if (d > NADE.radius + (e.T.boss ? 3 : 0)) continue;
     const dmg = NADE.solo * (1 - d / (NADE.radius + 3));
-    if (e.shield) { e.shield.hp -= dmg; e.shield.flash = 1; if (e.shield.hp <= 0) { e.g.remove(e.shield.m); e.shield.m.material.dispose(); e.shield = null; } continue; }
+    if (e.shield) { e.shield.hp -= dmg; e.shield.flash = 1; if (e.shield.hp <= 0) dropShield(e); continue; }
     e.hp -= dmg; e.hitT = performance.now(); e.flash = 1; e.flv += 2 / (e.T.big ? 3 : 1);
     if (e.hp <= 0 && e.alive) { k++; kill(e); }
   }
@@ -586,38 +742,53 @@ function explode(p, size = 1, player = false) {
   if (p.length() < 3 && G.mode !== 'training') damagePlayer(25, p);
 }
 
-/* ---------- overlays: edge arrows, markers, enemy bars ---------- */
-const edges = [], bars = [], marks = [];
-function pool(arr, cls, parent) { return i => { if (!arr[i]) { const d = document.createElement('div'); d.className = cls; $(parent).appendChild(d); arr[i] = d; } return arr[i]; }; }
-const edgeEl = pool(edges, 'edge', '#edges'), barEl = pool(bars, 'ebar', '#edges'), markEl = pool(marks, 'mark', '#edges');
-let dirsShown = 0, bossW = '';
-function overlays() {
-  const W2 = innerWidth / 2, H2 = innerHeight / 2, now = performance.now(); let ei = 0, bi = 0, mi = 0;
-  for (const e of G.enemies) {
+/* ---------- overlays: edge arrows, markers, enemy bars (DOM: written only when a value really changes) ---------- */
+const edges = [], bars = [], marks = [], wedges = [];
+function pool(arr, cls, parent, tag = 'div') { return i => { if (!arr[i]) { const d = document.createElement(tag); if (cls) d.className = cls; $(parent).appendChild(d); d._on = false; d._x = d._y = d._a = d._o = d._p = d._s = d._d = -9; d._c = ''; arr[i] = d; } return arr[i]; }; }
+const edgeEl = pool(edges, 'edge', '#edges'), barEl = pool(bars, 'ebar', '#edges'), markEl = pool(marks, 'mark', '#edges'), wedgeEl = pool(wedges, '', '#dmgdir', 'i');
+const showEl = d => { if (!d._on) { d._on = true; d.style.display = 'block'; } };
+function hideRest(arr, from) { for (let i = from; i < arr.length; i++) if (arr[i]._on) { arr[i]._on = false; arr[i].style.display = 'none'; } }
+function place(d, x, y, a) {             // translate (+ rotate) only when it moved a quarter pixel / turned
+  if (Math.abs(x - d._x) < .25 && Math.abs(y - d._y) < .25 && Math.abs(a - d._a) < .005) return;
+  d._x = x; d._y = y; d._a = a; d.style.transform = a ? `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) rotate(${a.toFixed(3)}rad)` : `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
+}
+function prop(d, k, key, v, eps) { if (Math.abs(v - d[k]) > eps) { d[k] = v; d.style.setProperty(key, v.toFixed(3)); } }
+function colour(d, c) { if (d._c !== c) { d._c = c; d.style.setProperty('--c', c); } }
+let bossW = -1;
+function overlays(now, dt) {
+  const W2 = innerWidth / 2, H2 = innerHeight / 2, kS = Math.min(1, dt * 14); let ei = 0, bi = 0, mi = 0;
+  for (let iE = 0; iE < G.enemies.length; iE++) { const e = G.enemies[iE];
+    // health shown smoothly: the bar slides down fast, a pale "damage chip" behind it follows after a short hold
+    e.hpShow += (Math.max(0, e.hp) - e.hpShow) * kS;
+    if (now > e.lagT) e.hpLag = Math.max(e.hpShow, e.hpLag - e.max * dt * .9); if (e.hpLag < e.hpShow) e.hpLag = e.hpShow;
     const p = e.g.position, dist = Math.hypot(p.x, p.z);
     const c = tmp.copy(p); c.y = e.T.fly ? p.y : FLOOR + e.T.cy; const s = c.project(camera);
     const on = s.z < 1 && Math.abs(s.x) < .95 && Math.abs(s.y) < .95;
     if (!on && ei < 14) {
       let dx = s.x, dy = s.y; if (s.z > 1) { dx = -dx; dy = -dy; }
       const ang = Math.atan2(-dy, dx), rx = W2 - 40, ry = H2 - 50, k = Math.min(rx / Math.abs(Math.cos(ang) || 1e-6), ry / Math.abs(Math.sin(ang) || 1e-6));
-      const el = edgeEl(ei++); el.style.display = 'block'; el.style.transform = `translate(${W2 + Math.cos(ang) * k}px,${H2 + Math.sin(ang) * k}px) rotate(${ang}rad)`;
-      el.style.setProperty('--c', e.T.boss ? '#ffb627' : e.T.kamikaze ? '#ff8a1f' : '#ff3b5c'); el.style.opacity = Math.max(.35, 1 - dist / 40);
+      const el = edgeEl(ei++); showEl(el); place(el, W2 + Math.cos(ang) * k, H2 + Math.sin(ang) * k, ang || 1e-4);
+      colour(el, e.T.boss ? '#ffb627' : e.T.kamikaze ? '#ff8a1f' : '#ff3b5c');
+      const o = Math.max(.35, 1 - dist / 40); if (Math.abs(o - el._o) > .02) { el._o = o; el.style.opacity = o.toFixed(2); }
     }
     if (on) {
       const tp = tmp.copy(p); tp.y = e.T.fly ? p.y + .55 * e.T.scale : FLOOR + e.T.top + .25; const q = tp.project(camera), sx = (q.x + 1) * W2, sy = (1 - q.y) * H2;
-      if (mi < 16) { const m = markEl(mi++); m.style.display = 'block'; m.style.transform = `translate(${sx}px,${sy}px)`; m.style.setProperty('--c', e.shield ? '#3aa8ff' : '#ff3b5c'); }
-      if ((now - e.hitT < 2500 || e.T.big || e.shield) && !e.T.boss && bi < 12) { const el = barEl(bi++); el.style.display = 'block'; el.style.transform = `translate(${sx}px,${sy - 6}px)`; el.style.setProperty('--p', Math.max(0, e.hp / e.max)); el.style.setProperty('--s', e.shield ? Math.max(0, e.shield.hp / e.shield.max) : 0); }
+      if (mi < 16) { const m = markEl(mi++); showEl(m); place(m, sx, sy, 0); colour(m, e.shield ? '#3aa8ff' : '#ff3b5c'); }
+      if ((now - e.hitT < 2500 || e.T.big || e.shield) && !e.T.boss && bi < 12) {
+        const el = barEl(bi++); showEl(el); place(el, sx, sy - 6, 0);
+        prop(el, '_p', '--p', e.hpShow / e.max, .002); prop(el, '_d', '--d', e.hpLag / e.max, .004); prop(el, '_s', '--s', e.shield ? Math.max(0, e.shield.hp / e.shield.max) : 0, .004);
+      }
     }
-    if (e.T.boss) { const bw = Math.max(0, e.hp / e.max * 100).toFixed(1) + '%'; if (bw !== bossW) { bossW = bw; EL.bossf.style.width = bw; } }
+    if (e.T.boss) { const bw = Math.round(Math.max(0, e.hpShow / e.max) * 1000) / 10; if (bw !== bossW) { bossW = bw; EL.bossf.style.width = bw + '%'; } }
   }
-  for (let i = ei; i < edges.length; i++) if (edges[i].style.display !== 'none') edges[i].style.display = 'none';
-  for (let i = bi; i < bars.length; i++) if (bars[i].style.display !== 'none') bars[i].style.display = 'none';
-  for (let i = mi; i < marks.length; i++) if (marks[i].style.display !== 'none') marks[i].style.display = 'none';
-  if (G.dirs.length || dirsShown) {
-    compact(G.dirs, d => now - d.t < 900);
-    EL.dmgdir.innerHTML = G.dirs.map(d => `<i style="transform:rotate(${-d.a}rad);opacity:${1 - (now - d.t) / 900}"></i>`).join('');
-    dirsShown = G.dirs.length;
+  hideRest(edges, ei); hideRest(bars, bi); hideRest(marks, mi);
+  // damage direction wedges: pooled elements, no HTML rebuilt every frame
+  let wi = 0;
+  if (G.dirs.length) {
+    dirNow = now; compact(G.dirs, keepDir);
+    for (let iD = 0; iD < G.dirs.length; iD++) { const d = G.dirs[iD]; if (wi >= 6) break; const el = wedgeEl(wi++); if (!el._on) { el._on = true; el.style.display = ''; } if (el._a !== -d.a) { el._a = -d.a; el.style.transform = `rotate(${(-d.a).toFixed(3)}rad)`; } const o = 1 - (now - d.t) / 900; if (Math.abs(o - el._o) > .03) { el._o = o; el.style.opacity = o.toFixed(2); } }
   }
+  for (let i = wi; i < wedges.length; i++) if (wedges[i]._on) { wedges[i]._on = false; wedges[i].style.display = 'none'; }
 }
 
 function gameOver() {
