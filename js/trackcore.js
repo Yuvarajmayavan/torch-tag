@@ -3,8 +3,10 @@
 // - follows each person from frame to frame (motion prediction + keypoint matching)
 // - decides who and which zone is under a screen point, and refuses when it is not sure
 // - binds a flash code to the body that holds the phone, keeps it while the phone is hidden
-// - clothing colour signatures (white-balance and brightness normalised), torso + legs
+// - names a body the moment it appears from the room's appearance looks (lobby scan + learned in play, js/appear.js),
+//   fused over frames, one name per body, refused when two players look alike or the light is too poor
 // All positions here are in camera-frame pixels; times are in ms (performance.now()).
+import * as A from './appear.js';
 
 // appearance (lobby scan) naming: posterior needed for a name from one frame / from accumulated frames
 export const ACC = .985, ACC3 = .985, MULTI = 1.4;   // MULTI: evidence of n frames counts as this many frames (they are not independent)
@@ -22,6 +24,9 @@ export const CFG = {
   GATE: .3,         // min association score
   REACQ: 110,       // a body missed for more than ~1.5 frames must look the same to keep its name
   SAME: .8, DIFF: .66, SWAP: .1,
+  FEET: .35,        // similar size: feet this much lower (body units) = in front
+  BEHIND: .1, BEHIND_LIMB: .26,  // ...and with a body right behind the aim point, stay this far inside the front body
+  GHOST: 1300, GHOST_EDGE: .16,   // a body lost behind this one in the last 2.5 s may stick out at its edges: no edge shots there
   SMOOTH: true
 };
 const cf = p => p ? Math.min(p.visibility ?? 1, p.presence ?? 1) : 0;
@@ -149,58 +154,51 @@ export function overlapFrac(b, sh) {
 export const iou = (a, b) => { const ix = Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)), iy = Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0)), i = ix * iy; return i / ((a.x1 - a.x0) * (a.y1 - a.y0) + (b.x1 - b.x0) * (b.y1 - b.y0) - i + 1e-9); };
 const shiftBox = (b, dx, dy) => ({ x0: b.x0 + dx, y0: b.y0 + dy, x1: b.x1 + dx, y1: b.y1 + dy });
 
-/* ---------- clothing colour signature ---------- */
-// 27 bins per part: 12 hues x (soft, strong colour) + 3 grey levels (dark / mid / bright, relative to the scene).
-// Two parts: torso then upper legs (all zero = not seen). White balance (grey world) and exposure are removed first.
-export const PART = 27, SIG_LEN = PART * 2;
-const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-export function histRGBA(d, wb = [1, 1, 1], lref = 110) {
-  const h = new Float32Array(PART);
-  for (let i = 0; i < d.length; i += 4) {
-    if (d[i + 3] === 0) continue;
-    const r = d[i] * wb[0], g = d[i + 1] * wb[1], b = d[i + 2] * wb[2], mx = Math.max(r, g, b), mn = Math.min(r, g, b), c = mx - mn, s = mx > 0 ? c / mx : 0;
-    const w = smooth(.14, .3, s) * smooth(.05 * lref, .22 * lref, mx);
-    if (w > 0) {
-      let hu = mx === r ? ((g - b) / c) % 6 : mx === g ? (b - r) / c + 2 : (r - g) / c + 4; hu = ((hu * 60) % 360 + 360) % 360;
-      const f = hu / 30 - .5, b0 = Math.floor(f), k = f - b0, i0 = (b0 + 12) % 12, i1 = (b0 + 1) % 12, st = smooth(.38, .62, s);
-      h[i0 * 2] += w * (1 - k) * (1 - st); h[i0 * 2 + 1] += w * (1 - k) * st; h[i1 * 2] += w * k * (1 - st); h[i1 * 2 + 1] += w * k * st;
-    }
-    if (w < 1) {
-      const v = Math.log2(Math.max(1, .3 * r + .59 * g + .11 * b) / lref), q = 1 - w;   // brightness in stops vs scene average
-      const dk = 1 - smooth(-1.3, -.5, v), br = smooth(.3, 1.1, v);
-      h[24] += q * dk; h[26] += q * br; h[25] += q * Math.max(0, 1 - dk - br);
-    }
-  }
-  let s = 0; for (const v of h) s += v; if (s < 8) return null;
-  return Array.from(h, v => v / s);
-}
-export function makeSig(torso, legs) { if (!torso) return null; const out = new Array(SIG_LEN).fill(0); torso.forEach((v, i) => out[i] = v); if (legs) legs.forEach((v, i) => out[PART + i] = v); return out; }
-const has = (s, o) => { let t = 0; for (let i = o; i < o + PART; i++) t += s[i]; return t > .5; };
-const bh = (a, b, o) => { let s = 0; for (let i = o; i < o + PART; i++) s += Math.sqrt(Math.max(0, a[i]) * Math.max(0, b[i])); return s; };
-// similarity 0..1 (Bhattacharyya). Legs count when both sides saw them.
-export function simSig(a, b) {
-  if (!a || !b || a.length !== SIG_LEN || b.length !== SIG_LEN || !has(a, 0) || !has(b, 0)) return 0;
-  const t = bh(a, b, 0); if (!has(a, PART) || !has(b, PART)) return t;
-  return .62 * t + .38 * bh(a, b, PART);
-}
-export function mergeSig(old, s, k = .3) {
-  if (!s || s.length !== SIG_LEN) return old;
-  if (!old || old.length !== SIG_LEN) return s.slice();
+/* ---------- appearance (v7 features from js/appear.js) ---------- */
+export const SIG_LEN = A.FLEN;
+// similarity 0..1 of two observations of a body (1 same, 0.5 at the "unknown" distance)
+export const simSig = (a, b) => A.sim(a, b);
+// running look of a body: per part, blend in the new observation where it was seen
+export function mergeSig(old, F, k = .3) {
+  if (!F || F.length !== A.FLEN) return old;
+  if (!old || old.length !== A.FLEN) return F.slice();
   const out = old.slice();
-  for (const o of [0, PART]) {
-    if (!has(s, o)) continue;
-    const ho = has(old, o);
-    for (let i = o; i < o + PART; i++) out[i] = ho ? old[i] * (1 - k) + s[i] * k : s[i];
+  for (let p = 0; p < A.NP; p++) {
+    if (!A.partSeen(F, p)) continue;
+    const o = p * A.PW, ho = A.partSeen(old, p);
+    for (let i = o; i < o + A.PW; i++) out[i] = ho ? old[i] * (1 - k) + F[i] * k : F[i];
   }
-  return out.map(v => +v.toFixed(4));
+  if (F[A.F_LEG] > 0) out[A.F_LEG] = old[A.F_LEG] > 0 ? old[A.F_LEG] * (1 - k) + F[A.F_LEG] * k : F[A.F_LEG];
+  out[A.F_VIEW] = 0; out[A.F_REL] = F[A.F_REL]; out[A.F_LUM] = old[A.F_LUM] * (1 - k) + F[A.F_LUM] * k;
+  return out;
+}
+// lowest point of the feet (camera px), or null
+function feetY(P) { let y = -Infinity; for (const i of [27, 28, 31, 32]) if (P[i].c >= CFG.VIS) y = Math.max(y, P[i].y); return y > -Infinity ? y : null; }
+// depth order of two bodies: 1 = a is in front of b, -1 = behind, 0 = unknown (side by side).
+// Bigger body = closer; for similar sizes, feet lower in the image = closer (people stand on the same floor).
+export function order(a, b) {
+  if (a.u > b.u * CFG.DEPTH) return 1; if (b.u > a.u * CFG.DEPTH) return -1;
+  const fa = a.feet, fb = b.feet; if (fa == null || fb == null) return 0;
+  const d = (fa - fb) / ((a.u + b.u) / 2);
+  return d > CFG.FEET ? 1 : d < -CFG.FEET ? -1 : 0;
 }
 
 /* ---------- tracker ---------- */
 let NEXT = 1;
 export class Tracker {
-  constructor(opt = {}) { this.tracks = []; this.vw = 1280; this.vh = 720; this.opt = opt; this.t = 0; }
-  // dets: MediaPipe landmark lists (normalised 0..1); tF: frame time; sigOf(i): clothing signature of detection i (or null)
-  update(dets, tF, vw, vh, sigOf = () => null) {
+  constructor(opt = {}) { this.tracks = []; this.vw = 1280; this.vh = 720; this.opt = opt; this.t = 0; this.gallery = []; this.twin = new Set(); this.env = { rel: 1 }; this.R = A.newRects(); }
+  // room looks: [{id, look}] (js/appear.js). Everyone but this phone's own player.
+  // Players whose looks are too alike (same team shirt, same clothes) are "twins": only their flash names them.
+  setGallery(list) {
+    this.gallery = (list || []).filter(g => g && g.id && g.look && g.look.p && g.look.p.length);
+    this.twin = new Set();
+    const G = this.gallery;
+    for (let i = 0; i < G.length; i++) for (let j = i + 1; j < G.length; j++) if (A.lookGap(G[i].look, G[j].look) < A.TWIN) { this.twin.add(G[i].id); this.twin.add(G[j].id); }
+  }
+  // dets: MediaPipe landmark lists (normalised 0..1); tF: frame time; sigOf(i): appearance features of detection i (or null)
+  // env: { rel } how much colours can be trusted in this light (0 dark .. 1 good)
+  update(dets, tF, vw, vh, sigOf = () => null, env = null) {
+    if (env) this.env = env;
     if (this.t && tF > this.t) this.dtF = this.dtF ? this.dtF * .8 + (tF - this.t) * .2 : tF - this.t;
     this.vw = vw; this.vh = vh; this.t = tF;
     const reacq = Math.max(CFG.REACQ, 1.5 * (this.dtF || 83));
@@ -233,8 +231,12 @@ export class Tracker {
       // a body lost for a while must still look like itself
       let keepId = true;
       if (tF - p.t.tObs > reacq && (p.t.pid || p.t.app)) {
-        const s = p.t.app ? simSig(sig(p.d.i), p.t.app) : 0;
-        if (p.t.app && sig(p.d.i) && s < CFG.DIFF) continue;             // someone else: do not join
+        // the room's looks decide first: still this player -> keep the name; clearly another player -> not this body
+        const g = p.t.pid && this.gallery.length && sig(p.d.i) ? A.classify(sig(p.d.i), this.gallery, { rel: this.env.rel }) : null;
+        if (g && g.id && g.id !== p.t.pid && g.post >= ACC) continue;
+        const own = g && g.id === p.t.pid && g.post >= .9;
+        const s = own ? 1 : p.t.app ? simSig(sig(p.d.i), p.t.app) : 0;
+        if (!own && p.t.app && sig(p.d.i) && s < CFG.DIFF) continue;             // someone else: do not join
         if (s < CFG.SAME) keepId = false;
       }
       usedT.add(p.t); usedD.add(p.d); got.push(p);
@@ -258,7 +260,13 @@ export class Tracker {
     for (const o of T) {
       if (live.includes(o) || tF - o.tObs > 400) continue;
       const [dx, dy] = this.offset(o, tF), pb = shiftBox(o.pb, dx, dy);
-      for (const t of live) if (iou(pb, t.pb) > .2) this.contest(t, o, tF);
+      for (const t of live) if (iou(pb, t.pb) > .2) {
+        this.contest(t, o, tF);
+        if (order(t, o) >= 0) {        // remember where it went behind this body (and how fast it was moving relative to it)
+          if (!t.ghost || t.ghost.tid !== o.tid) t.ghost = { tid: o.tid, t0: tF, rel: (pb.x0 + pb.x1 - t.pb.x0 - t.pb.x1) / 2, dv: o.vx - t.vx, t: tF };
+          else t.ghost.t = tF;
+        }
+      }
     }
     for (const g of got) g.t.det = g.d.i;
     // while bodies overlap, a name is only trusted if this frame's clothing still matches it (not the other one)
@@ -287,11 +295,88 @@ export class Tracker {
       const pad = shiftBox(t.pb, 0, 0); pad.x0 -= .2 * t.u; pad.x1 += .2 * t.u;
       if (live.some(o => o !== t && iou(pad, o.pb) > 0)) continue;
       const s = sig(t.det); if (!s) continue;
-      if (t.app && simSig(s, t.app) < CFG.DIFF) { this.clear(t); t.app = s; t.appT = tF; continue; }   // not the same person any more
-      t.app = mergeSig(t.app, s, .25); t.appT = tF;
+      if (t.app && simSig(s, t.app) < CFG.DIFF) { this.clear(t); t.app = s; t.appT = tF; t.appN = 1; continue; }   // not the same person any more
+      t.app = mergeSig(t.app, s, .25); t.appT = tF; t.appN = (t.appN || 0) + 1;
     }
+    if (this.gallery.length) this.name(live, tF, sig);
     for (let i = T.length - 1; i >= 0; i--) if (tF - T[i].tObs > CFG.KEEP) T.splice(i, 1);
     return T;
+  }
+  // parts of t's look that a closer body covers this frame (bit k = part k hidden)
+  hidden(t, live) {
+    const R = A.tileRects(t.R, t.u, this.R); let mask = 0;
+    const fr = live.filter(o => o !== t && o.sh && order(o, t) >= 0 && iou(o.pb, t.pb) > 0);
+    if (!fr.length) return 0;
+    for (let k = 0; k < A.NT; k++) {
+      const r = R[k], bit = 1 << A.TILE_PART[k]; if (!r.on || mask & bit) continue;
+      for (let j = 0; j <= 4 && !(mask & bit); j++) {
+        const x = r.ax + (r.bx - r.ax) * j / 4, y = r.ay + (r.by - r.ay) * j / 4;
+        for (const o of fr) if (hitShape(o.sh, x, y).m >= -.05) { mask |= bit; break; }
+      }
+    }
+    return mask;
+  }
+  // names from the room's looks: one frame when sure, else a few frames together; one name per body
+  name(live, tF, sig) {
+    const G = this.gallery, rel = this.env.rel, cand = [];
+    for (const t of live) {
+      if (!t.ev) { t.ev = new Map(); t.evn = 0; }
+      for (const [k, v] of t.ev) t.ev.set(k, v * .5); t.evn *= .5;
+      t.inst = null;
+      const F0 = sig(t.det); if (!F0) continue;
+      const mask = this.hidden(t, live), F = mask ? A.dropParts(F0.slice(), mask) : F0;
+      if (!A.partSeen(F, 1) && !A.partSeen(F, 2)) continue;                     // torso hidden: no look this frame
+      const r = A.classify(F, G, { rel }); if (!r.id) continue;
+      t.inst = { id: r.id, post: r.post, t: tF };
+      if (t.mix.size) { t.ev.clear(); t.evn = 0; }                              // overlapping: only this frame's look counts
+      const lu = r.ll.get('');
+      for (const k of new Set([...t.ev.keys(), ...r.ll.keys()])) t.ev.set(k, (t.ev.get(k) ?? 0) + (r.ll.has(k) ? r.ll.get(k) : lu));
+      t.evn += 1;
+      if (t.inst.id === t.pid && r.post >= .9) t.okT = tF;                    // name re-checked by its look this frame
+    }
+    // accumulated posterior per body
+    for (const t of live) {
+      t.acc = null; if (!t.ev || !t.evn || !t.ev.size) continue;
+      const k = Math.min(t.evn, MULTI) / t.evn; let mx = -Infinity, best = null, bl = -Infinity, z = 0;
+      for (const [id, l] of t.ev) mx = Math.max(mx, l * k);
+      for (const [id, l] of t.ev) { z += Math.exp(l * k - mx); if (id && l * k > bl) { bl = l * k; best = id; } }
+      t.acc = best ? { id: best, post: Math.exp(bl - mx) / z, own: t.pid ? Math.exp((t.ev.get(t.pid) ?? -1e9) * k - mx) / z : 0 } : null;
+      const i = t.inst, a = t.acc;
+      const c = i && i.post >= ACC && (!a || a.id === i.id) ? { id: i.id, post: i.post } : a && a.post >= ACC3 && (!i || i.id === a.id) ? a : null;
+      if (c && (!t.mix.size || (i && i.id === c.id && i.post >= ACC))) cand.push({ t, id: c.id, post: c.post });
+    }
+    // a flash name holds its player; otherwise best first, and two bodies wanting the same player get neither
+    const held = new Set(this.tracks.filter(x => x.conf === 'flash' && tF - x.tObs < CFG.KEEP).map(x => x.pid));
+    cand.sort((a, b) => b.post - a.post);
+    const given = new Map();
+    for (const c of cand) {
+      if (c.t.conf === 'flash' || held.has(c.id) || this.twin.has(c.id)) continue;
+      if (cand.some(o => o !== c && o.id === c.id && o.t.conf !== 'flash')) continue;
+      if (live.some(o => o !== c.t && o.acc && o.acc.id === c.id && o.acc.post >= .5)) continue;
+      given.set(c.t, c);
+    }
+    for (const t of live) {
+      const g = given.get(t);
+      if (t.conf === 'flash') {
+        // the flash said one player, the look clearly says another for a while: trust neither
+        if (t.inst && t.inst.id !== t.pid && t.inst.post >= .995 && t.acc && t.acc.own < .01) { if (++t.bad >= 3) this.clear(t); } else t.bad = 0;
+        continue;
+      }
+      if (g) { if (t.pid !== g.id) { t.how = 'look@' + Math.round(tF); t.okT = tF; } t.pid = g.id; t.conf = 'look'; t.score = g.post; continue; }
+      if (t.conf === 'look' && (held.has(t.pid) || (t.acc && t.acc.own < .5 && t.inst) || (t.inst && t.inst.id !== t.pid && t.inst.post >= .9))) this.clear(t);
+    }
+    for (const t of this.tracks) if (t.conf === 'look' && !live.includes(t) && held.has(t.pid)) this.clear(t);
+  }
+  // looks learned during play for players named by their flash and standing clear: [{id, F}] (the room shares them)
+  learned(now, minN = 8) {
+    const out = [];
+    for (const t of this.tracks) {
+      if (t.conf !== 'flash' || !t.app || t.appN < minN || now - t.flashT > 4000 || t.mix.size || now - t.tObs > 200) continue;
+      // only when the room's looks already tell this player apart (two players dressed alike: learning one would bias it)
+      if (this.gallery.length > 1) { const r = A.classify(t.app, this.gallery, { rel: 1 }); if (r.id !== t.pid || r.post < .9 || r.p2 > .02) continue; }
+      out.push({ id: t.pid, F: t.app });
+    }
+    return out;
   }
   oks(A, B, u) {
     let s = 0, n = 0; const k2 = 2 * (.45 * u) ** 2;
@@ -299,7 +384,7 @@ export class Tracker {
     return n >= 3 ? s / n : 0;
   }
   newTrack(d, tF) {
-    const t = { tid: NEXT++, pid: null, conf: '', score: 0, born: tF, tObs: tF, vx: 0, vy: 0, u: d.u, S: null, R: null, f: d.P.map(() => [new Euro(), new Euro()]), mix: new Map(), app: null, appT: -1e9, flashT: 0, pend: null, votes: null, n: 0 };
+    const t = { tid: NEXT++, pid: null, conf: '', score: 0, born: tF, tObs: tF, vx: 0, vy: 0, u: d.u, S: null, R: null, f: d.P.map(() => [new Euro(), new Euro()]), mix: new Map(), app: null, appT: -1e9, flashT: 0, pend: null, votes: null, n: 0, ev: null, evn: 0, inst: null, acc: null, bad: 0, feet: null, appN: 0 };
     this.observe(t, d, tF); return t;
   }
   observe(t, d, tF) {
@@ -315,7 +400,7 @@ export class Tracker {
     t.R = d.P; t.u = t.n ? t.u * .6 + d.u * .4 : d.u; t.n++;
     t.S = d.P.map((p, i) => CFG.SMOOTH ? { x: t.f[i][0].f(p.x, tF, t.u), y: t.f[i][1].f(p.y, tF, t.u), c: t.S ? t.S[i].c * .4 + p.c * .6 : p.c } : { ...p });
     const sh = shapeOf(t.S, t.u) || shapeOf(d.P, d.u);
-    t.sh = sh; t.pb = sh.box; t.tObs = t.seen = tF;
+    t.sh = sh; t.pb = sh.box; t.tObs = t.seen = tF; t.feet = feetY(t.S);
     t.box = { x0: sh.box.x0 / this.vw, y0: sh.box.y0 / this.vh, x1: sh.box.x1 / this.vw, y1: sh.box.y1 / this.vh };   // 0..1, for drawing
   }
   contest(a, b, tF) {
@@ -330,7 +415,7 @@ export class Tracker {
     const own = simSig(s, t.app);
     return own >= CFG.SAME && own - (other && other.app ? simSig(s, other.app) : 0) >= CFG.SWAP;
   }
-  clear(t) { t.pid = null; t.conf = ''; t.score = 0; t.votes = null; t.pend = null; }
+  clear(t) { t.pid = null; t.conf = ''; t.score = 0; t.votes = null; t.pend = null; if (t.ev) { t.ev.clear(); t.evn = 0; } }
   swapId(a, b) { a.how = b.how = 'swap@' + Math.round(this.t); for (const k of ['pid', 'conf', 'score', 'flashT', 'votes']) { const v = a[k]; a[k] = b[k]; b[k] = v; } }
   resolve(a, b, sig, e) {
     if (!a.pid && !b.pid) return;
@@ -362,27 +447,42 @@ export class Tracker {
   offset(t, now) { const dt = Math.max(0, Math.min(CFG.PRED_MAX, now - t.tObs)); return [t.vx * dt, t.vy * dt]; }
   // who is at camera pixel x,y at time now. Returns {t, zone, m}, {amb: true} or null.
   pick(x, y, now, flash = false) {
-    const C = [];
+    const C = this.C || (this.C = []); C.length = 0;
     for (const t of this.tracks) {
       // bodies lost a moment ago may still be standing in front: they can block a shot but not take one
       if (!t.sh || now - t.tObs > CFG.BLOCK) continue;
       const [dx, dy] = this.offset(t, now), h = hitShape(t.sh, x - dx, y - dy, flash), ok = this.fresh(t, now);
-      C.push({ t, u: t.u, m: h.m, zone: h.zone, limb: h.limb, ok });
+      C.push({ t, u: t.u, feet: t.feet == null ? null : t.feet + dy, m: h.m, zone: h.zone, limb: h.limb, ok });
     }
-    const inside = C.filter(c => c.m >= 0 && c.ok); if (!inside.length) return null;
-    const front = Math.max(...inside.map(c => c.u));
-    const best = inside.filter(c => c.u * CFG.DEPTH >= front).sort((a, b) => b.m - a.m)[0];
-    const stale = now - best.t.tObs > CFG.STALE;
-    if (best.m < ((best.zone === 'legs' || best.limb) ? CFG.LIMB_MIN : 0)) return { amb: true };   // arms and legs move fast: stay off their edges
+    let best = null;
+    for (const c of C) {
+      if (c.m < 0 || !c.ok) continue;
+      // the aimed body: the one in front of every other body that also contains the point; side by side: the deeper hit
+      if (!best) { best = c; continue; }
+      const o = order(c, best);
+      if (o > 0 || (o === 0 && c.m > best.m)) best = c;
+    }
+    if (!best) return null;
+    const stale = now - best.t.tObs > CFG.STALE, lm = best.zone === 'legs' || best.limb;
+    if (best.m < (lm ? CFG.LIMB_MIN : 0)) return { amb: true };   // arms and legs move fast: stay off their edges
     for (const c of C) {
       if (c === best || c.m < -CFG.FAR) continue;
-      if (best.m < (best.zone === 'legs' || best.limb ? CFG.LIMB_EDGE : CFG.EDGE)) return { amb: true }; // edge of a body with someone else close by
+      if (best.m < (lm ? CFG.LIMB_EDGE : CFG.EDGE)) return { amb: true }; // edge of a body with someone else close by
       if (c.m < -CFG.NEAR) continue;
-      if (stale) return { amb: true };                                                         // not seen in the last frame: maybe hidden by this one
-      if (c.u > best.u * CFG.DEPTH) { if (c.m >= -CFG.FRONT_NEAR) return { amb: true }; }   // a closer body right there
-      else if (c.u * CFG.DEPTH >= best.u) return { amb: true };                               // side by side: who is in front is unknown
+      if (stale) return { amb: true };                                   // not seen in the last frame: maybe hidden by this one
+      const o = order(c, best);
+      if (o > 0) { if (c.m >= -CFG.FRONT_NEAR) return { amb: true }; }   // a closer body right there
+      else if (o === 0) return { amb: true };                            // side by side: who is in front is unknown
+      else if (best.m < (lm ? CFG.BEHIND_LIMB : CFG.BEHIND)) return { amb: true };   // near our edge, someone behind right there
     }
-    // overlapping bodies: the name must have been re-checked by clothing just now
+    // someone vanished behind this body in the last seconds and may still be there: its edges may be that person
+    const gh = best.t.ghost;
+    if (gh && best.m < CFG.GHOST_EDGE && now - gh.t < CFG.GHOST) {
+      const [bx] = this.offset(best.t, now), cx = (best.t.pb.x0 + best.t.pb.x1) / 2 + bx, u = best.t.u;
+      const gx = gh.rel + Math.max(-1.2 * u, Math.min(1.2 * u, gh.dv * (now - gh.t0)));   // where it would be now, relative to this body
+      if (lm || Math.abs(gx) < .3 * u || Math.sign(gx) === Math.sign(x - cx)) return { amb: true };
+    }
+    // overlapping bodies: the name must have been re-checked (flash or look) just now
     if (!flash && best.t.mix.size && best.t.pid && !((best.t.okT || -1e9) >= best.t.tObs)) return { amb: true, t: best.t };
     return { t: best.t, zone: best.zone || 'body', m: best.m };
   }
@@ -399,24 +499,16 @@ export class Tracker {
     t.okT = now; t.pid = id; t.conf = 'flash'; t.flashT = now; t.score = score; t.pend = null; t.votes = null;
     return t;
   }
-  // clothing look-up for a body with no flash name. others: [{id, sig}] from the room.
-  look(t, s, others, now) {
-    if (t.conf === 'flash' || !s) return;
-    let best = null, bv = 0, sec = 0;
-    for (const o of others) { if (!o.sig) continue; const v = simSig(s, o.sig); if (v > bv) { sec = bv; bv = v; best = o.id; } else if (v > sec) sec = v; }
-    const taken = this.tracks.some(x => x !== t && x.pid === best && now - x.tObs < CFG.KEEP);
-    if (best && bv >= .89 && bv - sec >= .08 && !taken && !t.mix.size) {
-      t.votes = t.votes && t.votes.id === best ? { id: best, n: t.votes.n + 1 } : { id: best, n: 1 };
-      if (t.votes.n >= 3) { if (t.pid !== best) t.how = 'look@' + Math.round(now); t.pid = best; t.conf = 'look'; t.score = bv; }
-    } else {
-      t.votes = null;
-      if (t.conf === 'look' && (bv < .8 || best !== t.pid || taken)) this.clear(t);
-    }
-  }
   // is there a reason not to trust a flash lock on `id` from the aim box around (x,y)?
   flashOK(id, x, y, now, halfBox) {
     const r = this.pick(x, y, now); if (r && r.amb) return false;
     if (r && r.t.pid && r.t.pid !== id) return false;
+    // the box touches a body that is not the one under the crosshair: the flash may be that body's phone
+    for (const t of this.tracks) {
+      if ((r && t === r.t) || !this.fresh(t, now)) continue;
+      const [dx, dy] = this.offset(t, now), h = hitShape(t.sh, x - dx, y - dy, true);
+      if (h.m * t.u > -halfBox) return false;
+    }
     for (const t of this.tracks) {
       if (t.pid !== id || !this.fresh(t, now)) continue;
       const [dx, dy] = this.offset(t, now), h = hitShape(t.sh, x - dx, y - dy);

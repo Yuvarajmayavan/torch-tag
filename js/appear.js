@@ -213,6 +213,18 @@ export function classify(F, gallery, opt = {}) {
   return res;
 }
 
+// closest distance (per weight) between two players' looks, same view only. Same clothes measure < .5 on the
+// bench, different clothes > 2: below TWIN the looks cannot tell the two apart and only the flash may name them.
+export const TWIN = 3;
+export function lookGap(a, b) {
+  let m = Infinity;
+  for (const p of a.p) for (const q of b.p) {
+    if (p[F_VIEW] && q[F_VIEW] && p[F_VIEW] !== q[F_VIEW]) continue;
+    const r = dist(p, q); if (r.w >= .9) m = Math.min(m, r.d / r.w);
+  }
+  return m;
+}
+
 /* ---------- building a look from scan samples ---------- */
 // average of several observations (parts averaged where seen; histogram renormalised)
 export function average(list) {
