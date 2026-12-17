@@ -17,5 +17,5 @@ export const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
 };
-export const settings = Object.assign({ name: '', snd: true, vib: true, sens: 1, lefty: false, chip: 150, flick: true }, store.get('tt2-settings', {}));
+export const settings = Object.assign({ name: '', snd: true, vib: true, sens: 1, lefty: false, chip: 150, flick: true, gfx: 'balanced' }, store.get('tt2-settings', {}));
 export const saveSettings = () => store.set('tt2-settings', settings);

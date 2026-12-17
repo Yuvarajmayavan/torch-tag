@@ -165,7 +165,7 @@ export function leave() {
   const p = S.peer; S.peer = null; clearInterval(pingT); clearInterval(hostT); clearInterval(hudT);
   try { p && p.destroy(); } catch (e) { }
   S.conns.clear(); S.host = null; S.st = null; S.me = null; S.isHost = false; lastPhase = null; offset = 0;
-  cam.setSampling(false); cam.stop(); hud.cancelActions(); hud.stopGun(); show('menu'); history.replaceState(null, '', location.pathname);
+  cam.setSampling(false); cam.stop(); hud.cancelActions(); hud.stopGun(); show('home'); history.replaceState(null, '', location.pathname);
 }
 export const inRoom = () => !!S.peer;
 

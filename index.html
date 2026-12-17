@@ -39,93 +39,105 @@ body[data-screen=play]:not(.nocam) #cam,body[data-screen=range] #cam{display:blo
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
-<body data-screen="menu">
+<body data-screen="splash">
 <video id="cam" playsinline muted autoplay></video>
 <div id="toast" role="status"></div>
 
-<!-- ============ MENU ============ -->
+<!-- ============ SPLASH / HOME / MODES (landscape-first) ============ -->
 <style>
-#menu{background:radial-gradient(90% 55% at 50% 0%,#0f2b4f 0%,transparent 70%),radial-gradient(70% 40% at 100% 100%,#2a0f2e 0%,transparent 70%),var(--bg)}
-.top{display:flex;justify-content:space-between;align-items:center}
-.chip{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:99px;padding:5px 14px 5px 5px;min-height:44px;color:var(--ink);font:600 14px Inter}
-.chip i{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,var(--acc),#6b5cff);color:#02151a;font:700 15px "Chakra Petch";font-style:normal}
-.icon-b{width:46px;height:46px;min-height:46px;padding:0;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.05);border:1px solid var(--line);color:var(--ink)}
-.icon-b svg{width:22px;height:22px}
-.hero{position:relative;text-align:center;padding:6px 0 0}
-.hero svg.art{width:100%;max-width:440px;height:auto;display:block;margin:0 auto -6px}
-.hero h1{font-size:clamp(40px,12vw,58px);line-height:1;margin:0;font-weight:700;letter-spacing:.06em}
-.hero h1 span{color:var(--acc);text-shadow:0 0 24px rgba(46,242,255,.5)}
-.hero p{margin:6px 0 0;color:var(--dim);font-size:14px;letter-spacing:.2em;font-family:"Chakra Petch"}
-.modes{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.mode{position:relative;overflow:hidden;text-align:left;display:grid;gap:4px;align-content:end;min-height:150px;padding:14px;border-radius:20px;border:1px solid var(--line);color:var(--ink);background:var(--g);font-family:Inter;font-weight:500}
-.mode svg{position:absolute;right:-8px;top:-6px;width:96px;height:96px;opacity:.9}
-.mode b{font:700 18px "Chakra Petch";letter-spacing:.04em}
-.mode small{color:#c7d2ea;font-size:12px;line-height:1.35}
-.mode em{position:absolute;left:12px;top:12px;font:700 10px "Chakra Petch";letter-spacing:.12em;padding:3px 8px;border-radius:99px;background:rgba(0,0,0,.4);font-style:normal}
-.mode.wide{grid-column:1/-1;min-height:120px}
-.best{display:flex;justify-content:space-around;text-align:center}
-.best b{display:block;font:700 22px "Chakra Petch";color:var(--amb)}
-.joinrow{display:flex;gap:10px}.joinrow input{text-transform:uppercase;letter-spacing:.3em;font:700 18px "Chakra Petch";text-align:center}
-.joinrow button{flex:none;width:110px}
-.fine{font-size:12px;color:var(--dim);text-align:center;line-height:1.5}
-
-.show{position:relative}
-#showc{width:100%;height:clamp(150px,34vh,260px);display:block;touch-action:pan-y;cursor:grab}
-.wname{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:-6px}
-.wname b{display:block;font:700 22px "Chakra Petch";font-style:italic;letter-spacing:.08em}
-.wname small{display:block;font:600 10px "Chakra Petch";letter-spacing:.18em;color:var(--dim)}
-.wname .icon-b{width:38px;height:38px;min-height:38px;font-size:22px;font-family:Inter}
-@media (orientation:landscape) and (min-width:700px){
- #menu .wrap{max-width:1100px;grid-template-columns:1fr 1.15fr;align-items:start;column-gap:22px}
- #menu .top{grid-column:1/-1}
- #menu .hero{grid-row:2/span 4}
- #menu .modes,#menu .card,#menu .fine{grid-column:2}
- #menu .mode{min-height:120px;padding-top:44px}#menu .mode.wide{min-height:104px}#menu .mode svg{width:70px;height:70px}
- #menu .hero h1{font-size:44px}
- #lobby .wrap,#over .wrap,#end .wrap{max-width:820px}
-}
+.bgfx{background:radial-gradient(70% 90% at 30% 40%,#163a6b 0%,transparent 60%),radial-gradient(60% 80% at 100% 100%,#3a1030 0%,transparent 60%),linear-gradient(160deg,#0a1630,#05070d 70%)}
+.bgfx::before{content:"";position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(115deg,transparent 0 120px,rgba(46,242,255,.035) 120px 122px),linear-gradient(transparent 70%,rgba(0,0,0,.5));}
+#splash{display:none;place-items:center;text-align:center;padding:0;cursor:pointer}
+#splash.on{display:grid}
+#splash .logo{font:700 clamp(44px,11vh,84px)/1 "Chakra Petch";font-style:italic;letter-spacing:.06em;text-shadow:0 0 40px rgba(46,242,255,.35)}
+#splash .logo span{color:var(--acc)}
+#splash p{font:600 12px "Chakra Petch";letter-spacing:.4em;color:var(--dim);margin:10px 0 34px}
+#splash .tap{font:700 14px "Chakra Petch";letter-spacing:.3em;animation:pulse 1.4s infinite}
+#splash small{display:block;margin-top:26px;color:#6f7b98;font-size:11px;letter-spacing:.08em}
+#home{padding:0;overflow:hidden}
+.nav{position:absolute;left:0;right:0;top:0;height:54px;display:flex;align-items:center;gap:14px;padding:0 max(16px,env(safe-area-inset-right)) 0 max(16px,env(safe-area-inset-left));background:linear-gradient(rgba(5,8,16,.8),rgba(5,8,16,.2));border-bottom:1px solid rgba(255,255,255,.06);z-index:2}
+.brand{display:flex;align-items:center;gap:8px;font:700 17px "Chakra Petch";font-style:italic;letter-spacing:.08em}.brand span{color:var(--acc)}
+.brand svg{width:26px;height:26px}
+.nav .sp{flex:1}
+.coin{display:flex;align-items:center;gap:6px;font:700 12px "Chakra Petch";letter-spacing:.1em;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+.coin b{color:var(--amb);font-size:14px}
+.chip{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:8px;padding:4px 12px 4px 4px;min-height:38px;color:var(--ink);font:600 13px Inter}
+.chip i{width:30px;height:30px;border-radius:6px;display:grid;place-items:center;background:linear-gradient(135deg,var(--acc),#6b5cff);color:#02151a;font:700 14px "Chakra Petch";font-style:normal}
+.icon-b{width:40px;height:40px;min-height:40px;padding:0;border-radius:8px;display:grid;place-items:center;background:rgba(255,255,255,.05);border:1px solid var(--line);color:var(--ink)}
+.icon-b svg{width:20px;height:20px}
+.homeg{position:absolute;inset:54px 0 0 0;display:grid;grid-template-columns:1.35fr 1fr;gap:10px;padding:8px max(18px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left))}
+.stage{position:relative;display:grid;grid-template-rows:auto 1fr auto;min-height:0}
+.wtitle{font:700 clamp(28px,7vh,46px)/1 "Chakra Petch";font-style:italic;letter-spacing:.04em}
+.wtitle small{display:block;font:600 11px "Chakra Petch";font-style:normal;letter-spacing:.22em;color:var(--dim);margin-top:6px}
+#showc{width:100%;height:100%;min-height:120px;display:block;touch-action:pan-y;cursor:grab}
+.stagebar{display:flex;align-items:center;gap:14px}
+.stagebar .icon-b{font-size:22px;font-family:Inter}
+.stats{flex:1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.stats div{display:grid;gap:4px}.stats span{font:600 9px "Chakra Petch";letter-spacing:.16em;color:var(--dim)}
+.stats i{height:5px;border-radius:3px;background:rgba(255,255,255,.1);position:relative;overflow:hidden}.stats i::after{content:"";position:absolute;inset:0;width:var(--v);background:var(--acc)}
+.side{display:grid;align-content:end;gap:12px;padding-bottom:4px}
+.side .best{display:flex;gap:10px}
+.side .best div{flex:1;background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.side .best span{display:block;font:600 9px "Chakra Petch";letter-spacing:.18em;color:var(--dim)}.side .best b{font:700 22px "Chakra Petch";color:var(--amb)}
+.joinrow{display:flex;gap:8px}.joinrow input{text-transform:uppercase;letter-spacing:.3em;font:700 16px "Chakra Petch";text-align:center;padding:11px;border-radius:10px}
+.joinrow button{flex:none;width:96px;min-height:46px;border-radius:10px;background:rgba(255,255,255,.06);color:var(--ink);border:1px solid var(--line)}
+#bPlay{min-height:74px;font-size:28px;font-style:italic;letter-spacing:.16em;background:linear-gradient(90deg,#1fbf63,#33e07c);color:#041a0c;border-radius:0;clip-path:polygon(14px 0,100% 0,calc(100% - 14px) 100%,0 100%);box-shadow:0 0 30px rgba(51,224,124,.3)}
+#modes{padding:0;overflow:hidden}
+.mhead{display:flex;align-items:center;gap:12px;font:700 20px "Chakra Petch";font-style:italic;letter-spacing:.08em}
+.mgrid{position:absolute;inset:62px max(16px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.mode{position:relative;overflow:hidden;display:grid;grid-template-rows:1fr auto;padding:0;border-radius:6px;border:1px solid rgba(255,255,255,.08);color:var(--ink);background:var(--g);text-align:left;font-family:Inter;font-weight:500;min-height:0;transition:transform .15s,box-shadow .15s}
+.mode:hover,.mode:focus-visible{transform:translateY(-3px);box-shadow:0 10px 30px rgba(0,0,0,.4),0 0 0 2px var(--c)}
+.mode .art{position:relative;background:var(--img) center/contain no-repeat;min-height:0}
+.mode .art::after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 55%,rgba(0,0,0,.45))}
+.mode .txt{padding:10px 12px 12px;display:grid;gap:3px;background:rgba(5,8,16,.55);border-top:2px solid var(--c)}
+.mode b{font:700 clamp(15px,3.2vh,21px) "Chakra Petch";font-style:italic;letter-spacing:.06em}
+.mode small{color:#c7d2ea;font-size:11px;line-height:1.35}
+.mode em{position:absolute;left:10px;top:10px;font:700 9px "Chakra Petch";letter-spacing:.16em;padding:3px 8px;border-radius:3px;background:rgba(0,0,0,.55);font-style:normal;z-index:1;color:var(--c)}
+#rotateG{position:fixed;inset:0;z-index:150;display:none;place-items:center;text-align:center;background:#06080f;padding:30px}
+#rotateG svg{width:90px;height:90px;color:var(--acc);animation:rot 2s ease-in-out infinite}@keyframes rot{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+#rotateG b{display:block;font:700 22px "Chakra Petch";font-style:italic;margin:16px 0 6px}
+@media (orientation:portrait){body:not(.portraitok) #rotateG{display:grid}}
+@media (max-height:380px){.nav{height:46px}.homeg{top:46px}#bPlay{min-height:58px;font-size:22px}.side .best b{font-size:18px}.mgrid{top:54px}}
 </style>
-<section id="menu" class="screen on">
- <div class="wrap">
-  <div class="top">
-   <button class="chip" id="bName"><i id="avatar">?</i><span id="nameLbl">Set your name</span></button>
-   <button class="icon-b" id="bSettings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
-  </div>
-  <div class="hero">
-   <div class="show"><canvas id="showc" aria-label="Weapon preview"></canvas>
-    <div class="wname"><button class="icon-b" id="wPrev" aria-label="Previous weapon">‹</button><div><b id="wName">AR-7</b><small id="wDesc">ASSAULT RIFLE · FULL AUTO</small></div><button class="icon-b" id="wNext" aria-label="Next weapon">›</button></div></div>
-   <h1>TORCH <span>TAG</span></h1>
-   <p>AR COMBAT · REAL WORLD</p>
-  </div>
-  <style>
-   .fly1{animation:hov 3.2s ease-in-out infinite}.fly2{animation:hov 2.6s ease-in-out infinite reverse}
-   @keyframes hov{50%{transform:translateY(-6px)}}
-   .fly2{transform-box:fill-box}
-   .beam{animation:dash 1s linear infinite}@keyframes dash{to{stroke-dashoffset:-48}}
-   .ret{animation:pulse 1.6s ease-in-out infinite;transform-origin:300px 74px}@keyframes pulse{50%{opacity:.4}}
-  </style>
-  <div class="modes">
-   <button class="mode" data-go="survival" style="--g:linear-gradient(160deg,#3a1220,#141824 70%)"><em>SOLO</em>
-    <svg viewBox="0 0 100 100"><circle cx="58" cy="44" r="26" fill="#ff3b5c" opacity=".18"/><rect x="40" y="26" width="36" height="28" rx="6" fill="#4a5568"/><rect x="45" y="36" width="26" height="6" fill="#ff3b5c"/><rect x="34" y="58" width="48" height="30" rx="6" fill="#2b3240"/></svg>
-    <b>SURVIVAL</b><small>Robot and drone waves come at you through your camera</small></button>
-   <button class="mode" data-go="training" style="--g:linear-gradient(160deg,#0f3340,#141824 70%)"><em>SOLO</em>
-    <svg viewBox="0 0 100 100" fill="none" stroke="#2ef2ff" stroke-width="5"><circle cx="58" cy="44" r="26" opacity=".5"/><circle cx="58" cy="44" r="14"/><circle cx="58" cy="44" r="3" fill="#2ef2ff"/></svg>
-    <b>TRAINING</b><small>Practise your aim. Targets don't shoot back</small></button>
-   <button class="mode wide" data-go="royale" style="--g:linear-gradient(120deg,#3b2a08,#171a26 65%)"><em>2–8 PLAYERS</em>
-    <svg viewBox="0 0 100 100"><path d="M50 12l9 19 21 3-15 14 4 21-19-10-19 10 4-21-15-14 21-3z" fill="#ffb627" opacity=".9"/></svg>
-    <b>BATTLE ROYALE</b><small>Friends in one room, everyone against everyone. Last one standing wins</small></button>
-   <button class="mode wide" data-go="team" style="--g:linear-gradient(120deg,#3b0f19 0%,#0d2342 100%)"><em>UP TO 4v4</em>
-    <svg viewBox="0 0 100 100"><circle cx="36" cy="40" r="16" fill="#ff3b5c"/><circle cx="66" cy="40" r="16" fill="#3aa0ff"/><rect x="18" y="60" width="36" height="26" rx="10" fill="#ff3b5c" opacity=".8"/><rect x="48" y="60" width="36" height="26" rx="10" fill="#3aa0ff" opacity=".8"/></svg>
-    <b>TEAM BATTLE</b><small>Red vs Blue. Wipe out the other team to win</small></button>
-  </div>
-  <div class="card">
-   <div class="d" style="font-size:13px;color:var(--dim);letter-spacing:.12em">HAVE A ROOM CODE?</div>
-   <div class="joinrow"><input id="jc" maxlength="4" placeholder="ABCD" autocapitalize="characters" autocomplete="off" aria-label="Room code"><button id="bJoin">JOIN</button></div>
-  </div>
-  <div class="card best"><div><span class="dim">BEST SCORE</span><b id="bestS">0</b></div><div><span class="dim">BEST WAVE</span><b id="bestW">0</b></div></div>
-  <p class="fine">Multiplayer needs Chrome on Android (it uses the back flash). Solo works on any phone with a camera and motion sensor.<br>The flash blinks fast. Don't play if flashing light affects you, and never shine it into eyes up close.</p>
+<section id="splash" class="screen bgfx on">
+ <div>
+  <div class="logo">TORCH <span>TAG</span></div>
+  <p>AR COMBAT · REAL WORLD</p>
+  <div class="tap">TAP TO START</div>
+  <small>Best in landscape with sound on · flash multiplayer needs Chrome on Android</small>
  </div>
 </section>
+<section id="home" class="screen bgfx">
+ <div class="nav">
+  <div class="brand"><svg viewBox="0 0 512 512"><circle cx="256" cy="256" r="150" fill="none" stroke="#2ef2ff" stroke-width="34"/><path d="M256 60v120M256 332v120M60 256h120M332 256h120" stroke="#2ef2ff" stroke-width="34" stroke-linecap="round"/><circle cx="256" cy="256" r="40" fill="#ff3b5c"/></svg>TORCH <span>TAG</span></div>
+  <div class="sp"></div>
+  <div class="coin">BEST <b id="bestS">0</b></div>
+  <button class="chip" id="bName"><i id="avatar">?</i><span id="nameLbl">Set your name</span></button>
+  <button class="icon-b" id="bSettings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+ </div>
+ <div class="homeg">
+  <div class="stage">
+   <div class="wtitle" id="wName">AR-7<small id="wDesc">ASSAULT RIFLE · FULL AUTO</small></div>
+   <canvas id="showc" aria-label="Weapon preview"></canvas>
+   <div class="stagebar"><button class="icon-b" id="wPrev" aria-label="Previous weapon">‹</button><div class="stats" id="wStats"></div><button class="icon-b" id="wNext" aria-label="Next weapon">›</button></div>
+  </div>
+  <div class="side">
+   <div class="best"><div><span>BEST SCORE</span><b id="bestS2">0</b></div><div><span>BEST WAVE</span><b id="bestW">0</b></div></div>
+   <div class="joinrow"><input id="jc" maxlength="4" placeholder="CODE" autocapitalize="characters" autocomplete="off" aria-label="Room code"><button id="bJoin">JOIN</button></div>
+   <button id="bPlay">PLAY</button>
+  </div>
+ </div>
+</section>
+<section id="modes" class="screen bgfx">
+ <div class="nav"><button class="icon-b" id="bModesBack" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M15 5l-7 7 7 7"/></svg></button><div class="mhead">CHOOSE MODE</div></div>
+ <div class="mgrid">
+  <button class="mode" data-go="survival" style="--c:#ff3b5c;--img:url(assets/art/survival.webp);--g:linear-gradient(160deg,#3a1220,#0d1220 75%)"><em>SOLO</em><div class="art"></div><div class="txt"><b>SURVIVAL</b><small>Waves of robots and drones attack through your camera</small></div></button>
+  <button class="mode" data-go="training" style="--c:#2ef2ff;--img:url(assets/art/training.webp);--g:linear-gradient(160deg,#0f3340,#0d1220 75%)"><em>SOLO</em><div class="art"></div><div class="txt"><b>TRAINING</b><small>Practise your aim. Targets don't shoot back</small></div></button>
+  <button class="mode" data-go="royale" style="--c:#ffb627;--img:url(assets/art/royale.webp);--g:linear-gradient(160deg,#3b2a08,#0d1220 75%)"><em>2–8 PLAYERS</em><div class="art"></div><div class="txt"><b>BATTLE ROYALE</b><small>Everyone vs everyone. Last one standing wins</small></div></button>
+  <button class="mode" data-go="team" style="--c:#9b8cff;--img:url(assets/art/team.webp);--g:linear-gradient(160deg,#2a1040,#0d1220 75%)"><em>UP TO 4v4</em><div class="art"></div><div class="txt"><b>TEAM BATTLE</b><small>Red vs Blue. Wipe out the other team</small></div></button>
+ </div>
+</section>
+<div id="rotateG"><div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg><b>TURN YOUR PHONE SIDEWAYS</b><span class="dim">Torch Tag is played in landscape, held like a gun.</span><br><br><button class="ghost" id="bPortrait" style="min-height:42px">Continue in portrait</button></div></div>
 
 <!-- ============ SHEET (create/join, name, settings) ============ -->
 <style>
@@ -166,13 +178,18 @@ input[type=range]{padding:0;height:30px;accent-color:var(--acc);border:0;backgro
 .setgrid{display:grid;gap:8px}
 .setgrid label{font:600 11px "Chakra Petch";letter-spacing:.14em;color:var(--dim)}
 #bReady.done{background:rgba(61,255,154,.12);color:var(--grn);border:1px solid rgba(61,255,154,.35)}
+.lcols{display:grid;gap:14px}.lc{display:grid;gap:14px;align-content:start}
+@media (orientation:landscape) and (min-width:700px){#lobby .wrap{max-width:1040px}.lcols{grid-template-columns:1fr 1fr}.codebox .c{font-size:48px}}
+#lobby{background-image:none}
 #bStart{background:linear-gradient(90deg,var(--amb),#ff7a45);color:#1a0d00;font-size:17px;min-height:58px}
 </style>
-<section id="lobby" class="screen">
+<section id="lobby" class="screen bgfx">
  <div class="wrap">
   <div class="lhead"><button class="icon-b" id="bLeave" aria-label="Leave room"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="lMode">BATTLE ROYALE</h2><span class="dim" id="lCount">1 / 8</span></div>
+  <div class="lcols"><div class="lc">
   <div class="card codebox"><span class="dim d" style="letter-spacing:.2em">ROOM CODE</span><div class="c" id="lCode">----</div><button class="ghost" id="bShare">SHARE INVITE LINK</button></div>
   <div class="card"><div id="lPlayers" class="ffa"></div><button class="ghost" id="bSwitch">SWITCH TEAM</button></div>
+  </div><div class="lc">
   <div class="card setgrid" id="lSet">
    <div class="row"><b class="d f">MATCH SETTINGS</b><span class="dim" id="lSetNote"></span></div>
    <label>MODE</label><div class="seg" data-k="mode"><button data-v="royale">Battle Royale</button><button data-v="team">Team Battle</button></div>
@@ -184,6 +201,7 @@ input[type=range]{padding:0;height:30px;accent-color:var(--acc);border:0;backgro
   <div class="dim" style="text-align:center" id="lSync"></div>
   <button id="bStart">START MATCH</button>
   <div class="dim" id="lWait" style="text-align:center">Waiting for the host to start…</div>
+  </div></div>
  </div>
 </section>
 
@@ -295,9 +313,9 @@ body.scoped #scopeov{display:block}body.scoped #xhair,body.scoped #gunc{display:
 .edge{position:absolute;left:0;top:0;width:0;height:0;display:none}
 .edge::before{content:"";position:absolute;left:-12px;top:-10px;border-left:20px solid var(--c);border-top:10px solid transparent;border-bottom:10px solid transparent;filter:drop-shadow(0 0 6px var(--c))}
 .mark{position:absolute;left:0;top:0;width:0;height:0;display:none}
-.mark::before{content:"";position:absolute;left:-8px;top:-14px;border-top:12px solid var(--red);border-left:8px solid transparent;border-right:8px solid transparent;filter:drop-shadow(0 0 4px var(--red))}
+.mark::before{content:"";position:absolute;left:-8px;top:-14px;border-top:12px solid var(--c,var(--red));border-left:8px solid transparent;border-right:8px solid transparent;filter:drop-shadow(0 0 4px var(--c,var(--red)))}
 .ebar{position:absolute;left:0;top:0;width:50px;height:4px;margin:-22px 0 0 -25px;border-radius:2px;background:#0009;display:none;--p:1}
-.ebar::before{content:"";position:absolute;inset:0;width:calc(var(--p)*100%);background:var(--red);border-radius:2px}
+.ebar::before{content:"";position:absolute;inset:0;width:calc(var(--p)*100%);background:var(--red);border-radius:2px}.ebar::after{content:"";position:absolute;left:0;top:-4px;height:3px;width:calc(var(--s,0)*100%);background:#3aa8ff;border-radius:2px}
 #dmgdir i{position:absolute;left:50%;top:50%;width:70vh;height:70vh;margin:-35vh 0 0 -35vh;border-radius:50%;border-top:6px solid var(--red);filter:drop-shadow(0 0 10px var(--red));-webkit-mask:linear-gradient(90deg,transparent 35%,#000 45% 55%,transparent 65%)}
 .ft{position:absolute;font:700 17px "Chakra Petch";color:#fff;text-shadow:0 2px 4px #000;pointer-events:none;opacity:0;transform:translate(-50%,-50%)}
 .ft.go{animation:ftu .8s ease-out}.ft.crit{color:var(--amb);font-size:21px}
@@ -397,7 +415,7 @@ body.scoped #scopeov{display:block}body.scoped #xhair,body.scoped #gunc{display:
    </div>
   </div>
  </div>
- <div id="rotate"><div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg><b>TURN YOUR PHONE SIDEWAYS</b><span class="dim">Hold it like a gun: left thumb on AIM, right thumb on FIRE.</span><br><br><button class="ghost" id="bPortrait" style="min-height:42px">Play in portrait anyway</button></div></div>
+
 </section>
 
 <!-- ============ SOLO GAME OVER ============ -->
@@ -406,16 +424,23 @@ body.scoped #scopeov{display:block}body.scoped #xhair,body.scoped #gunc{display:
 #over{--win:#ff3b5c}
 .res h1{font-size:clamp(30px,9vw,44px);line-height:1.05;margin:26px 0 4px;text-align:center}
 .res .sub{text-align:center;color:var(--dim);font:600 13px "Chakra Petch";letter-spacing:.2em;margin-bottom:8px}
+.ovg{min-height:100%;display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:center;max-width:980px;margin:0 auto}
+.ovl .k{font:700 11px "Chakra Petch";letter-spacing:.24em;color:var(--dim)}
+.ovl h1{font:700 clamp(48px,14vh,96px)/1 "Chakra Petch";font-style:italic;margin:6px 0 14px;text-align:left}
+.nb{display:inline-block;background:#4dffa0;color:#042013;font:700 18px "Chakra Petch";font-style:italic;letter-spacing:.1em;padding:8px 18px;clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%)}
+.ovr{display:grid;gap:14px}.ovr .row button{min-height:54px}
+#bRetry{background:linear-gradient(90deg,#1fbf63,#33e07c);color:#041a0c;font-style:italic;letter-spacing:.14em}
 #oStats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 #oStats div{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px}
-#oStats div:first-child{grid-column:1/-1;text-align:center}
+
 #oStats span{display:block;font:600 11px "Chakra Petch";letter-spacing:.16em;color:var(--dim)}
-#oStats b{font:700 28px "Chakra Petch"}#oStats div:first-child b{font-size:48px;color:var(--amb)}
+#oStats b{font:700 26px "Chakra Petch"}#oStats div:first-child b{color:var(--amb)}
 </style>
-<section id="over" class="screen res">
- <div class="wrap"><h1 id="oTitle">YOU WERE TAKEN DOWN</h1><div class="sub">SURVIVAL RESULTS</div><div id="oStats"></div><button id="bRetry">PLAY AGAIN</button><button class="ghost" id="bOverMenu">MAIN MENU</button></div>
+<section id="over" class="screen res bgfx">
+ <div class="ovg"><div class="ovl"><span class="k">SURVIVAL RESULTS</span><h1 id="oTitle">WAVE 1</h1><div id="oBadge" class="nb">NEW BEST</div></div>
+ <div class="ovr"><div id="oStats"></div><div class="row"><button class="ghost f" id="bOverMenu">HOME</button><button class="f" id="bRetry">PLAY AGAIN</button></div></div></div>
 </section>
-<section id="end" class="screen res">
+<section id="end" class="screen res bgfx">
  <div class="wrap"><h1 id="eTitle" style="color:var(--win);text-shadow:0 0 30px color-mix(in srgb,var(--win) 60%,transparent)">MATCH OVER</h1><div class="sub" id="eSub"></div><div id="eList" style="display:grid;gap:8px"></div><button id="bAgain">BACK TO LOBBY</button><div class="dim" id="eWait" style="text-align:center">Waiting for the host…</div><button class="ghost" id="bEndLeave">LEAVE ROOM</button></div>
 </section>
 

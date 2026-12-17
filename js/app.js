@@ -13,7 +13,7 @@ function refreshMenu() {
   $('#nameLbl').textContent = settings.name || 'Set your name';
   $('#avatar').textContent = (settings.name || '?').slice(0, 1).toUpperCase();
   const b = store.get('tt2-best', { score: 0, wave: 0 });
-  $('#bestS').textContent = b.score.toLocaleString(); $('#bestW').textContent = b.wave;
+  $('#bestS').textContent = b.score.toLocaleString(); $('#bestS2').textContent = b.score.toLocaleString(); $('#bestW').textContent = b.wave;
   document.body.classList.toggle('lefty', !!settings.lefty);
 }
 function sheet(html) { $('#sheetIn').innerHTML = '<div class="grab"></div>' + html; $('#sheet').classList.add('on'); }
@@ -50,15 +50,18 @@ function settingsSheet() {
    <div class="sw"><span>Vibration</span><input type="checkbox" id="oVib" ${settings.vib ? 'checked' : ''}></div>
    <div class="sw"><span>Left-handed controls<br><small class="dim">Fire button on the left</small></span><input type="checkbox" id="oLefty" ${settings.lefty ? 'checked' : ''}></div>
    <div class="sw" style="display:grid"><span>Drag-to-aim speed (solo)</span><input type="range" id="oSens" min=".4" max="2.2" step=".1" value="${settings.sens}"></div>
+   <div class="sw" style="display:grid;gap:8px"><span>Graphics<br><small class="dim">Battery saver runs at 30 fps and lower resolution</small></span><div class="seg" id="oGfx">${['saver', 'balanced', 'high'].map(g => `<button data-v="${g}" class="${settings.gfx === g ? 'sel' : ''}">${{ saver: 'Battery saver', balanced: 'Balanced', high: 'High' }[g]}</button>`).join('')}</div></div>
    <div style="height:14px"></div>
    <div class="dim d" style="letter-spacing:.14em">FLASH RANGE TEST (2 PHONES)</div>
    <p class="dim">Check how far your phones can tag each other before a match.</p>
    <div class="row"><button class="ghost f" id="rBlink">THIS PHONE BLINKS</button><button class="ghost f" id="rDetect">THIS PHONE AIMS</button></div>
-   <div style="height:14px"></div><button style="width:100%" id="sDone">DONE</button>`);
+   <p class="dim" style="font-size:11px;margin-top:14px">Credits: 3D robots and guns by Quaternius (CC0). Sci-fi sounds by Kenney (CC0). Gunshot sounds "Bangs" by dklon (CC-BY 3.0, opengameart.org).</p>
+   <div style="height:8px"></div><button style="width:100%" id="sDone">DONE</button>`);
   $('#oSnd').onchange = e => { settings.snd = e.target.checked; saveSettings(); };
   $('#oVib').onchange = e => { settings.vib = e.target.checked; saveSettings(); };
   $('#oLefty').onchange = e => { settings.lefty = e.target.checked; saveSettings(); refreshMenu(); };
   $('#oSens').oninput = e => { settings.sens = +e.target.value; saveSettings(); };
+  $('#oGfx').onclick = e => { const b = e.target.closest('button'); if (!b) return; settings.gfx = b.dataset.v; saveSettings(); $('#oGfx').querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b)); toast('Applies next time a game starts'); };
   $('#rBlink').onclick = () => { closeSheet(); range('blink'); };
   $('#rDetect').onclick = () => { closeSheet(); range('detect'); };
   $('#sDone').onclick = closeSheet;
@@ -96,10 +99,10 @@ $('#bPortrait').onclick = () => document.body.classList.add('portraitok');
 export async function goLandscape() { try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation.lock('landscape'); } catch (e) { } }
 $('#bResume').onclick = () => { if (isSolo()) solo.setPaused(false); else $('#pause').classList.remove('on'); };
 $('#bRecenter').onclick = () => { solo && solo.recenter(); solo.setPaused(false); };
-$('#bQuit').onclick = () => { $('#pause').classList.remove('on'); if (isSolo()) { solo.stopSolo(); cam.stop(); show('menu'); refreshMenu(); } else mp.leave(); };
+$('#bQuit').onclick = () => { $('#pause').classList.remove('on'); if (isSolo()) { solo.stopSolo(); cam.stop(); show('home'); refreshMenu(); } else mp.leave(); };
 $('#bRetry').onclick = () => { goLandscape(); solo.startSolo('survival'); };
-$('#bOverMenu').onclick = () => { cam.stop(); show('menu'); refreshMenu(); };
-new MutationObserver(() => { document.body.dataset.screen === 'menu' ? startShow() : stopShow(); }).observe(document.body, { attributes: true, attributeFilter: ['data-screen'] });
+$('#bOverMenu').onclick = () => { cam.stop(); show('home'); refreshMenu(); };
+new MutationObserver(() => { document.body.dataset.screen === 'home' ? startShow() : stopShow(); }).observe(document.body, { attributes: true, attributeFilter: ['data-screen'] });
 $('#bAgain').onclick = () => mp.backToLobby();
 $('#bEndLeave').onclick = () => mp.leave();
 document.addEventListener('visibilitychange', () => { if (document.hidden && isSolo() && solo && document.body.dataset.screen === 'play') solo.setPaused(true); });
@@ -107,7 +110,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && isS
 /* ---------- flash range test ---------- */
 let rangeT = 0;
 async function range(kind) {
-  show('range'); const ok = await cam.start(true); if (!ok) { show('menu'); return; }
+  show('range'); const ok = await cam.start(true); if (!ok) { show('home'); return; }
   const chip = 150, clock = () => performance.timeOrigin + performance.now();
   cam.setClock(clock);
   if (kind === 'blink') {
@@ -126,18 +129,24 @@ async function range(kind) {
     $('#rBox').style.borderColor = r.id ? '#3dff9a' : '#fff';
   }, 150);
 }
-$('#bRangeStop').onclick = () => { clearInterval(rangeT); cam.setSampling(false); cam.stop(); show('menu'); location.reload(); };
+$('#bRangeStop').onclick = () => { clearInterval(rangeT); cam.setSampling(false); cam.stop(); show('home'); location.reload(); };
 
 /* ---------- menu weapon showcase ---------- */
-const SHOW = [['rifle', 'AR-7', 'ASSAULT RIFLE · FULL AUTO'], ['shotgun', 'BREACHER', 'PUMP SHOTGUN · CLOSE RANGE'], ['sniper', 'LONGSHOT', 'SNIPER · ONE-SHOT TAG']];
+const SHOW = [['rifle', 'AR-7', 'ASSAULT RIFLE · FULL AUTO', [45, 95, 90, 70]], ['shotgun', 'BREACHER', 'PUMP SHOTGUN · CLOSE RANGE', [85, 25, 25, 45]], ['sniper', 'LONGSHOT', 'SNIPER · ONE-SHOT TAG', [100, 12, 20, 35]]];
+const statHtml = v => ['DAMAGE', 'FIRE RATE', 'MAGAZINE', 'HANDLING'].map((n, i) => `<div><span>${n}</span><i style="--v:${v[i]}%"></i></div>`).join('');
 let show3d = null, showI = 0;
 async function startShow() {
   try { if (!show3d) { const m = await import('./gun3d.js'); show3d = m.createShowcase($('#showc')); show3d.setWeapon(SHOW[0][0]); } show3d.start(); } catch (e) { console.warn(e); }
 }
 function stopShow() { show3d && show3d.stop(); }
-function setShow(d) { showI = (showI + d + SHOW.length) % SHOW.length; const [w, n, t] = SHOW[showI]; $('#wName').textContent = n; $('#wDesc').textContent = t; show3d && show3d.setWeapon(w); }
+function setShow(d) { showI = (showI + d + SHOW.length) % SHOW.length; const [w, n, t, v] = SHOW[showI]; $('#wName').innerHTML = `${n}<small id="wDesc">${t}</small>`; $('#wStats').innerHTML = statHtml(v); show3d && show3d.setWeapon(w); }
 $('#wPrev').onclick = () => setShow(-1); $('#wNext').onclick = () => setShow(1);
-startShow();
+$('#wStats').innerHTML = statHtml(SHOW[0][3]);
+
+/* ---------- splash: tap = fullscreen + landscape + sound on ---------- */
+$('#splash').onclick = () => { ac(); goLandscape(); show('home'); };
+$('#bPlay').onclick = () => { ac(); goLandscape(); show('modes'); };
+$('#bModesBack').onclick = () => show('home');
 
 /* ---------- start ---------- */
 refreshMenu();

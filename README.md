@@ -8,3 +8,8 @@ Real-world AR combat game in the browser.
 Weapons: AR-7 rifle, Breacher shotgun, Longshot sniper, grenades, medkits.
 
 Hosting: static files only (GitHub Pages). Multiplayer rooms use the free PeerJS relay.
+
+## Credits
+- 3D robots, drones and guns: Sci-Fi Essentials Kit and Ultimate Gun Pack by Quaternius (CC0)
+- Sci-fi sound effects: Kenney (CC0)
+- Gunshot sounds: "Bangs" by dklon, opengameart.org (CC-BY 3.0)

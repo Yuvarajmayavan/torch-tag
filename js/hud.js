@@ -18,14 +18,18 @@ export const ICON = {
 };
 
 const A = { cur: 'rifle', ammo: {}, reloading: null, last: 0, holding: false, nades: 3, meds: 1, cooking: 0, healing: 0, scoped: false };
-let H = {}, vm = null, vmLoading = null;
+let H = {}, vm = null, vmOwn = null, vmShared = null, vmP = null;
 export const arsenal = A;
 
-// 3D gun in hand (loaded once, shared by both modes)
-export async function startGun() {
-  if (!vm) { vmLoading = vmLoading || import('./gun3d.js').then(m => (vm = m.createViewmodel($('#gunc')))); await vmLoading; }
-  vm.setWeapon(A.cur); vm.start();
+// 3D gun in hand. Solo draws it inside its own renderer (one GPU context = less battery); multiplayer uses #gunc.
+export async function startGun(shared) {
+  const m = await import('./gun3d.js');
+  if (shared) { vmShared = vmShared || m.createViewmodel(null, { shared: true }); vm = vmShared; $('#gunc').style.display = 'none'; }
+  else { vmOwn = vmOwn || m.createViewmodel($('#gunc')); vm = vmOwn; $('#gunc').style.display = ''; }
+  vm.setWeapon(A.cur); vm.start(); return vm;
 }
+export const viewmodel = () => vm;
+export const viewmodelReady = () => vmP;
 export function stopGun() { if (vm) vm.stop(); }
 export const gunMuzzle = () => vm ? vm.muzzleNDC() : { x: .35, y: -.45 };
 
@@ -34,7 +38,7 @@ export function initHud(hooks) {
   A.cur = 'rifle'; A.reloading = null; A.holding = false; A.cooking = 0; A.healing = 0; A.scoped = false;
   ORDER.forEach(w => A.ammo[w] = W[w].mag);
   A.nades = hooks.nades ?? 3; A.meds = hooks.meds ?? 1;
-  render(); setScope(false); startGun();
+  render(); setScope(false); vmP = startGun(!!hooks.shared);
 }
 export function refill(nades, meds) { ORDER.forEach(w => A.ammo[w] = W[w].mag); A.reloading = null; if (nades != null) A.nades = nades; if (meds != null) A.meds = meds; render(); }
 export function addItems(n = 0, m = 0) { A.nades += n; A.meds += m; render(); }
