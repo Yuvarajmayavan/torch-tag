@@ -74,5 +74,12 @@ export const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
 };
-export const settings = Object.assign({ name: '', snd: true, vib: true, sens: 1, lefty: false, chip: 150, flick: true, gfx: 'balanced' }, store.get('tt2-settings', {}));
-export const saveSettings = () => store.set('tt2-settings', settings);
+// music: 0..1 (0 = off; musicLast remembers the level for the on/off toggle). sfxVol: 0..1 effects volume.
+// fire2: second FIRE button on the left. Listen for the 'tt-settings' window event to react to changes.
+export const settings = Object.assign({ name: '', snd: true, vib: true, sens: 1, lefty: false, chip: 150, flick: true, gfx: 'balanced', music: .5, musicLast: .5, sfxVol: 1, fire2: false }, store.get('tt2-settings', {}));
+const clamp01 = v => Math.min(1, Math.max(0, Number.isFinite(+v) ? +v : 0));
+settings.music = clamp01(settings.music); settings.sfxVol = clamp01(settings.sfxVol); settings.musicLast = clamp01(settings.musicLast) || .5;
+export const saveSettings = () => {
+  store.set('tt2-settings', settings);
+  try { window.dispatchEvent(new CustomEvent('tt-settings', { detail: settings })); } catch (e) { }
+};

@@ -6,7 +6,7 @@ import * as mp from './mp.js';
 import * as track from './track.js';
 import { detect } from './detect.js';
 
-export const VERSION = '6.0';
+export const VERSION = '7.0';
 let solo = null;                         // loaded on demand (three.js is big)
 const loadSolo = async () => solo || (solo = await import('./solo.js'));
 let lastSolo = 'survival';
@@ -18,6 +18,7 @@ function refreshMenu() {
   const b = store.get('tt2-best', { score: 0, wave: 0 });
   $('#bestS').textContent = b.score.toLocaleString(); $('#bestS2').textContent = b.score.toLocaleString(); $('#bestW').textContent = b.wave;
   document.body.classList.toggle('lefty', !!settings.lefty);
+  hud.applyLayout();   // places the floating controls (mirrored when left-handed) and shows/hides the left FIRE button
   document.body.classList.toggle('gfx-saver', settings.gfx === 'saver');
   document.body.classList.toggle('gfx-high', settings.gfx === 'high');
 }
@@ -75,7 +76,7 @@ function howTo(kind = 'solo', then) {
   sheet(`<span class="k">${solo ? 'HOW TO PLAY · SOLO' : 'HOW TO PLAY · MULTIPLAYER'}</span><h2>${solo ? 'Robots in your room' : 'Real-world laser tag'}</h2>
    ${PRIV}
    <div class="steps">${solo
-      ? STEP(1, 'ALLOW CAMERA', 'Tap Allow when asked. Stand where you can turn around freely.') + STEP(2, 'TURN TO AIM', 'Hold the phone like a gun and turn your body. Red arrows point at robots off-screen.') + STEP(3, 'FIRE + AIM', 'Hold FIRE (right thumb). AIM (left thumb) zooms and steadies your shots.') + STEP(4, 'RELOAD', 'Tap the reload button or flick the phone up. Swap weapons on the weapon panel.')
+      ? STEP(1, 'ALLOW CAMERA', 'Tap Allow when asked. Stand where you can turn around freely.') + STEP(2, 'TURN TO AIM', 'Hold the phone like a gun and turn your body. Red arrows point at robots off-screen.') + STEP(3, 'FIRE + AIM', 'Hold the red FIRE button and slide your thumb to keep shooting. The scope button zooms and steadies your shots. Move any button in Settings · Customise controls.') + STEP(4, 'RELOAD', 'Tap the reload button or flick the phone up. Tap the gun button to swap, hold it to inspect.')
       : STEP(1, 'ONE PHONE HOSTS', 'Create a room and share the 4-letter code. Everyone joins it.') + STEP(2, 'ARM CAMERA & FLASH', 'Each phone blinks its flash in a unique code. Screen faces you, flash points out.') + STEP(3, 'LOCK ON', 'Put a player inside the aim box. It locks to them by body and flash. Then fire.') + STEP(4, 'STAY SAFE', 'Play in an open space. Don\'t run, and keep the flash away from eyes up close.')}</div>
    <p class="dim">Headshots do the most damage (gold marker). ${solo ? 'Between waves you get health and grenades back.' : 'You respawn with a short shield unless lives run out.'}</p>
    <button id="htGo" class="cta" style="width:100%">${then ? 'GOT IT · START' : 'GOT IT'}</button>
@@ -88,9 +89,14 @@ function settingsSheet() {
   sheet(`<span class="k">OPTIONS</span><h2>Settings</h2>
    <div class="sec">SOUND &amp; FEEL</div>
    <div class="sw"><span>Sound effects</span><input type="checkbox" id="oSnd" ${settings.snd ? 'checked' : ''}></div>
+   <div class="sw" style="display:grid;gap:4px"><span>Effects volume</span><input type="range" id="oSfxV" min="0" max="1" step=".05" value="${settings.sfxVol}"></div>
+   <div class="sw"><span>Music</span><input type="checkbox" id="oMusic" ${settings.music > 0 ? 'checked' : ''}></div>
+   <div class="sw" style="display:grid;gap:4px"><span>Music volume</span><input type="range" id="oMusicV" min="0" max="1" step=".05" value="${settings.music > 0 ? settings.music : settings.musicLast}"></div>
    <div class="sw"><span>Vibration</span><input type="checkbox" id="oVib" ${settings.vib ? 'checked' : ''}></div>
    <div class="sec">CONTROLS</div>
-   <div class="sw"><span>Left-handed controls<br><small class="dim">Fire button on the left</small></span><input type="checkbox" id="oLefty" ${settings.lefty ? 'checked' : ''}></div>
+   <button class="ghost" style="width:100%;margin:6px 0" id="oLayout">CUSTOMISE CONTROLS</button>
+   <div class="sw"><span>Left-handed controls<br><small class="dim">Mirror all buttons</small></span><input type="checkbox" id="oLefty" ${settings.lefty ? 'checked' : ''}></div>
+   <div class="sw"><span>Second FIRE button<br><small class="dim">Extra FIRE on the other side</small></span><input type="checkbox" id="oFire2" ${settings.fire2 ? 'checked' : ''}></div>
    <div class="sw"><span>Flick to reload<br><small class="dim">Flick the phone up quickly to reload</small></span><input type="checkbox" id="oFlick" ${settings.flick ? 'checked' : ''}></div>
    <div class="sw" style="display:grid;gap:4px"><span>Drag-to-aim speed <small class="dim">(solo)</small></span><input type="range" id="oSens" min=".4" max="2.2" step=".1" value="${settings.sens}"></div>
    <div class="sec">GRAPHICS</div>
@@ -105,6 +111,11 @@ function settingsSheet() {
    <button class="cta" style="width:100%" id="sDone">DONE</button>`);
   $('#oSnd').onchange = e => { settings.snd = e.target.checked; saveSettings(); };
   $('#oVib').onchange = e => { settings.vib = e.target.checked; saveSettings(); if (settings.vib) vib(30); };
+  $('#oSfxV').onchange = e => { settings.sfxVol = +e.target.value; saveSettings(); sfx.beep && sfx.beep(); };
+  $('#oMusic').onchange = e => { setMusic(e.target.checked); $('#oMusicV').value = settings.musicLast; };
+  $('#oMusicV').onchange = e => { const v = +e.target.value; if (v > 0) settings.musicLast = v; settings.music = v; $('#oMusic').checked = v > 0; saveSettings(); };
+  $('#oFire2').onchange = e => { settings.fire2 = e.target.checked; saveSettings(); hud.applyLayout(); };
+  $('#oLayout').onclick = () => { closeSheet(); hud.openLayoutEditor(() => settingsSheet()); };
   $('#oLefty').onchange = e => { settings.lefty = e.target.checked; saveSettings(); refreshMenu(); };
   $('#oFlick').onchange = e => { settings.flick = e.target.checked; saveSettings(); };
   $('#oSens').oninput = e => { settings.sens = +e.target.value; saveSettings(); };
@@ -113,6 +124,12 @@ function settingsSheet() {
   $('#rDetect').onclick = () => { closeSheet(); range('detect'); };
   $('#oHowS').onclick = () => howTo('solo'); $('#oHowM').onclick = () => howTo('mp');
   $('#sDone').onclick = closeSheet;
+}
+// Music on/off keeps the last volume so switching back on restores it.
+function setMusic(on) {
+  if (on) settings.music = settings.musicLast || .5;
+  else { if (settings.music > 0) settings.musicLast = settings.music; settings.music = 0; }
+  saveSettings();
 }
 function gfxNote(g) { return { saver: '30 fps, lower resolution, fewer effects. Coolest and longest battery.', balanced: 'Smooth 60 fps with most effects. Recommended.', high: 'Full resolution and anti-aliasing. Uses more battery.' }[g] + ' Applies from the next game.'; }
 
@@ -180,13 +197,15 @@ function poseStatus() {
 hud.bindControls();
 const isSolo = () => document.body.dataset.mode === 'solo';
 $('#bPause').onclick = () => {
-  $('#pSnd').checked = settings.snd; $('#pVib').checked = settings.vib; $('#pFlick').checked = settings.flick; $('#pLefty').checked = settings.lefty;
+  $('#pSnd').checked = settings.snd; $('#pVib').checked = settings.vib; $('#pFlick').checked = settings.flick; $('#pLefty').checked = settings.lefty; $('#pMusic').checked = settings.music > 0;
   if (isSolo()) solo.setPaused(true); else { mp.renderBoard(); $('#pause').classList.add('on'); }
 };
 $('#pSnd').onchange = e => { settings.snd = e.target.checked; saveSettings(); };
 $('#pVib').onchange = e => { settings.vib = e.target.checked; saveSettings(); };
 $('#pFlick').onchange = e => { settings.flick = e.target.checked; saveSettings(); };
 $('#pLefty').onchange = e => { settings.lefty = e.target.checked; saveSettings(); refreshMenu(); };
+$('#pMusic').onchange = e => setMusic(e.target.checked);
+$('#pLayout').onclick = () => hud.openLayoutEditor();   // opens over the pause panel; the game stays paused (hud timers freeze while editing)
 $('#pHelp').onclick = () => howTo(isSolo() ? 'solo' : 'mp');
 $('#bPortrait').onclick = () => document.body.classList.add('portraitok');
 export async function goLandscape() { try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation.lock('landscape'); } catch (e) { } }
