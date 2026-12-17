@@ -7,11 +7,11 @@ Real-world AR combat game in the browser.
 
 Weapons: AR-7 rifle, Breacher shotgun, Longshot sniper, grenades, medkits.
 
+Controls: hold anywhere on the right half of the screen to fire (slide to turn in solo), tap the left half to aim; left-handed mode swaps the halves. Floating FIRE / AIM buttons are an option in Settings.
+
 Hosting: static files only (GitHub Pages). Multiplayer rooms use the free PeerJS relay.
 
 ## Credits
 - 3D robots, drones and guns: Sci-Fi Essentials Kit and Ultimate Gun Pack by Quaternius (CC0)
-- Sci-fi sound effects: Kenney (CC0)
-- Gun, explosion, reload and foley sounds: original, made for Torch Tag (sources in assets/sfx/_src)
-- Body tracking models: MediaPipe Pose Landmarker lite and full (Google, Apache 2.0)
-- Body tracking: MediaPipe Pose Landmarker (Google, Apache 2.0), runs on the phone
+- Music and most sound effects: original (assets/music/_src, assets/sfx/_src). Shield and robot-metal hits: Kenney (CC0).
+- Body tracking: MediaPipe Pose Landmarker lite and full (Google, Apache 2.0), runs on the phone

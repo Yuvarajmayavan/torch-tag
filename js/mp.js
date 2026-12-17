@@ -5,7 +5,7 @@ import * as cam from './cam.js';
 import * as hud from './hud.js';
 import { W, NADE, ICON, arsenal } from './hud.js';
 import { $, esc, toast, show, settings, fmt, notice } from './ui.js';
-import { sfx, vib, ac, HAPTIC } from './audio.js';
+import { sfx, vib, ac, HAPTIC, music } from './audio.js';
 import * as track from './track.js';
 import * as enrol from './enrol.js';
 import { decode as decodeLook, encode as encodeLook, addLive } from './appear.js';
@@ -334,7 +334,7 @@ function scanUi(o) {
 /* ---------- match ---------- */
 let lastBeep = -1, wasAlive = true, unknownTarget = false;
 async function startPlay() {
-  document.body.dataset.mode = 'mp'; show('play'); $('#feed').innerHTML = ''; $('#cam').style.transform = '';
+  document.body.dataset.mode = 'mp'; show('play'); $('#feed').innerHTML = ''; $('#cam').style.transform = ''; music.play('calm'); lockHtml = null; ovHtml = null; ovCls = null;
   if (!cam.live()) { const ok = await cam.start(true); if (!ok) toast('⚠ Camera off · leave and rejoin'); }
   cam.sizeAim(); cam.setSampling(true);
   cam.setBeacon(() => { const st = S.st, m = me(); if (!st || st.phase !== 'play' || !m || !m.alive) return null; return { chip: st.chip, shift: SHIFT[m.slot], clock: gnow }; });
@@ -346,7 +346,7 @@ async function startPlay() {
       fireCheck();
       const lp = lock && P()[lock], hit = lp && !friendly(lp) && (lockSrc === 'body' || w !== 'sniper' || lockScore >= .7);
       if (hit) send({ type: 'shot', to: lock, w, z: lockZone });
-      else if (!lp && unknownTarget && Date.now() - unknownHintT > 3000) { unknownHintT = Date.now(); hud.feed('? · show flash'); }
+      else if (!lp && unknownTarget && Date.now() - unknownHintT > 3000) { unknownHintT = Date.now(); hud.feed('? · 🔦'); }
       // let the others hear it (the one aimed at hears it loud); at most ~9 a second
       const t = performance.now(); if (t - fireT > 110) { fireT = t; send({ type: 'fire', w, to: lp ? lock : null }); }
     },
@@ -355,7 +355,7 @@ async function startPlay() {
     onMed: () => send({ type: 'med' }),
     onScope: on => { cam.setZoom(on ? (arsenal.cur === 'sniper' ? 3 : 1.6) : 1); }
   });
-  lastBeep = -1; wasAlive = true; lock = null; lastLockId = null;
+  lastBeep = -1; wasAlive = true; lock = null; lastLockId = null; hud.zoneHint();
   track.start({ now: gnow, chip: S.st.chip, gfx: settings.gfx,
     others: () => Object.values(P()).filter(p => p.id !== S.me && p.alive).map(p => ({ id: p.id, slot: p.slot })),
     looks: lookList,
@@ -366,7 +366,11 @@ async function startPlay() {
   drawRaf = requestAnimationFrame(draw);
 }
 let lastU = null;
-function endPlay() { track.stop(); hud.stopGun(); clearInterval(hudT); cancelAnimationFrame(drawRaf); cam.setBeacon(() => null); cam.setSampling(false); hud.cancelActions(); cam.setZoom(1); setTimeout(() => show('end'), 1200); }
+function endPlay() {
+  const st = S.st, w = st && st.winner, m = me();
+  const won = !!(w && m && (w.team != null ? m.team === w.team : w.id === S.me));
+  if (w) (won ? sfx.victory : sfx.defeat)(); else { music.stop(1); sfx.heartbeat(false); }   // draw: no stinger
+  track.stop(); hud.stopGun(); clearInterval(hudT); cancelAnimationFrame(drawRaf); cam.setBeacon(() => null); cam.setSampling(false); hud.cancelActions(); cam.setZoom(1); setTimeout(() => show('end'), 1200); }
 const friendly = p => S.st.mode === 'team' && me() && p.team === me().team;
 function others() { const m = me(); return Object.values(P()).filter(p => p.id !== S.me && p.alive); }
 function scanNade() {
@@ -382,7 +386,6 @@ function fireCheck() {
 }
 function hudLoop() {
   const st = S.st, m = me(); if (!st || st.phase !== 'play' || !m) return; const t = gnow();
-  hud.tick();
   // lock-on: check every other player (team-mates too, so their light is never mistaken for an enemy)
   const r = detect(cam.H.t, cam.H.v[4], t, st.chip, others(), { memo: track.lagMemo });
   const u = track.under(innerWidth / 2, innerHeight / 2);
@@ -395,19 +398,29 @@ function hudLoop() {
   const lp = lock && P()[lock], fr = lp && friendly(lp);
   if (lp && lock !== lastLockId && !fr) sfx.lock(); lastLockId = lock;
   const box = $('#aimbox'); box.classList.toggle('lock', !!lp && !fr); box.classList.toggle('friend', !!fr);
-  box.style.setProperty('--c', lp ? colorOf(lp) : '#ffffff'); $('#lockN').style.color = lp ? colorOf(lp) : '#fff';
-  $('#lockN').innerHTML = lp ? (fr ? '🤝 ' : '') + esc(lp.name) + (fr ? '' : `<span class="z ${lockZone}">${lockZone.toUpperCase()}</span><span>${Math.max(0, Math.ceil(lp.hp))} HP</span>`) : unknownTarget ? '?' : (r.sd >= 5 ? '···' : '');
+  const lc = lp ? colorOf(lp) : '#fff';
+  const lh = lp ? (fr ? '🤝 ' : '') + esc(lp.name) + (fr ? '' : `<span class="z ${lockZone}">${lockZone.toUpperCase()}</span><span>${Math.max(0, Math.ceil(lp.hp))} HP</span>`) : unknownTarget ? '?' : (r.sd >= 5 ? '···' : '');
+  if (lh !== lockHtml || lc !== lockCol) { lockHtml = lh; lockCol = lc; const ln = $('#lockN'); ln.style.color = lc; ln.innerHTML = lh; box.style.setProperty('--c', lp ? lc : '#ffffff'); }
   $('#sigf').style.width = Math.min(100, Math.max(0, r.score) * 100) + '%';
   // timer + overlays
   $('#tTime').textContent = fmt(t < st.startAt ? st.endAt - st.startAt : st.endAt - t);
-  const ov = $('#ov');
-  if (t < st.startAt) { const n = Math.ceil((st.startAt - t) / 1000); if (n !== lastBeep) { lastBeep = n; sfx.beep(false); } ov.innerHTML = `<div class="cd"><span>GET READY</span><b>${n}</b><small>↔ spread out · 🔦 flash out</small></div>`; ov.className = 'on'; }
-  else if (m.out) { const place = ranking(st).findIndex(p => p.id === S.me) + 1; ov.innerHTML = `<div class="cd dead"><span>ELIMINATED</span><b>#${place}</b><small>👁 ${aliveCount()} left</small></div>`; ov.className = 'on spec'; }
-  else if (!m.alive) { ov.innerHTML = `<div class="cd dead"><span>TAGGED OUT</span><b>${Math.max(0, Math.ceil((m.respawnAt - now() + offset) / 1000))}</b><small>${st.lives > 0 ? '♥ ' + m.lives : '↻'}</small></div>`; ov.className = 'on'; }
-  else { if (lastBeep > 0) { lastBeep = 0; sfx.beep(true); hud.banner('FIGHT', '', 900); } ov.className = ''; }
+  if (t < st.startAt) { const n = Math.ceil((st.startAt - t) / 1000); if (n !== lastBeep) { lastBeep = n; sfx.tick(false); } setOv(`<div class="cd"><span>GET READY</span><b>${n}</b><small>↔ · 🔦</small></div>`, 'on'); }
+  else if (m.out) { const place = ranking(st).findIndex(p => p.id === S.me) + 1; setOv(`<div class="cd dead"><span>OUT</span><b>#${place}</b><small>👁 ${aliveCount()}</small></div>`, 'on spec'); }
+  else if (!m.alive) { setOv(`<div class="cd dead"><span>TAGGED</span><b>${Math.max(0, Math.ceil((m.respawnAt - now() + offset) / 1000))}</b><small>${st.lives > 0 ? '♥ ' + m.lives : '↻'}</small></div>`, 'on'); }
+  else {
+    if (lastBeep !== 0) { if (lastBeep > 0) { sfx.tick(true); hud.banner('FIGHT', '', 900); } lastBeep = 0; music.play('combat'); }   // also when joining mid-match
+    setOv(null, '');
+  }
   $('#shield').classList.toggle('on', m.alive && now() + offset < m.shieldUntil);
   $('#beac').textContent = !cam.S.torchOK ? '⚠ NO FLASH' : m.alive ? '● FLASH' : '○ FLASH';
   $('#beac').classList.toggle('bad', !cam.S.torchOK);
+}
+// #ov / #lockN are rewritten only when their content changes (hudLoop runs ~11 times a second)
+let lockHtml = null, lockCol = null, ovHtml = null, ovCls = null;
+function setOv(html, cls) {
+  const ov = $('#ov');
+  if (html != null && html !== ovHtml) { ovHtml = html; ov.innerHTML = html; }
+  if (cls !== ovCls) { ovCls = cls; ov.className = cls; }
 }
 // boxes + name tags on every tracked person
 function drawTracks(u) {
@@ -419,16 +432,17 @@ function drawTracks(u) {
     if (now - t.seen > 300 || !t.box) continue;
     const p = t.pid && P()[t.pid], col = p ? (friendly(p) ? '#3aa0ff' : colorOf(p)) : 'rgba(255,255,255,.7)', b = track.drawBox(t, now);   // eased, display only
     const [x0, y0] = track.toScreen(b.x0, b.y0), [x1, y1] = track.toScreen(b.x1, b.y1), w = x1 - x0, h = y1 - y0, k = Math.min(w, h) * .18;
-    x.strokeStyle = col; x.lineWidth = u && u.t === t ? 3 : 2; x.shadowColor = '#000'; x.shadowBlur = 4; x.beginPath();
+    const lw = u && u.t === t ? 3 : 2; x.beginPath();
     x.moveTo(x0, y0 + k); x.lineTo(x0, y0); x.lineTo(x0 + k, y0); x.moveTo(x1 - k, y0); x.lineTo(x1, y0); x.lineTo(x1, y0 + k);
     x.moveTo(x0, y1 - k); x.lineTo(x0, y1); x.lineTo(x0 + k, y1); x.moveTo(x1 - k, y1); x.lineTo(x1, y1); x.lineTo(x1, y1 - k);
-    x.stroke();
+    x.strokeStyle = 'rgba(0,0,0,.45)'; x.lineWidth = lw + 2; x.stroke();       // dark outline (cheaper than shadowBlur)
+    x.strokeStyle = col; x.lineWidth = lw; x.stroke();
     if (u && u.t === t) {   // highlight the zone being aimed at
       const z = track.zones(t); x.fillStyle = u.zone === 'head' ? 'rgba(255,182,39,.28)' : u.zone === 'body' ? 'rgba(255,59,92,.18)' : 'rgba(200,210,230,.16)';
       if (u.zone === 'head') { const [hx, hy] = track.toScreen(z.head[0], z.head[1]), f = innerWidth / (video.videoWidth || 1280); x.beginPath(); x.arc(hx, hy, z.head[2] * Math.max(f, innerHeight / (video.videoHeight || 720)), 0, 7); x.fill(); }
       else { const poly = (u.zone === 'body' ? z.body : z.legs).map(([a, b]) => track.toScreen(a, b)); x.beginPath(); poly.forEach(([a, b], i) => i ? x.lineTo(a, b) : x.moveTo(a, b)); x.closePath(); x.fill(); }
     }
-    x.shadowBlur = 0; x.font = '700 13px "Chakra Petch", sans-serif'; const label = p ? p.name : '?';
+    x.font = '700 13px "Chakra Petch", sans-serif'; const label = p ? p.name : '?';
     const tw = x.measureText(label).width + 12; x.fillStyle = 'rgba(0,0,0,.6)'; x.fillRect(x0, y0 - 22, tw, 18); x.fillStyle = col; x.fillText(label, x0 + 6, y0 - 8);
   }
 }
@@ -442,8 +456,8 @@ function renderHud() {
   $('#tKills').textContent = m.k;
   if (st.mode === 'team') {
     const a = [0, 1].map(t => Object.values(P()).filter(p => p.team === t && !p.out).length);
-    $('#tCenter').innerHTML = `<span style="color:${TEAMC[0]}">${TEAMN[0]} ${a[0]}</span><span class="sep">vs</span><span style="color:${TEAMC[1]}">${a[1]} ${TEAMN[1]}</span>`;
-  } else $('#tCenter').innerHTML = `<span class="dot"></span>${aliveCount()} ALIVE`;
+    hud.teamTag(a[0], a[1], TEAMC[0], TEAMC[1]);
+  } else hud.aliveTag(aliveCount());
   if (!m.alive && wasAlive) { hud.cancelActions(); cam.setZoom(1); }
   wasAlive = m.alive;
 }
@@ -455,7 +469,7 @@ function remoteShot(ev) {
   let pan = 0, vol = ev.to === S.me ? 1 : .22;
   const t = track.tracks.find(x => x.pid === ev.from && performance.now() - x.tObs < 600);
   if (t && t.box) { const b = track.drawBox(t); pan = Math.max(-1, Math.min(1, (b.x0 + b.x1 - 1))); vol = Math.max(vol, .55); }
-  if (typeof sfx.remoteShot === 'function') { try { sfx.remoteShot(ev.w, pan, vol); } catch (e) { } }
+  sfx.remoteShot(ev.w, pan, vol);
   if (ev.to === S.me && m.alive) vib(12);
 }
 function onEv(ev) {
@@ -463,7 +477,7 @@ function onEv(ev) {
   if (ev.k === 'fire') return remoteShot(ev);
   if (ev.k === 'kill') hud.feed(`${nm(ev.from)} ${wicon(ev.w)} ${nm(ev.to)}${ev.out ? ' <em>OUT</em>' : ''}`);
   if (ev.to === S.me) {
-    if (ev.k === 'hit') { hud.hurt(ev.d > 30); hud.notify(`${ev.z === 'head' ? 'HEADSHOT BY' : 'HIT BY'} ${P()[ev.from]?.name || '?'}`, 'bad', 900); }
+    if (ev.k === 'hit') { hud.hurt(ev.d > 30); hud.notify(P()[ev.from]?.name || '?', 'bad', 900, ev.z === 'head' ? 'head' : 'hit'); }
     if (ev.k === 'kill') { hud.hurt(true); sfx.die(); vib(500); hud.cancelActions(); }
     if (ev.k === 'spawn') { hud.refill(2, 1); sfx.reload(); hud.banner('BACK IN', '🛡 2.5s', 1200); }
     if (ev.k === 'heal') sfx.heal();
@@ -472,7 +486,7 @@ function onEv(ev) {
     if (ev.k === 'hit') { hud.hitMarker(ev.z === 'head' ? 'head' : 'hit'); hud.floatText(innerWidth / 2 + 30, innerHeight / 2 - 30, ev.d, ev.z === 'head' ? 'crit' : ev.z === 'legs' ? 'low' : ''); }
     if (ev.k === 'kill') { hud.hitMarker('kill'); hud.kill(P()[ev.to]?.name || '', { head: ev.z === 'head' }); if (ev.out) hud.banner('ELIMINATED', esc(P()[ev.to]?.name || ''), 1300); }
     if (ev.k === 'block') { sfx.block(); hud.hitMarker('shield'); hud.notify(`🛡 ${P()[ev.to]?.name || '?'}`, 'warn'); }
-    if (ev.k === 'boom') hud.notify(ev.n ? `💥 ×${ev.n}` : '💥 MISS', ev.n ? 'ok' : '');
+    if (ev.k === 'boom') hud.notify(ev.n ? `💥 ×${ev.n}` : '💥 ✗', ev.n ? 'ok' : '');
   }
 }
 function rows(st) {

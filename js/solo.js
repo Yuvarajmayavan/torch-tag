@@ -6,7 +6,7 @@ import * as hud from './hud.js';
 import { W, NADE, arsenal } from './hud.js';
 import { loadModel, envFor, quality } from './assets.js';
 import { $, settings, store, show, toast, loadingOn } from './ui.js';
-import { sfx, vib, humLevel } from './audio.js';
+import { sfx, vib, humLevel, music } from './audio.js';
 import { createFX, makeTextures, TX } from './fx.js';
 import { createPacer } from './pace.js';
 import { createOrient } from './orient.js';
@@ -140,16 +140,22 @@ async function init3d() {
   document.addEventListener('visibilitychange', onVisibility);
   const lf = +new URLSearchParams(location.search).get('lag'); if (lf >= 0 && /[?&]lag=/.test(location.search)) ORI.lagFixed = lf;   // tuning aid: ?lag=ms
   if (/[?&]perf\b/.test(location.search)) perfHud();
+  // drag to turn the view: on the empty screen in Buttons mode, and (via hud.onPad) while dragging on a FIRE button
+  // or on either half of the screen in Half-screen mode, which then owns every touch (so no double turn)
   const el = $('#dragzone'); let px = null, py = null;
-  el.addEventListener('pointerdown', e => { px = e.clientX; py = e.clientY; });
+  el.addEventListener('pointerdown', e => { px = hud.ctlHalf() ? null : e.clientX; py = e.clientY; });
   el.addEventListener('pointermove', e => {
-    if (px == null || document.body.dataset.mode !== 'solo') return;
-    const k = .0045 * settings.sens * (camera.fov / baseFov());
-    if (ORI.ok) rig.rotation.y += (e.clientX - px) * k;
-    else { look.yaw += (e.clientX - px) * k; look.pitch = Math.max(-1.3, Math.min(1.3, look.pitch + (e.clientY - py) * k)); }
-    px = e.clientX; py = e.clientY;
+    if (px == null) return;
+    pan(e.clientX - px, e.clientY - py); px = e.clientX; py = e.clientY;
   });
   addEventListener('pointerup', () => px = null);
+  hud.onPad(pan);
+}
+function pan(dx, dy) {
+  if (document.body.dataset.mode !== 'solo' || !camera) return;
+  const k = .0045 * settings.sens * (camera.fov / baseFov());
+  if (ORI.ok) rig.rotation.y += dx * k;
+  else { look.yaw += dx * k; look.pitch = Math.max(-1.3, Math.min(1.3, look.pitch + dy * k)); }
 }
 function resize() { if (!R) return; R.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; if (G) G.fovT = zoomFov(G.zoom || 1); camera.updateProjectionMatrix(); const vm = hud.viewmodel(); vm && vm.resize(); }
 const look = { yaw: 0, pitch: 0 };
@@ -329,7 +335,7 @@ async function warmUp(vm) {
 
 /* ---------- game ---------- */
 export async function startSolo(mode) {
-  document.body.dataset.mode = 'solo'; show('play');
+  document.body.dataset.mode = 'solo'; show('play'); music.play('calm');
   if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) { try { await DeviceOrientationEvent.requestPermission(); } catch (e) { } }
   const [ok] = await Promise.all([cam.start(false), ...['Enemy_EyeDrone', 'Enemy_QuadShell', 'Enemy_Trilobite'].map(async n => { MODELS[n] = await loadModel(n); BOX[n] = BOX[n] || new THREE.Box3().setFromObject(MODELS[n].scene); })]);
   for (const T of Object.values(TYPES)) { const b = BOX[T.model]; T.top = b.max.y * T.scale; T.cy = (b.min.y + b.max.y) / 2 * T.scale; T.cz = (b.min.z + b.max.z) / 2 * T.scale; T.foot = Math.max(b.max.x - b.min.x, b.max.z - b.min.z) * T.scale; }
@@ -353,9 +359,13 @@ export async function startSolo(mode) {
   ORI.start(); ORI.reset(); watchVideo();
   setTimeout(() => { if (ORI.ok) recenter(); }, 600);
   cancelAnimationFrame(raf); hiddenStop = false; PC.reset(performance.now()); raf = requestAnimationFrame(frame);
+  hud.zoneHint();
 }
-export function stopSolo() { hud.stopGun(); humLevel(0); cancelAnimationFrame(raf); raf = 0; ORI.stop(); vfcOn = false; if (G) { clearScene(); G.over = true; } hud.cancelActions(); EL.boss && EL.boss.classList.remove('on'); }
-export function setPaused(p) { paused = p; $('#pause').classList.toggle('on', p); if (p) humLevel(0); if (p && G) { $('#pKind').textContent = 'SOLO'; $('#pTitle').textContent = 'PAUSED'; $('#pSub').textContent = (G.mode === 'training' ? 'TRAINING' : 'SURVIVAL') + ' · WAVE ' + Math.max(1, G.wave) + ' · SCORE ' + G.score.toLocaleString(); } if (!p && PC) PC.reset(performance.now()); }
+export function stopSolo() { hud.stopGun(); humLevel(0); sfx.heartbeat(false); cancelAnimationFrame(raf); raf = 0; ORI.stop(); vfcOn = false; if (G) { clearScene(); G.over = true; } hud.cancelActions(); EL.boss && EL.boss.classList.remove('on'); }
+export function setPaused(p) {
+  paused = p; $('#pause').classList.toggle('on', p); if (p) humLevel(0);
+  if (p) music.stop(.5); else if (G && !G.over) music.play(G.state === 'fight' ? 'combat' : 'calm');
+  if (p && G) { $('#pKind').textContent = 'SOLO'; $('#pTitle').textContent = 'PAUSED'; $('#pSub').textContent = (G.mode === 'training' ? 'TRAINING' : 'SURVIVAL') + ' · WAVE ' + Math.max(1, G.wave) + ' · SCORE ' + commas(G.score); } if (!p && PC) PC.reset(performance.now()); }
 export const isPaused = () => paused;
 function clearScene() {
   if (!G || !G.enemies) return;
@@ -382,7 +392,7 @@ function waveList(n) {
 function nextWave() {
   G.wave++; G.queue = G.next || waveList(G.wave); G.next = null; G.need = null; G.state = 'fight'; G.spawnT = 0; G.baseYaw = camYaw();
   G.spread = G.mode === 'training' ? .7 : [0, .7, 1.2, 1.9, 1.9][G.wave] || Math.PI;
-  sfx.wave(); hud.banner('WAVE ' + G.wave, G.mode === 'training' ? 'Targets don\'t shoot back' : (G.wave % 5 === 0 ? 'Boss wave' : G.queue.length + ' hostiles'), 2000);
+  sfx.wave(); music.play('combat'); hud.banner('WAVE ' + G.wave, G.mode === 'training' ? 'Targets don\'t shoot back' : (G.wave % 5 === 0 ? 'Boss wave' : G.queue.length + ' hostiles'), 2000);
 }
 let camScale = '', leftTxt = '', waveTxt = '';
 function frame(ts) {
@@ -442,7 +452,7 @@ function update(dt, now) {
     if (!G.queue.length && !G.enemies.length && !G.dying.length) {
       G.state = 'break'; G.breakUntil = now + 6000; EL.boss.classList.remove('on');
       if (G.mode !== 'training') { hud.addItems(1, G.wave % 2 === 0 ? 1 : 0); G.hp = Math.min(100, G.hp + 15); hud.setHp(G.hp); }
-      hud.banner('WAVE ' + G.wave + ' CLEARED', G.mode === 'training' ? 'Next targets in 6s' : 'Get ready for the next wave', 3000); sfx.heal();
+      hud.banner('WAVE ' + G.wave + ' CLEARED', G.mode === 'training' ? 'Next targets in 6s' : 'Get ready for the next wave', 3000); sfx.waveClear(); music.play('calm');
       if (G.mode !== 'training') { hud.notify('+15 HP', 'ok'); hud.notify('+1 GRENADE', 'ok'); if (G.wave % 2 === 0) hud.notify('+1 MEDKIT', 'ok'); }
     }
   }
@@ -792,11 +802,11 @@ function overlays(now, dt) {
 }
 
 function gameOver() {
-  G.over = true; hud.cancelActions(); sfx.die(); vib(500); humLevel(0);
+  G.over = true; hud.cancelActions(); sfx.die(); vib(500); humLevel(0); setTimeout(sfx.defeat, 900);
   const best = store.get('tt2-best', { score: 0, wave: 0 }), nb = G.score > best.score;
   if (nb || G.wave > best.wave) store.set('tt2-best', { score: Math.max(best.score, G.score), wave: Math.max(best.wave, G.wave) });
   const acc = G.shots ? Math.round(G.hits / G.shots * 100) : 0;
   $('#oTitle').textContent = 'WAVE ' + Math.max(1, G.wave); $('#oBadge').style.display = nb ? '' : 'none';
-  $('#oStats').innerHTML = [['Score', G.score.toLocaleString()], ['Kills', G.kills], ['Accuracy', acc + '%'], ['Best', Math.max(best.score, G.score).toLocaleString()]].map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('');
+  $('#oStats').innerHTML = [['Score', commas(G.score)], ['Kills', G.kills], ['Accuracy', acc + '%'], ['Best', commas(Math.max(best.score, G.score))]].map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('');
   setTimeout(() => { cancelAnimationFrame(raf); hud.stopGun(); show('over'); }, 1600);
 }

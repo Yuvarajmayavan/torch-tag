@@ -4,6 +4,7 @@
 import { esc, settings, saveSettings } from './ui.js';
 import { sfx, vib, ac, HAPTIC } from './audio.js';
 import { applyLayout } from './layout.js';
+import { createZones } from './zones.js';
 export { openLayoutEditor, applyLayout, loadLayout, resetLayout, layoutEditorOpen } from './layout.js';
 
 export const W = {
@@ -99,7 +100,7 @@ function fx(el, kf, opt) {
 
 export function initHud(hooks) {
   H = hooks; els();
-  A.cur = 'rifle'; A.reloading = null; A.holding = false; A.cooking = 0; A.healing = 0; A.scoped = false; firePtrs.clear();
+  A.cur = 'rifle'; A.reloading = null; A.holding = false; A.cooking = 0; A.healing = 0; A.scoped = false; firePtrs.clear(); Z.reset();
   ORDER.forEach(w => A.ammo[w] = W[w].mag);
   A.nades = hooks.nades ?? 3; A.meds = hooks.meds ?? 1;
   A.bloom = 0; bloomShown = -1; resetFx(); applyLayout(); buildCompass(); tcKey = '';
@@ -114,7 +115,7 @@ function resetFx() {
   lastHp = -1; streak = 0; shown.hp = -1;
 }
 export function refill(nades, meds) { ORDER.forEach(w => A.ammo[w] = W[w].mag); cancelReload(true); if (nades != null) A.nades = nades; if (meds != null) A.meds = meds; render(); }
-export function addItems(n = 0, m = 0) { A.nades += n; A.meds += m; render(); }
+export function addItems(n = 0, m = 0) { A.nades += n; A.meds += m; if (n > 0 || m > 0) sfx.pickup(); render(); }
 
 const busy = () => A.cooking || A.healing;
 function shoot() {
@@ -216,7 +217,7 @@ function step(t) {
 }
 export function cancelActions() {
   const e = els();
-  A.holding = false; firePtrs.clear(); A.cooking = 0; A.healing = 0; e.nade.classList.remove('cook'); e.med.classList.remove('cook');
+  A.holding = false; firePtrs.clear(); Z.reset(); A.cooking = 0; A.healing = 0; e.nade.classList.remove('cook'); e.med.classList.remove('cook');
   e.fire.classList.remove('down'); e.fire2 && e.fire2.classList.remove('down'); if (A.scoped) setScope(false);
   vm && vm.stopInspect && vm.stopInspect();
 }
@@ -307,6 +308,23 @@ function compassStep() {
 
 /* ---------------- controls ---------------- */
 const firePtrs = new Map();       // pointerId -> last x, y (both FIRE buttons share one trigger)
+// half-screen controls (settings.ctl 'half', the default): touch the fire half to shoot, tap the aim half to aim
+// (zones.js). The floating FIRE / AIM buttons are hidden then; every other button still works on its own.
+export const ctlHalf = () => settings.ctl !== 'buttons';
+const releaseTrigger = () => { if (!firePtrs.size && !Z.firing()) A.holding = false; };
+const Z = createZones({
+  fireDown: () => { ac(); A.holding = true; vm && vm.stopInspect && vm.stopInspect(); shoot(); },
+  fireUp: releaseTrigger,
+  pan: (dx, dy) => { if (padCb) padCb(dx, dy); },
+  aimTap: () => { ac(); vm && vm.stopInspect && vm.stopInspect(); setScope(!A.scoped); }
+});
+// faint split line + icons for the first seconds of a match (half-screen mode only)
+const HINT = [{ opacity: 0 }, { opacity: 1, offset: .08 }, { opacity: 1, offset: .78 }, { opacity: 0 }], HINT_O = { duration: 3600, easing: 'ease-out', fill: 'forwards' };
+export function zoneHint() {
+  const h = document.getElementById('zhint'); if (!h) return;
+  if (!ctlHalf()) { if (h._fx) h._fx.cancel(); return; }
+  fx(h, HINT, HINT_O);
+}
 export function bindControls() {
   const e = els();
   if (!e.chip.firstChild) e.chip.innerHTML = `<span class="wi">${ICON[A.cur || 'rifle']}</span>`;   // so the layout editor shows the icon before the first match
@@ -320,7 +338,16 @@ export function bindControls() {
     const dx = ev.clientX - p.x, dy = ev.clientY - p.y; p.x = ev.clientX; p.y = ev.clientY;
     if (padCb && (dx || dy)) padCb(dx, dy);
   };
-  const fireUp = (b, ev) => { if (!firePtrs.delete(ev.pointerId)) return; b.classList.remove('down'); if (!firePtrs.size) A.holding = false; };
+  const fireUp = (b, ev) => { if (!firePtrs.delete(ev.pointerId)) return; b.classList.remove('down'); releaseTrigger(); };
+  const zoneOk = () => ctlHalf() && document.body.dataset.screen === 'play' && !document.body.classList.contains('editing') && !e.pause.classList.contains('on');
+  e.play.addEventListener('pointerdown', ev => {
+    if (!zoneOk() || !Z.down(ev.pointerId, ev.target, ev.clientX, ev.clientY, ev.timeStamp, innerWidth, settings.lefty)) return;
+    try { e.play.setPointerCapture(ev.pointerId); } catch (x) { }
+  }, { passive: true });
+  e.play.addEventListener('pointermove', ev => { Z.move(ev.pointerId, ev.clientX, ev.clientY); }, { passive: true });
+  addEventListener('pointerup', ev => Z.up(ev.pointerId, ev.timeStamp, false), { passive: true });
+  addEventListener('pointercancel', ev => Z.up(ev.pointerId, ev.timeStamp, true), { passive: true });
+  e.play.addEventListener('lostpointercapture', ev => Z.up(ev.pointerId, ev.timeStamp, true), { passive: true });   // screen switched mid-touch
   for (const b of [e.fire, e.fire2]) {
     if (!b) continue;
     b.addEventListener('pointerdown', ev => fireDown(b, ev));
@@ -400,6 +427,7 @@ export function setHp(hp, max = 100) {
     else e.hpg.style.transform = `scaleX(${p / 100})`;
   }
   lastHp = p;
+  sfx.heartbeat(p > 0 && p <= 30);
   e.hp.classList.toggle('low', p <= 30); e.hp.classList.toggle('mid', p > 30 && p <= 55);
   if (e.lowhp) { e.lowhp.classList.toggle('on', p > 0 && p <= 30); e.lowhp.classList.toggle('crit', p > 0 && p <= 15); }
 }

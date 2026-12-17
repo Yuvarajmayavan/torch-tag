@@ -57,6 +57,7 @@ export function applyLayout(root = document) {
     setVars(el, L[k], settings.lefty);
   }
   document.body.classList.toggle('fire2', !!settings.fire2);
+  document.body.classList.toggle('ctl-half', settings.ctl !== 'buttons');   // half-screen fire/aim: floating FIRE + AIM hidden
 }
 function setVars(el, c, lefty) {
   const s = el.style; s.setProperty('--x', toScreenX(c.x, lefty).toFixed(4)); s.setProperty('--y', c.y.toFixed(4)); s.setProperty('--s', c.s); s.setProperty('--o', c.o);

@@ -1,5 +1,5 @@
 import { $, $$, esc, toast, show, settings, saveSettings, store, notice, loading } from './ui.js';
-import { ac, sfx, vib } from './audio.js';
+import { ac, sfx, vib, music } from './audio.js';
 import * as hud from './hud.js';
 import * as cam from './cam.js';
 import * as mp from './mp.js';
@@ -12,11 +12,12 @@ const loadSolo = async () => solo || (solo = await import('./solo.js'));
 let lastSolo = 'survival';
 
 /* ---------- menu ---------- */
+const commas = n => String(Math.round(+n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 function refreshMenu() {
   $('#nameLbl').textContent = settings.name || 'Set your name';
   $('#avatar').textContent = (settings.name || '?').slice(0, 1).toUpperCase();
   const b = store.get('tt2-best', { score: 0, wave: 0 });
-  $('#bestS').textContent = b.score.toLocaleString(); $('#bestS2').textContent = b.score.toLocaleString(); $('#bestW').textContent = b.wave;
+  $('#bestS').textContent = commas(b.score); $('#bestS2').textContent = commas(b.score); $('#bestW').textContent = b.wave;
   document.body.classList.toggle('lefty', !!settings.lefty);
   hud.applyLayout();   // places the floating controls (mirrored when left-handed) and shows/hides the left FIRE button
   document.body.classList.toggle('gfx-saver', settings.gfx === 'saver');
@@ -76,8 +77,8 @@ function howTo(kind = 'solo', then) {
   sheet(`<span class="k">${solo ? 'HOW TO PLAY · SOLO' : 'HOW TO PLAY · MULTIPLAYER'}</span><h2>${solo ? 'Robots in your room' : 'Real-world laser tag'}</h2>
    ${PRIV}
    <div class="steps">${solo
-      ? STEP(1, 'ALLOW CAMERA', 'Tap Allow when asked. Stand where you can turn around freely.') + STEP(2, 'TURN TO AIM', 'Hold the phone like a gun and turn your body. Red arrows point at robots off-screen.') + STEP(3, 'FIRE + AIM', 'Hold the red FIRE button and slide your thumb to keep shooting. The scope button zooms and steadies your shots. Move any button in Settings · Customise controls.') + STEP(4, 'RELOAD', 'Tap the reload button or flick the phone up. Tap the gun button to swap, hold it to inspect.')
-      : STEP(1, 'ONE PHONE HOSTS', 'Create a room and share the 4-letter code. Everyone joins it.') + STEP(2, 'ARM CAMERA & FLASH', 'Each phone blinks its flash in a unique code. Screen faces you, flash points out.') + STEP(3, 'LOCK ON', 'Put a player inside the aim box. It locks to them by body and flash. Then fire.') + STEP(4, 'STAY SAFE', 'Play in an open space. Don\'t run, and keep the flash away from eyes up close.')}</div>
+      ? STEP(1, 'ALLOW CAMERA', 'Tap Allow when asked. Stand where you can turn around freely.') + STEP(2, 'TURN TO AIM', 'Hold the phone like a gun and turn your body. Red arrows point at robots off-screen.') + STEP(3, 'FIRE + AIM', 'Hold anywhere on the right half of the screen to fire; slide to turn. Tap the left half to aim. Prefer buttons? Settings · Controls.') + STEP(4, 'RELOAD', 'Tap the reload button or flick the phone up. Tap the gun button to swap, hold it to inspect.')
+      : STEP(1, 'ONE PHONE HOSTS', 'Create a room and share the 4-letter code. Everyone joins it.') + STEP(2, 'ARM CAMERA & FLASH', 'Each phone blinks its flash in a unique code. Screen faces you, flash points out.') + STEP(3, 'LOCK ON', 'Put a player inside the aim box. It locks to them by body and flash. Hold the right half of the screen to fire, tap the left half to aim.') + STEP(4, 'STAY SAFE', 'Play in an open space. Don\'t run, and keep the flash away from eyes up close.')}</div>
    <p class="dim">Headshots do the most damage (gold marker). ${solo ? 'Between waves you get health and grenades back.' : 'You respawn with a short shield unless lives run out.'}</p>
    <button id="htGo" class="cta" style="width:100%">${then ? 'GOT IT · START' : 'GOT IT'}</button>
    ${solo ? '' : '<p class="dim" style="font-size:12px">Needs Chrome on Android with a back flash. iPhones can play Solo only.</p>'}`, true);
@@ -94,6 +95,7 @@ function settingsSheet() {
    <div class="sw" style="display:grid;gap:4px"><span>Music volume</span><input type="range" id="oMusicV" min="0" max="1" step=".05" value="${settings.music > 0 ? settings.music : settings.musicLast}"></div>
    <div class="sw"><span>Vibration</span><input type="checkbox" id="oVib" ${settings.vib ? 'checked' : ''}></div>
    <div class="sec">CONTROLS</div>
+   <div class="sw" style="display:grid;gap:8px;border:0"><div class="seg" id="oCtl">${[['half', 'Half screen'], ['buttons', 'Buttons']].map(([v, t]) => `<button data-v="${v}" class="${settings.ctl === v ? 'sel' : ''}">${t}</button>`).join('')}</div><small class="dim" id="oCtlNote">${ctlNote(settings.ctl)}</small></div>
    <button class="ghost" style="width:100%;margin:6px 0" id="oLayout">CUSTOMISE CONTROLS</button>
    <div class="sw"><span>Left-handed controls<br><small class="dim">Mirror all buttons</small></span><input type="checkbox" id="oLefty" ${settings.lefty ? 'checked' : ''}></div>
    <div class="sw"><span>Second FIRE button<br><small class="dim">Extra FIRE on the other side</small></span><input type="checkbox" id="oFire2" ${settings.fire2 ? 'checked' : ''}></div>
@@ -106,14 +108,15 @@ function settingsSheet() {
    <div class="row"><button class="ghost f" id="rBlink">THIS PHONE BLINKS</button><button class="ghost f" id="rDetect">THIS PHONE AIMS</button></div>
    <div class="sec">HELP</div>
    <div class="row"><button class="ghost f" id="oHowS">HOW TO PLAY: SOLO</button><button class="ghost f" id="oHowM">MULTIPLAYER</button></div>
-   <details class="cred"><summary>CREDITS</summary>3D robots and guns by Quaternius (CC0). Sci-fi sounds by Kenney (CC0). Gun and explosion sounds are original. Body tracking: MediaPipe Pose (Apache 2.0).</details>
+   <details class="cred"><summary>CREDITS</summary>3D robots and guns by Quaternius (CC0). Music and most sound effects are original. Shield and robot-metal hits: Kenney (CC0). Body tracking: MediaPipe Pose (Apache 2.0).</details>
    <p class="dim" style="font-size:11px;letter-spacing:.14em">TORCH TAG v${VERSION}</p>
    <button class="cta" style="width:100%" id="sDone">DONE</button>`);
   $('#oSnd').onchange = e => { settings.snd = e.target.checked; saveSettings(); };
   $('#oVib').onchange = e => { settings.vib = e.target.checked; saveSettings(); if (settings.vib) vib(30); };
-  $('#oSfxV').onchange = e => { settings.sfxVol = +e.target.value; saveSettings(); sfx.beep && sfx.beep(); };
+  $('#oSfxV').onchange = e => { settings.sfxVol = +e.target.value; saveSettings(); sfx.tap(); };
   $('#oMusic').onchange = e => { setMusic(e.target.checked); $('#oMusicV').value = settings.musicLast; };
   $('#oMusicV').onchange = e => { const v = +e.target.value; if (v > 0) settings.musicLast = v; settings.music = v; $('#oMusic').checked = v > 0; saveSettings(); };
+  $('#oCtl').onclick = e => { const b = e.target.closest('button'); if (!b) return; setCtl(b.dataset.v); $('#oCtl').querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b)); $('#oCtlNote').textContent = ctlNote(settings.ctl); };
   $('#oFire2').onchange = e => { settings.fire2 = e.target.checked; saveSettings(); hud.applyLayout(); };
   $('#oLayout').onclick = () => { closeSheet(); hud.openLayoutEditor(() => settingsSheet()); };
   $('#oLefty').onchange = e => { settings.lefty = e.target.checked; saveSettings(); refreshMenu(); };
@@ -131,6 +134,9 @@ function setMusic(on) {
   else { if (settings.music > 0) settings.musicLast = settings.music; settings.music = 0; }
   saveSettings();
 }
+// Controls: 'half' = touch anywhere on a screen half to fire / aim; 'buttons' = the floating FIRE + AIM buttons
+function setCtl(v) { settings.ctl = v === 'buttons' ? 'buttons' : 'half'; saveSettings(); hud.applyLayout(); }
+function ctlNote(c) { return c === 'buttons' ? 'Floating FIRE and AIM buttons. Move them in Customise controls.' : (settings.lefty ? 'Left half fires (hold, slide to turn). Tap the right half to aim.' : 'Right half fires (hold, slide to turn). Tap the left half to aim.'); }
 function gfxNote(g) { return { saver: '30 fps, lower resolution, fewer effects. Coolest and longest battery.', balanced: 'Smooth 60 fps with most effects. Recommended.', high: 'Full resolution and anti-aliasing. Uses more battery.' }[g] + ' Applies from the next game.'; }
 
 $('#bName').onclick = () => askName();
@@ -148,7 +154,7 @@ $('#jc').onkeydown = e => { if (e.key === 'Enter') joinCode($('#jc').value); };
 /* ---------- solo start with a real loading screen ---------- */
 const SOLO_MODELS = [['Enemy_EyeDrone', 'drones'], ['Enemy_QuadShell', 'walkers'], ['Enemy_Trilobite', 'heavy robots'], ['Gun_Rifle', 'weapons'], ['Gun_Shotgun', 'weapons'], ['Gun_Sniper', 'weapons']];
 async function startSoloMode(g) {
-  lastSolo = g; goLandscape(); stopShow();
+  lastSolo = g; goLandscape(); stopShow(); sfx.start();
   const L = loading(g === 'training' ? 'TRAINING' : 'SURVIVAL', 'SOLO');
   try {
     L.step(.06, 'Loading 3D engine');
@@ -175,9 +181,9 @@ $('#bLeave').onclick = () => notice('Leave the room?', 'You will leave this room
 $('#bShare').onclick = () => mp.share();
 $('#bSwitch').onclick = () => mp.switchTeam();
 $('#bReady').onclick = async () => {
-  $('#bReady').disabled = true; $('#bReady').textContent = 'STARTING CAMERA…';
+  $('#bReady').disabled = true; $('#bReady').textContent = '📷 …';
   try { await mp.arm(); } finally { $('#bReady').disabled = false; }
-  if (!cam.live()) { $('#bReady').textContent = 'ARM CAMERA & FLASH'; return camHelp(); }
+  if (!cam.live()) { $('#bReady').textContent = '📷 ARM'; return camHelp(); }
   poseStatus();
 };
 $('#bStart').onclick = () => mp.startMatch();
@@ -189,15 +195,15 @@ function camHelp() {
 // body-tracking model status in the lobby (loads in the background after arming)
 function poseStatus() {
   const el = $('#lTrk'); if (!el || !track.initPose) return;
-  el.className = ''; el.textContent = 'BODY TRACKING: LOADING…';
-  try { track.initPose().then(() => { el.className = 'ok'; el.textContent = 'BODY TRACKING READY'; }, () => { el.className = 'warn'; el.textContent = 'BODY TRACKING OFF · FLASH ONLY'; }); } catch (e) { }
+  el.className = ''; el.textContent = '🧍 …';
+  try { track.initPose().then(() => { el.className = 'ok'; el.textContent = '🧍 ✓'; }, () => { el.className = 'warn'; el.textContent = '🧍 ✗ · 🔦 ONLY'; }); } catch (e) { }
 }
 
 /* ---------- play ---------- */
 hud.bindControls();
 const isSolo = () => document.body.dataset.mode === 'solo';
 $('#bPause').onclick = () => {
-  $('#pSnd').checked = settings.snd; $('#pVib').checked = settings.vib; $('#pFlick').checked = settings.flick; $('#pLefty').checked = settings.lefty; $('#pMusic').checked = settings.music > 0;
+  $('#pSnd').checked = settings.snd; $('#pVib').checked = settings.vib; $('#pFlick').checked = settings.flick; $('#pLefty').checked = settings.lefty; $('#pMusic').checked = settings.music > 0; $('#pHalf').checked = settings.ctl !== 'buttons';
   if (isSolo()) solo.setPaused(true); else { mp.renderBoard(); $('#pause').classList.add('on'); }
 };
 $('#pSnd').onchange = e => { settings.snd = e.target.checked; saveSettings(); };
@@ -205,6 +211,7 @@ $('#pVib').onchange = e => { settings.vib = e.target.checked; saveSettings(); };
 $('#pFlick').onchange = e => { settings.flick = e.target.checked; saveSettings(); };
 $('#pLefty').onchange = e => { settings.lefty = e.target.checked; saveSettings(); refreshMenu(); };
 $('#pMusic').onchange = e => setMusic(e.target.checked);
+$('#pHalf').onchange = e => setCtl(e.target.checked ? 'half' : 'buttons');
 $('#pLayout').onclick = () => hud.openLayoutEditor();   // opens over the pause panel; the game stays paused (hud timers freeze while editing)
 $('#pHelp').onclick = () => howTo(isSolo() ? 'solo' : 'mp');
 $('#bPortrait').onclick = () => document.body.classList.add('portraitok');
@@ -221,6 +228,7 @@ new MutationObserver(() => {
   const sc = document.body.dataset.screen;
   sc === 'home' ? startShow() : stopShow();
   if (sc === 'home') refreshMenu();
+  if (sc === 'home' || sc === 'modes' || sc === 'lobby') music.play('menu');
   if (mpL && (sc === 'lobby' || sc === 'home' || sc === 'play')) mpLoadEnd();
 }).observe(document.body, { attributes: true, attributeFilter: ['data-screen'] });
 $('#bAgain').onclick = () => mp.backToLobby();
@@ -231,7 +239,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && isS
 document.addEventListener('pointerdown', e => {
   const b = e.target.closest && e.target.closest('button'); if (!b || b.disabled) return;
   if (b.closest('#play') && !b.closest('#pause')) return;     // in-game buttons have their own sounds
-  try { sfx.ui && sfx.ui(); } catch (x) { } vib(8);
+  try { /Back|Leave/.test(b.id) || b.classList.contains('ghost') ? sfx.back() : b.id === 'bPlay' ? sfx.confirm() : sfx.tap(); } catch (x) { } vib(8);
 }, { passive: true });
 
 /* ---------- flash range test ---------- */

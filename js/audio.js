@@ -2,9 +2,9 @@
 // All music and most effects are original, made for Torch Tag (offline synthesis + mastering; generator scripts in
 // assets/music/_src and assets/sfx/_src). Shield and robot-metal hits: Kenney (CC0), reworked to be heavier.
 //
-// Volumes are read from settings (all optional) and re-checked every ~0.7 s; call music.refresh() after a change
-// to apply it at once:  settings.snd (false = all sound off) · settings.sfxVol 0..1 (default 1) ·
-//                       settings.music false/0 = music off, true = on, or a number 0..1 · settings.musicVol 0..1 (default .5)
+// Volumes come from settings (ui.js) and are applied whenever ui.js saves them (window 'tt-settings' event), or at
+// once with music.refresh():  settings.snd (false = all sound off) · settings.sfxVol 0..1 (default 1) ·
+//                             settings.music 0..1 music volume (0 = off; true = on at settings.musicVol or .5)
 import { settings } from './ui.js';
 let A = null, master = null, sfxBus = null, musBus = null, musDuck = null, musLP = null, NB = null;
 const buf = {}, FILES = [
@@ -43,7 +43,7 @@ export function ac() {
       musBus = A.createGain(); musDuck = A.createGain(); musLP = A.createBiquadFilter();
       musLP.type = 'lowpass'; musLP.frequency.value = 20000; musLP.Q.value = .5;
       musBus.connect(musDuck).connect(musLP).connect(master);
-      applyVolumes(true); setInterval(applyVolumes, 700);
+      applyVolumes(true); addEventListener('tt-settings', () => applyVolumes());
     } catch (e) { A = null; }
   }
   if (A && A.state === 'suspended' && !document.hidden) A.resume().catch(() => { });
@@ -59,7 +59,7 @@ const rnd = j => 1 + (Math.random() * 2 - 1) * j;
 function musicVol() {
   if (!settings.snd) return 0; const m = settings.music;
   if (m === false || m === 0 || m === 'off') return 0;
-  return num(settings.musicVol, num(m, .5));
+  return m === true ? num(settings.musicVol, .5) : num(m, .5);
 }
 let lastSv = -1, lastMv = -1;
 function applyVolumes(now) {
@@ -73,7 +73,8 @@ function applyVolumes(now) {
 }
 
 // play a sample: rate jitter, volume, stereo pan (-1..1), optional low-pass (distance), start offset
-function play(name, { vol = 1, rate = 1, jit = .04, pan = 0, delay = 0, loop = false, lpf = 0, tag = '', offset = 0 } = {}) {
+// dur: play only that many seconds from offset (a slice of a longer file), with a short fade so it doesn't click
+function play(name, { vol = 1, rate = 1, jit = .04, pan = 0, delay = 0, loop = false, lpf = 0, tag = '', offset = 0, dur = 0 } = {}) {
   if (!settings.snd) return null; const a = ac(); if (!a || !buf[name]) return null;
   const s = a.createBufferSource(), g = a.createGain(); s.buffer = buf[name]; s.loop = loop;
   if (loop && LOOPS[name]) { s.loopStart = LOOPS[name][0]; s.loopEnd = LOOPS[name][0] + LOOPS[name][1]; offset = offset || LOOPS[name][0]; }
@@ -89,7 +90,10 @@ function play(name, { vol = 1, rate = 1, jit = .04, pan = 0, delay = 0, loop = f
     s.onended = () => { const i = voices.indexOf(v); if (i >= 0) voices.splice(i, 1); };
     while (voices.length > MAX_VOICES) kill(voices[0]);
   }
-  s.start(a.currentTime + delay, offset); return v;
+  const t0 = a.currentTime + delay;
+  if (dur > 0) { const r = s.playbackRate.value || 1, end = t0 + dur / r; g.gain.setValueAtTime(vol, Math.max(t0, end - .02)); g.gain.linearRampToValueAtTime(0, end); s.start(t0, offset, dur + .01); }
+  else s.start(t0, offset);
+  return v;
 }
 // fade a voice out quickly (no click) and drop it
 function kill(v, fade = .012) {
@@ -141,6 +145,12 @@ function gun(w) {
   }
   if (G.mech) { tagged(w + 'M').forEach(v => kill(v)); play(G.mech[0], { vol: G.mech[2], delay: G.mech[1], jit: .03, tag: w + 'M' }); }
 }
+// reload slices: [offset s, length s] into rl_<gun>.mp3 (see foley.py); shell: one slice per thumbed shell, rotated
+const RSTAGE = {
+  rifle: { start: [.1, .08], out: [.14, .3], in: [.76, .26], bolt: [1.3, .36] },
+  sniper: { start: [.08, .08], open: [.14, .24], out: [.6, .3], in: [1.28, .32], close: [1.93, .38] },
+  shotgun: { shell: [[.16, .3], [.53, .3], [.9, .3], [1.27, .3]] }
+};
 function stopMech() { ['reload', 'shotgunM', 'sniperM'].forEach(tag => tagged(tag).forEach(v => kill(v, .03))); }
 const dist = vol => vol < .85 ? 1800 + vol * 14000 : 0;          // far away = duller
 
@@ -202,6 +212,18 @@ export const sfx = {
     w = GUNS[w] ? w : curGun; stopMech();
     const a = ac(); const wait = a ? Math.max(0, .28 - (a.currentTime - lastShot)) : 0;   // let the last shot ring first
     play('rl_' + w, { vol: .85, jit: .015, delay: wait, tag: 'reload' });
+  },
+  // staged reload, driven by hud.js in step with the gun animation (hud.RPLAN). stage: 'start' (opts {empty, ms}),
+  // 'open' / 'out' / 'in' / 'bolt' / 'close' (mag-fed guns), 'shell' / 'pump' (shotgun), 'cancel'.
+  // Each stage plays its own slice of the gun's reload recording (timings from assets/sfx/_src/foley.py).
+  reloadStage: (w, stage) => {
+    w = GUNS[w] ? w : curGun;
+    if (stage === 'cancel') { stopMech(); return; }
+    if (stage === 'start') { stopMech(); curGun = w; }
+    if (stage === 'pump') { tagged('reload').forEach(v => kill(v, .03)); play('pump', { vol: .9, jit: .03, tag: 'reload' }); return; }
+    const S = RSTAGE[w] && RSTAGE[w][stage]; if (!S) return;
+    const o = stage === 'shell' ? S[(rr.shell = ((rr.shell | 0) + 1) % S.length)] : S;
+    play('rl_' + w, { vol: .9, jit: .02, offset: o[0], dur: o[1], tag: 'reload' });
   },
   empty: () => play('dryfire', { vol: .9, jit: .05 }),
   // wave start: brass stab + drums; waveClear: short brass cadence
