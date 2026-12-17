@@ -3,9 +3,9 @@ import { $, settings, saveSettings } from './ui.js';
 import { sfx, vib, ac } from './audio.js';
 
 export const W = {
-  rifle:   { name: 'AR-7',     mag: 30, rate: 105,  reload: 2000, auto: true,  mp: 9,   solo: 20,  spread: .012, kick: .5 },
-  shotgun: { name: 'BREACHER', mag: 6,  rate: 750,  reload: 2400, auto: false, mp: 34,  solo: 14,  spread: .06, pellets: 8, kick: 1.4 },
-  sniper:  { name: 'LONGSHOT', mag: 5,  rate: 1300, reload: 2700, auto: false, mp: 100, solo: 150, spread: 0,   kick: 2, scope: true }
+  rifle:   { name: 'AR-7',     mag: 30, rate: 105,  reload: 2000, auto: true,  mp: 10,   solo: 20,  spread: .012, kick: .5 },
+  shotgun: { name: 'BREACHER', mag: 6,  rate: 750,  reload: 2400, auto: false, mp: 30,  solo: 14,  spread: .06, pellets: 8, kick: 1.4 },
+  sniper:  { name: 'LONGSHOT', mag: 5,  rate: 1300, reload: 2700, auto: false, mp: 70, solo: 150, spread: 0,   kick: 2, scope: true }
 };
 export const ORDER = ['rifle', 'shotgun', 'sniper'];
 export const NADE = { mp: 60, solo: 130, radius: 6.5, fuse: 1500 };

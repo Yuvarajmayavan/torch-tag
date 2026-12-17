@@ -14,18 +14,23 @@ const EYE = 1.5;
 const MODELS = {}, BOX = {};
 
 /* ---------- enemy types (models face +Z, feet at y = 0) ---------- */
-const TYPES = {
-  drone:  { model: 'Enemy_EyeDrone', scale: .62, hp: 45, speed: 4.2, range: [8, 14], fire: 2.4, dmg: 6, score: 100, fly: true,
-            hits: [[0, 0, 0, .5], [0, 0, .42, .17, 1]], muzzle: [0, 0, .5], anim: { idle: 'Idle', move: 'Idle', attack: 'Attack', hit: 'Hit', die: 'BackFlip' } },
-  wasp:   { model: 'Enemy_EyeDrone', scale: .38, tint: 0xff5a00, hp: 25, speed: 7.2, kamikaze: true, dmg: 22, score: 150, fly: true,
-            hits: [[0, 0, 0, .5]], anim: { idle: 'Charging', move: 'Charging' } },
-  walker: { model: 'Enemy_QuadShell', scale: .85, hp: 110, speed: 1.8, range: [7, 11], fire: 2.0, dmg: 8, score: 150,
-            hits: [[0, 1.15, 0, .6], [0, .5, 0, .6], [0, 1.25, .4, .28, 1]], muzzle: [0, 1.25, .9], anim: { idle: 'Idle', move: 'Walk', attack: 'Attack', hit: 'Hit', die: 'TurnOff' } },
-  brute:  { model: 'Enemy_Trilobite', scale: 1.05, hp: 340, speed: 1.1, range: [10, 14], fire: 3.2, dmg: 18, score: 400, big: true,
-            hits: [[0, 2.15, -.2, 1.1], [0, 1.0, 0, .7], [0, 2.1, .75, .35, 1]], muzzle: [0, 1.95, 1.0], anim: { idle: 'Idle', move: 'Walk', attack: 'AttackAuto', hit: 'Hit', die: 'TurnOff' } },
-  titan:  { model: 'Enemy_Trilobite', scale: 2.5, tint: 0x8a0018, hp: 1800, speed: .65, range: [13, 17], fire: 1.5, dmg: 12, score: 3000, boss: true, big: true,
-            hits: [[0, 2.15, -.2, 1.1], [0, 1.0, 0, .7], [0, 2.1, .75, .35, 1]], muzzle: [0, 1.95, 1.0], anim: { idle: 'Idle', move: 'Walk', attack: 'AttackAuto', hit: 'Hit', die: 'TurnOff' } }
+const TYPES = {   // hits: [x, y, z, radius, zone]  zone 1 = head (high damage), 0 = body, -1 = legs (low damage)
+  drone:  { model: 'Enemy_EyeDrone', scale: .95, hp: 45, speed: 3.6, range: [5, 9], fire: 2.6, dmg: 5, score: 100, fly: true,
+            hits: [[0, 0, .42, .17, 1], [0, 0, 0, .5, 0]], muzzle: [0, 0, .5], anim: { idle: 'Idle', move: 'Idle', attack: 'Attack', hit: 'Hit', die: 'BackFlip' } },
+  wasp:   { model: 'Enemy_EyeDrone', scale: .55, tint: 0xff5a00, hp: 25, speed: 6.5, kamikaze: true, dmg: 22, score: 150, fly: true,
+            hits: [[0, 0, 0, .5, 0]], anim: { idle: 'Charging', move: 'Charging' } },
+  walker: { model: 'Enemy_QuadShell', scale: 1.05, hp: 110, speed: 1.7, range: [5, 8], fire: 2.4, dmg: 6, score: 150,
+            hits: [[0, 1.25, .42, .28, 1], [0, 1.15, 0, .6, 0], [0, .5, 0, .62, -1]], muzzle: [0, 1.25, .9], anim: { idle: 'Idle', move: 'Walk', attack: 'Attack', hit: 'Hit', die: 'TurnOff' } },
+  brute:  { model: 'Enemy_Trilobite', scale: 1.25, hp: 340, speed: 1.1, range: [6.5, 10], fire: 3.2, dmg: 18, score: 400, big: true,
+            hits: [[0, 2.1, .75, .35, 1], [0, 2.15, -.2, 1.1, 0], [0, 1.0, 0, .7, -1]], muzzle: [0, 1.95, 1.0], anim: { idle: 'Idle', move: 'Walk', attack: 'AttackAuto', hit: 'Hit', die: 'TurnOff' } },
+  titan:  { model: 'Enemy_Trilobite', scale: 3, tint: 0x8a0018, hp: 1800, speed: .6, range: [10, 14], fire: 1.5, dmg: 12, score: 3000, boss: true, big: true,
+            hits: [[0, 2.1, .75, .35, 1], [0, 2.15, -.2, 1.1, 0], [0, 1.0, 0, .7, -1]], muzzle: [0, 1.95, 1.0], anim: { idle: 'Idle', move: 'Walk', attack: 'AttackAuto', hit: 'Hit', die: 'TurnOff' } }
 };
+const ZONE = { 1: 2.2, 0: 1, '-1': .6 };
+// match the phone camera: ~66 degrees across the screen in landscape
+function baseFov() { const a = innerWidth / innerHeight; return a >= 1 ? 2 * Math.atan(Math.tan(33 * Math.PI / 180) / a) * 180 / Math.PI : 62; }
+const zoomFov = z => 2 * Math.atan(Math.tan(baseFov() * Math.PI / 360) / z) * 180 / Math.PI;
+const dummy = new THREE.Object3D();
 
 /* ---------- textures made in code (fire, smoke, glow, hex shield) ---------- */
 const TX = {};
@@ -97,7 +102,7 @@ async function init3d() {
   R = new THREE.WebGLRenderer({ canvas: $('#three'), alpha: true, antialias: Q.aa, powerPreference: 'default' });
   R.setPixelRatio(Q.dpr); R.outputColorSpace = THREE.SRGBColorSpace; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.1; R.autoClear = false;
   scene = new THREE.Scene(); scene.environment = envFor(R);
-  camera = new THREE.PerspectiveCamera(65, 1, .05, 300); rig = new THREE.Group(); rig.add(camera); scene.add(rig);
+  camera = new THREE.PerspectiveCamera(baseFov(), 1, .05, 300); rig = new THREE.Group(); rig.add(camera); scene.add(rig);
   scene.add(new THREE.HemisphereLight(0xe6efff, 0x3a3f4a, .9));
   const d = new THREE.DirectionalLight(0xffffff, 1.8); d.position.set(4, 10, 6); scene.add(d);
   const d2 = new THREE.DirectionalLight(0x7fb4ff, .8); d2.position.set(-6, 3, -8); scene.add(d2);
@@ -111,14 +116,14 @@ async function init3d() {
   el.addEventListener('pointerdown', e => { px = e.clientX; py = e.clientY; });
   el.addEventListener('pointermove', e => {
     if (px == null || document.body.dataset.mode !== 'solo') return;
-    const k = .0045 * settings.sens * (camera.fov / 65);
+    const k = .0045 * settings.sens * (camera.fov / baseFov());
     if (ori.ok) rig.rotation.y += (e.clientX - px) * k;
     else { look.yaw += (e.clientX - px) * k; look.pitch = Math.max(-1.3, Math.min(1.3, look.pitch + (e.clientY - py) * k)); }
     px = e.clientX; py = e.clientY;
   });
   addEventListener('pointerup', () => px = null);
 }
-function resize() { if (!R) return; R.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); const vm = hud.viewmodel(); vm && vm.resize(); }
+function resize() { if (!R) return; R.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; if (G) G.fovT = zoomFov(G.zoom || 1); camera.updateProjectionMatrix(); const vm = hud.viewmodel(); vm && vm.resize(); }
 const ori = { a: 0, b: 0, g: 0, ok: false }, look = { yaw: 0, pitch: 0 };
 const zee = new V(0, 0, 1), eul = new THREE.Euler(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(-Math.sqrt(.5), 0, 0, Math.sqrt(.5));
 function applyOri() {
@@ -140,9 +145,12 @@ function spawn(type, yaw, dist) {
   model.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); if (T.tint) { o.material.emissive = new THREE.Color(T.tint); o.material.emissiveIntensity = .55; } e.mats.push({ m: o.material, em: o.material.emissive.clone() }); } });
   e.mixer = new THREE.AnimationMixer(model); src.animations.forEach(c => e.actions[c.name] = e.mixer.clipAction(c));
   baseAnim(e, 'move');
-  const y = T.fly ? -.2 + Math.random() * 3 : -EYE;
+  const y = T.fly ? -.4 + Math.random() * 2.4 : -EYE;
   g.position.set(-Math.sin(yaw) * dist, y, -Math.cos(yaw) * dist); e.baseY = y; e.dir = Math.random() < .5 ? 1 : -1;
-  e.sh = new THREE.Mesh(GEO.plane, M.shadow.clone()); e.sh.rotation.x = -Math.PI / 2; e.sh.scale.setScalar(T.boss ? 6 : T.big ? 2.8 : T.fly ? 1 : 1.9); e.sh.position.y = -EYE + .01;
+  e.sh = new THREE.Mesh(GEO.plane, M.shadow.clone()); e.sh.rotation.x = -Math.PI / 2; e.sh.scale.setScalar((T.big ? 2.4 : T.fly ? 1 : 1.9) * T.scale); e.sh.position.y = -EYE + .01;
+  e.spawnT = 0; model.scale.setScalar(.01); g.lookAt(0, T.fly ? 0 : y, 0);
+  const cpos = g.position.clone(); cpos.y += T.fly ? 0 : .8 * T.scale;
+  GLOWS.emit(cpos, { life: .5, s0: .5, s1: 3.5 * T.scale, c: 0x5fd8ff }); SPARK.emit(cpos, 18, 5, 3); sfx.spawn(panOf(cpos), Math.max(.3, 1 - dist / 30));
   if (T.boss) addShield(e, 600);
   else if (!T.kamikaze && G.wave >= 3 && Math.random() < .25 + G.wave * .02) addShield(e);
   scene.add(g, e.sh); G.enemies.push(e);
@@ -183,11 +191,11 @@ export async function startSolo(mode) {
     nades: mode === 'training' ? 99 : 2, meds: mode === 'training' ? 0 : 1,
     canAct: () => !paused && !G.over, canHeal: () => G.hp < 100,
     onFire: w => shoot(w), onCook: () => throwNade(), onNade: () => { const n = G.nades.shift(); if (n) { scene.remove(n.m); explode(n.m.position.clone(), 1.4, true); } },
-    onMed: () => { G.hp = Math.min(100, G.hp + 50); hud.setHp(G.hp); }, onScope: on => { G.fovT = on ? (arsenal.cur === 'sniper' ? 22 : 48) : 65; },
-    onSwap: () => { G.fovT = 65; }
+    onMed: () => { G.hp = Math.min(100, G.hp + 50); hud.setHp(G.hp); }, onScope: on => { G.zoom = on ? (arsenal.cur === 'sniper' ? 3.5 : 1.35) : 1; G.fovT = zoomFov(G.zoom); },
+    onSwap: () => { G.zoom = 1; G.fovT = baseFov(); }
   });
   const vm = await hud.viewmodelReady(); if (vm) { vm.scene.environment = scene.environment; vm.resize(); }
-  G.fovT = 65; hud.setHp(100); $('#tScore').textContent = '0'; hud.banner('', '', 1);
+  G.zoom = 1; G.fovT = baseFov(); hud.setHp(100); $('#tScore').textContent = '0'; hud.banner('', '', 1);
   setTimeout(() => { if (ori.ok) recenter(); }, 600);
   clk = new THREE.Clock(); cancelAnimationFrame(raf); frame();
 }
@@ -230,7 +238,7 @@ function frame() {
   if (!paused && !G.over) update(dt, now);
   if (!paused) { FIRE.update(dt); SMOKE.update(dt); GLOWS.update(dt); SPARK.update(dt); }
   camera.fov += (G.fovT - camera.fov) * Math.min(1, dt * 12); camera.updateProjectionMatrix();
-  $('#cam').style.transform = `scale(${(Math.tan(65 * Math.PI / 360) / Math.tan(camera.fov * Math.PI / 360)).toFixed(3)})`;
+  $('#cam').style.transform = `scale(${(Math.tan(baseFov() * Math.PI / 360) / Math.tan(camera.fov * Math.PI / 360)).toFixed(3)})`;
   hud.tick();
   R.clear(); R.render(scene, camera);
   const vm = hud.viewmodel(); if (vm && !document.body.classList.contains('scoped') && vm.update()) { R.clearDepth(); R.render(vm.scene, vm.cam); }
@@ -241,7 +249,7 @@ function update(dt, now) {
   if (G.state === 'fight') {
     G.spawnT -= dt;
     if (G.queue.length && G.spawnT <= 0 && G.enemies.length < 6 + G.wave) {
-      const t = G.queue.shift(); spawn(t, G.baseYaw + (Math.random() * 2 - 1) * G.spread, t === 'titan' ? 28 : 15 + Math.random() * 8);
+      const t = G.queue.shift(); spawn(t, G.baseYaw + (Math.random() * 2 - 1) * G.spread, t === 'titan' ? 22 : 11 + Math.random() * 6);
       G.spawnT = Math.max(.45, 1.5 - G.wave * .06);
     }
     if (!G.queue.length && !G.enemies.length && !G.dying.length) {
@@ -254,25 +262,27 @@ function update(dt, now) {
   let nearDrone = 99;
   for (const e of G.enemies) {
     const p = e.g.position, T = e.T; e.ph += dt; e.mixer.update(dt);
+    if (e.spawnT < 1) { e.spawnT = Math.min(1, e.spawnT + dt / .55); const k = e.spawnT, b = 1 + 2.2 * Math.pow(k - 1, 3) + 1.2 * Math.pow(k - 1, 2); e.model.scale.setScalar(T.scale * Math.max(.01, b)); }
     tmp.set(-p.x, 0, -p.z); const d = tmp.length(); tmp.normalize();
     if (T.fly) nearDrone = Math.min(nearDrone, p.length());
     if (T.kamikaze) {
       tmp2.set(-p.x, -p.y, -p.z).normalize(); p.addScaledVector(tmp2, T.speed * dt); p.x += Math.sin(e.ph * 7) * dt * 1.2;
-      e.g.lookAt(0, 0, 0); const on = Math.sin(e.ph * (d < 8 ? 30 : 12)) > 0; e.mats.forEach(o => o.m.emissiveIntensity = on ? 1.6 : .4);
+      turnTo(e, 0, dt, 8); const on = Math.sin(e.ph * (d < 8 ? 30 : 12)) > 0; e.mats.forEach(o => o.m.emissiveIntensity = on ? 1.6 : .4);
       if (d < 8 && Math.sin(e.ph * 20) > .95) sfx.beepFast();
       if (p.length() < 1.6) { e.alive = false; explode(p.clone(), .8, false); if (G.mode !== 'training') damagePlayer(T.dmg, p); }
     } else {
       const [rMin, rMax] = T.range, move = d > rMax ? 1 : d < rMin ? -.6 : 0;
       p.addScaledVector(tmp, move * T.speed * dt);
-      const sx = -tmp.z, sz = tmp.x, sv = e.dir * T.speed * (move ? .15 : .35) * dt; p.x += sx * sv; p.z += sz * sv;
+      const sx = -tmp.z, sz = tmp.x, sv = e.dir * T.speed * (move ? .15 : .35) * dt; p.x += sx * sv; p.z += sz * sv; e.lat = (e.lat || 0) + (sv / Math.max(dt, .001) - (e.lat || 0)) * Math.min(1, dt * 3);
       if (Math.random() < dt * .25) e.dir *= -1;
-      if (T.fly) p.y = e.baseY + Math.sin(e.ph * 1.7) * .35; else baseAnim(e, move ? 'move' : 'idle');
-      e.g.lookAt(0, T.fly ? 0 : p.y, 0);
+      if (T.fly) { p.y = e.baseY + Math.sin(e.ph * 1.7) * .3; e.model.rotation.z = -e.lat * .12 + Math.sin(e.ph * 2.3) * .05; e.model.rotation.x = move * .18; }
+      else { baseAnim(e, move ? 'move' : 'idle'); if (e.base) e.base.timeScale = move ? .8 + T.speed * .25 : 1; }
+      turnTo(e, T.fly ? 0 : p.y, dt, 3.5);
       if (G.mode !== 'training') {
         e.fireT -= dt;
-        if (e.fireT <= 0 && d < rMax + 3) { e.fireT = T.fire * (.75 + Math.random() * .5); onceAnim(e, 'attack'); setTimeout(() => e.alive && enemyFire(e), 180); if (T.boss) setTimeout(() => e.alive && enemyFire(e), 480); }
+        if (e.fireT <= 0 && d < rMax + 3 && e.spawnT >= 1) { e.fireT = T.fire * (.75 + Math.random() * .5); onceAnim(e, 'attack'); charge(e); setTimeout(() => e.alive && enemyFire(e), 380); if (T.boss) setTimeout(() => e.alive && enemyFire(e), 680); }
       }
-      if (T.boss && Math.random() < dt * .08 && G.enemies.length < 14) spawn('wasp', camYaw() + (Math.random() - .5) * 2, 18);
+      if (T.boss && Math.random() < dt * .08 && G.enemies.length < 14) spawn('wasp', camYaw() + (Math.random() - .5) * 2, 14);
     }
     if (e.flash > 0 || e.flashOn) { e.flash = Math.max(0, e.flash - dt * 7); e.flashOn = e.flash > 0; e.mats.forEach(o => o.m.emissive.copy(o.em).lerp(WHITE, e.flash * .8)); }
     if (e.shield) { const s = e.shield; s.flash = Math.max(0, s.flash - dt * 4); s.m.material.opacity = .2 + .1 * Math.sin(e.ph * 3) + s.flash * .6; s.m.rotation.y += dt * .4; }
@@ -302,12 +312,17 @@ function update(dt, now) {
     f.t += dt;
     if (f.k === 'tracer') { f.m.material.opacity = Math.max(0, .9 - f.t / .06); if (f.t > .06) f.dead = true; }
     else if (f.k === 'ring') { const s = f.r * (1 - Math.pow(1 - Math.min(1, f.t / .45), 3)); f.m.scale.set(s, s, 1); f.m.material.opacity = Math.max(0, .8 * (1 - f.t / .5)); if (f.t > .5) f.dead = true; }
-    else if (f.k === 'debris') { f.v.y -= 12 * dt; f.m.position.addScaledVector(f.v, dt); f.m.rotation.x += dt * 9; f.m.rotation.z += dt * 7; if (f.m.position.y < -EYE + .05) { f.m.position.y = -EYE + .05; f.v.multiplyScalar(.4); f.v.y *= -.4; } if (f.t > 1.6) f.dead = true; }
+    else if (f.k === 'debris') { f.v.y -= 12 * dt; f.m.position.addScaledVector(f.v, dt); f.m.rotation.x += dt * 9; f.m.rotation.z += dt * 7; if (f.m.position.y < -EYE + .05) { f.m.position.y = -EYE + .05; f.v.multiplyScalar(.4); f.v.y *= -.4; } if (f.t > .7) f.m.scale.multiplyScalar(Math.max(0, 1 - dt * 6)); if (f.t > 1.1) f.dead = true; }
   }
   G.fx = G.fx.filter(f => { if (f.dead) { scene.remove(f.m); if (f.own) f.m.material.dispose(); } return !f.dead; });
   G.flashL.intensity = Math.max(0, G.flashL.intensity - dt * 120);
   $('#tLeft').textContent = G.state === 'fight' ? (G.queue.length + G.enemies.length) + ' LEFT' : 'NEXT WAVE ' + Math.max(0, Math.ceil((G.breakUntil - now) / 1000));
   $('#tWave').textContent = 'WAVE ' + Math.max(1, G.wave);
+}
+function turnTo(e, y, dt, rate) { dummy.position.copy(e.g.position); dummy.lookAt(0, y, 0); e.g.quaternion.slerp(dummy.quaternion, Math.min(1, dt * rate)); }
+function charge(e) {       // glow at the gun before it fires, so you can react
+  tmp.set(...e.T.muzzle); e.model.updateMatrixWorld(); tmp.applyMatrix4(e.model.matrixWorld);
+  GLOWS.emit(tmp.clone(), { life: .38, s0: .1, s1: (e.T.big ? 1.4 : .8) * (e.T.boss ? 2 : 1), c: e.T.big ? 0xffa040 : 0xff3a5a, a0: .9 });
 }
 function enemyFire(e) {
   const big = e.T.big || e.T.boss, m = new THREE.Group();
@@ -318,7 +333,7 @@ function enemyFire(e) {
   const aim = new V((Math.random() - .5) * .5, -.15 + (Math.random() - .5) * .4, (Math.random() - .5) * .5);
   const v = aim.sub(m.position).normalize().multiplyScalar(e.T.boss ? 11 : big ? 9 : 13);
   m.lookAt(m.position.clone().sub(v));
-  scene.add(m); G.bolts.push({ m, v, big, life: 6, dmg: e.T.dmg, from: m.position.clone() });
+  scene.add(m); G.bolts.push({ m, v, big, life: 3.5, dmg: e.T.dmg, from: m.position.clone() });
   GLOWS.emit(m.position, { life: .12, s0: big ? 1.2 : .7, s1: big ? 2 : 1.1, c: big ? 0xffa040 : 0xff4060 });
   const dist = m.position.length(); sfx.enemyShot(panOf(m.position), Math.max(.25, 1 - dist / 40), big);
 }
@@ -339,12 +354,12 @@ function shoot(w) {
   for (let i = 0; i < n; i++) {
     const spr = Wp.spread * (arsenal.scoped ? .35 : 1);
     ray.d.set((Math.random() - .5) * 2 * spr, (Math.random() - .5) * 2 * spr, -1).normalize().transformDirection(camera.matrixWorld);
-    let best = 1e9, hit = null, isHead = false, bolt = null, onShield = false;
+    let best = 1e9, hit = null, isHead = false, zone = 0, bolt = null, onShield = false;
     for (const e of G.enemies) {
       if (e.shield) { e.shield.m.getWorldPosition(tmp); const t = raySphere(tmp.clone(), e.shield.m.scale.x); if (t > 0 && t < best) { best = t; hit = e; onShield = true; bolt = null; continue; } }
       for (const h of e.T.hits) {
         tmp.set(h[0], h[1], h[2]).multiplyScalar(e.T.scale).applyMatrix4(e.g.matrixWorld);
-        const t = raySphere(tmp.clone(), h[3] * e.T.scale); if (t > 0 && t < best) { best = t; hit = e; isHead = !!h[4]; bolt = null; onShield = false; }
+        const t = raySphere(tmp.clone(), h[3] * e.T.scale); if (t > 0 && t < best - (h[4] === 1 ? .15 : 0)) { best = t; hit = e; zone = h[4] || 0; isHead = zone === 1; bolt = null; onShield = false; }
       }
     }
     for (const b of G.bolts) { const t = raySphere(b.m.position, b.big ? .5 : .35); if (t > 0 && t < best) { best = t; hit = null; bolt = b; } }
@@ -353,7 +368,7 @@ function shoot(w) {
     if (bolt) { bolt.dead = true; SPARK.emit(end, 10, 4); GLOWS.emit(end, { life: .15, s0: .5, s1: 1.2, c: 0xff6080 }); addScore(10); any = true; continue; }
     if (!hit) continue;
     any = true;
-    let dmg = Wp.solo * (isHead ? 2 : 1); if (w === 'shotgun' && best > 12) dmg *= .5;
+    let dmg = Wp.solo * ZONE[zone]; if (w === 'shotgun' && best > 12) dmg *= .5;
     if (onShield) {
       const s = hit.shield; s.hp -= dmg; s.flash = 1; shieldHit = true; SPARK.emit(end, 5, 3); GLOWS.emit(end, { life: .2, s0: .3, s1: .9, c: 0x66ccff });
       if (s.hp <= 0) { const sp = s.m.getWorldPosition(new V()); hit.g.remove(s.m); hit.shield = null; GLOWS.emit(sp, { life: .35, s0: 1, s1: 4, c: 0x66ccff, a0: .8 }); SPARK.emit(sp, 30, 8, 4); hud.floatText(innerWidth / 2, innerHeight / 2 - 40, 'SHIELD DOWN', 'crit'); }
@@ -361,7 +376,8 @@ function shoot(w) {
     }
     head = head || isHead;
     hit.hp -= dmg; SPARK.emit(end, isHead ? 14 : 7, isHead ? 6 : 4); hit.flash = 1; hit.hitT = performance.now(); sfx.metal(isHead ? 1 : .7);
-    const sp = end.clone().project(camera); hud.floatText((sp.x + 1) / 2 * innerWidth, (1 - sp.y) / 2 * innerHeight, Math.round(dmg), isHead ? 'crit' : '');
+    if (!hit.T.boss) hit.g.position.addScaledVector(new V(ray.d.x, 0, ray.d.z).normalize(), (w === 'shotgun' ? .25 : w === 'sniper' ? .35 : .06) / (hit.T.big ? 3 : 1));
+    const sp = end.clone().project(camera); hud.floatText((sp.x + 1) / 2 * innerWidth, (1 - sp.y) / 2 * innerHeight, Math.round(dmg), isHead ? 'crit' : zone < 0 ? 'low' : '');
     if (hit.hp <= 0 && hit.alive) { killed = true; kill(hit); } else if (Math.random() < .5) onceAnim(hit, 'hit');
   }
   if (shieldHit) sfx.shieldHit(0);
@@ -396,7 +412,7 @@ function throwNade() {
 function explode(p, size = 1, player = false) {
   const fx = Q.fx, r = () => Math.random() - .5;
   for (let i = 0; i < Math.round(5 * size * fx) + 2; i++) FIRE.emit(p.clone().add(new V(r() * .6 * size, (Math.random() - .3) * .5 * size, r() * .6 * size)), { life: .45 + Math.random() * .35, s0: .4 * size, s1: (1.6 + Math.random()) * size, v: new V(r() * 2, 1 + Math.random() * 1.5, r() * 2).multiplyScalar(size) });
-  for (let i = 0; i < Math.round(5 * size * fx) + 1; i++) SMOKE.emit(p.clone().add(new V(r() * size, 0, r() * size)), { life: 1.6 + Math.random(), s0: .8 * size, s1: (2.6 + Math.random() * 1.5) * size, v: new V(r(), 1.2 + Math.random(), r()).multiplyScalar(size * .8), a0: .75 });
+  for (let i = 0; i < Math.round(5 * size * fx) + 1; i++) SMOKE.emit(p.clone().add(new V(r() * size, 0, r() * size)), { life: 1 + Math.random() * .6, s0: .8 * size, s1: (2.6 + Math.random() * 1.5) * size, v: new V(r(), 1.2 + Math.random(), r()).multiplyScalar(size * .8), a0: .75 });
   GLOWS.emit(p, { life: .18, s0: 2 * size, s1: 4.5 * size, c: 0xffc070 });
   SPARK.emit(p, Math.round(40 * size * fx), 10 * Math.sqrt(size), 6);
   for (let i = 0; i < Math.round(6 * size * fx); i++) { const m = new THREE.Mesh(GEO.box, M.debris); m.scale.set(.06 + Math.random() * .1, .04 + Math.random() * .06, .06 + Math.random() * .1).multiplyScalar(Math.sqrt(size)); m.position.copy(p); scene.add(m); G.fx.push({ k: 'debris', m, t: 0, v: new V(r() * 9, 3 + Math.random() * 6, r() * 9).multiplyScalar(Math.sqrt(size)) }); }

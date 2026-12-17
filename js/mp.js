@@ -6,6 +6,7 @@ import * as hud from './hud.js';
 import { W, NADE, ICON, arsenal } from './hud.js';
 import { $, esc, toast, show, settings, fmt } from './ui.js';
 import { sfx, vib, ac } from './audio.js';
+import * as track from './track.js';
 
 const PREFIX = 'torchtag-v2-', MAXP = 8, RESPAWN = 5000, SHIELD = 2500;
 export const COLORS = ['#2ef2ff', '#ff3df0', '#9dff3a', '#ffb627', '#9b8cff', '#ff7a45', '#3dffd0', '#f4f4f4'];
@@ -13,10 +14,12 @@ export const TEAMC = ['#ff3b5c', '#3aa0ff'], TEAMN = ['RED', 'BLUE'];
 const now = () => performance.timeOrigin + performance.now();
 let offset = 0; const gnow = () => now() + offset;
 const S = { peer: null, isHost: false, me: null, code: '', host: null, conns: new Map(), st: null, rtt: 0, meta: {} };
-let pingT = 0, hostT = 0, hudT = 0, syncs = [], lastPhase = null, lock = null, lockUntil = 0, lockScore = 0, nadeSet = null, lastLockId = null;
+let pingT = 0, hostT = 0, hudT = 0, syncs = [], lastPhase = null, lock = null, lockUntil = 0, lockScore = 0, nadeSet = null, lastLockId = null, lockZone = 'body', lockSrc = '', sigDirty = 0, unknownHintT = 0;
+const ZM = { head: 2, body: 1, legs: .55 };
 const P = () => S.st ? S.st.players : {};
 const me = () => P()[S.me];
 cam.setClock(gnow);
+if (location.search.includes('debug')) window.__tt = { track, S, P: () => S.st && S.st.players };
 
 /* ---------- host (referee) ---------- */
 function sendAll(m) { for (const c of S.conns.values()) if (c.open) try { c.send(m); } catch (e) { } }
@@ -44,7 +47,8 @@ function hostMsg(id, m, c) {
   const p = st.players[id]; if (!p) return;
   if (m.type === 'ready') { p.ready = true; p.torch = !!m.torch; pushState(); return; }
   if (m.type === 'team' && st.phase === 'lobby') { const t = 1 - p.team; if (teamCount(t) < 4) { p.team = t; pushState(); } return; }
-  if (m.type === 'shot') return hostShot(id, m.to, m.w);
+  if (m.type === 'shot') return hostShot(id, m.to, m.w, m.z);
+  if (m.type === 'sig' && m.id !== id && st.players[m.id] && Array.isArray(m.sig) && m.sig.length === 27) { st.players[m.id].sig = track.mergeSig(st.players[m.id].sig, m.sig.map(Number)); sigDirty = sigDirty || Date.now(); return; }
   if (m.type === 'nade') return hostNade(id, m.to);
   if (m.type === 'med') { if (st.phase === 'play' && p.alive && p.meds > 0) { p.meds--; p.hp = Math.min(100, p.hp + 50); sendEv({ k: 'heal', to: id }); pushState(); } }
 }
@@ -52,24 +56,25 @@ function canHit(a, b, t) {
   const st = S.st;
   return st.phase === 'play' && t >= st.startAt && t <= st.endAt && a && b && a.id !== b.id && a.alive && b.alive && !(st.mode === 'team' && a.team === b.team);
 }
-function damage(a, b, dmg, w, t) {
+function damage(a, b, dmg, w, t, zone = 'body') {
   if (t < b.shieldUntil) { sendEv({ k: 'block', from: a.id, to: b.id }); return false; }
   const real = Math.min(b.hp, dmg); b.hp -= dmg; a.dmg += real;
   if (b.hp <= 0) {
     b.hp = 0; b.alive = false; b.d++; a.k++;
     if (S.st.lives > 0) { b.lives--; if (b.lives <= 0) { b.out = true; S.st.elim.push(b.id); } }
     b.respawnAt = t + RESPAWN;
-    sendEv({ k: 'kill', from: a.id, to: b.id, w, out: b.out });
-  } else sendEv({ k: 'hit', from: a.id, to: b.id, w, d: Math.round(real) });
+    sendEv({ k: 'kill', from: a.id, to: b.id, w, out: b.out, z: zone });
+  } else sendEv({ k: 'hit', from: a.id, to: b.id, w, d: Math.round(real), z: zone });
   return true;
 }
-function hostShot(from, to, w) {
+function hostShot(from, to, w, z) {
   const st = S.st, a = st.players[from], b = st.players[to], t = now(), Wp = W[w]; if (!Wp) return;
   const meta = S.meta[from] || (S.meta[from] = { last: {} });
   if (t - (meta.last[w] || 0) < Wp.rate * .7) return;          // too fast: ignore
   meta.last[w] = t;
   if (!canHit(a, b, t)) return;
-  damage(a, b, Wp.mp, w, t); checkWin(); pushState();
+  const zone = ZM[z] ? z : 'body';
+  damage(a, b, Math.round(Wp.mp * ZM[zone]), w, t, zone); checkWin(); pushState();
 }
 function hostNade(from, ids) {
   const st = S.st, a = st.players[from], t = now();
@@ -90,6 +95,7 @@ function end(winner, reason) { const st = S.st; st.phase = 'end'; st.winner = wi
 function hostTick() {
   const st = S.st; if (!st || st.phase !== 'play') return; const t = now(); let ch = false;
   for (const p of Object.values(st.players)) if (!p.alive && !p.out && t >= p.respawnAt) { p.alive = true; p.hp = 100; p.nades = 2; p.meds = 1; p.shieldUntil = t + SHIELD; ch = true; sendEv({ k: 'spawn', to: p.id }); }
+  if (sigDirty && Date.now() - sigDirty > 1500) { sigDirty = 0; ch = true; }
   if (t >= st.endAt) { const r = ranking(st); end(st.mode === 'team' ? teamWinner(st) : (r[0] ? { id: r[0].id } : null), 'Time up'); ch = true; }
   if (ch) pushState();
 }
@@ -165,7 +171,7 @@ export function leave() {
   const p = S.peer; S.peer = null; clearInterval(pingT); clearInterval(hostT); clearInterval(hudT);
   try { p && p.destroy(); } catch (e) { }
   S.conns.clear(); S.host = null; S.st = null; S.me = null; S.isHost = false; lastPhase = null; offset = 0;
-  cam.setSampling(false); cam.stop(); hud.cancelActions(); hud.stopGun(); show('home'); history.replaceState(null, '', location.pathname);
+  track.stop(); cam.setSampling(false); cam.stop(); hud.cancelActions(); hud.stopGun(); show('home'); history.replaceState(null, '', location.pathname);
 }
 export const inRoom = () => !!S.peer;
 
@@ -225,7 +231,7 @@ export const share = async () => {
 };
 
 /* ---------- match ---------- */
-let lastBeep = -1, wasAlive = true;
+let lastBeep = -1, wasAlive = true, unknownTarget = false;
 async function startPlay() {
   document.body.dataset.mode = 'mp'; show('play'); $('#feed').innerHTML = ''; $('#cam').style.transform = '';
   if (!cam.live()) { const ok = await cam.start(true); if (!ok) toast('Camera is off. Leave and rejoin.'); }
@@ -235,16 +241,23 @@ async function startPlay() {
     nades: 2, meds: 1,
     canAct: () => { const st = S.st, m = me(); return !!(st && m && m.alive && st.phase === 'play' && gnow() >= st.startAt); },
     canHeal: () => (me()?.hp ?? 100) < 100,
-    onFire: w => { const lp = lock && P()[lock]; if (lp && !friendly(lp) && (w !== 'sniper' || lockScore >= .7)) send({ type: 'shot', to: lock, w }); },
+    onFire: w => {
+      const lp = lock && P()[lock];
+      if (lp && !friendly(lp) && (lockSrc === 'body' || w !== 'sniper' || lockScore >= .7)) send({ type: 'shot', to: lock, w, z: lockZone });
+      else if (!lp && unknownTarget && Date.now() - unknownHintT > 3000) { unknownHintT = Date.now(); hud.feed('Unknown player: get their flash in view once to identify them'); }
+    },
     onCook: () => { nadeSet = new Set(); $('#play').classList.add('nadegrid'); },
     onNade: () => { $('#play').classList.remove('nadegrid'); scanNade(); send({ type: 'nade', to: [...nadeSet] }); sfx.boom(); vib(120); nadeSet = null; },
     onMed: () => send({ type: 'med' }),
     onScope: on => { cam.setZoom(on ? (arsenal.cur === 'sniper' ? 3 : 1.6) : 1); }
   });
   lastBeep = -1; wasAlive = true; lock = null; lastLockId = null;
+  track.start({ now: gnow, chip: S.st.chip, fps: settings.gfx === 'saver' ? 8 : 12,
+    others: () => Object.values(P()).filter(p => p.id !== S.me && p.alive).map(p => ({ id: p.id, slot: p.slot, sig: p.sig })),
+    sendSig: (id, sig) => send({ type: 'sig', id, sig }) });
   clearInterval(hudT); hudT = setInterval(hudLoop, 90);
 }
-function endPlay() { hud.stopGun(); clearInterval(hudT); cam.setBeacon(() => null); cam.setSampling(false); hud.cancelActions(); cam.setZoom(1); setTimeout(() => show('end'), 1200); }
+function endPlay() { track.stop(); hud.stopGun(); clearInterval(hudT); cam.setBeacon(() => null); cam.setSampling(false); hud.cancelActions(); cam.setZoom(1); setTimeout(() => show('end'), 1200); }
 const friendly = p => S.st.mode === 'team' && me() && p.team === me().team;
 function others() { const m = me(); return Object.values(P()).filter(p => p.id !== S.me && p.alive); }
 function scanNade() {
@@ -256,13 +269,18 @@ function hudLoop() {
   hud.tick();
   // lock-on: check every other player (team-mates too, so their light is never mistaken for an enemy)
   const r = detect(cam.H.t, cam.H.v[4], t, st.chip, others());
-  if (r.id) { lock = r.id; lockUntil = t + 300; lockScore = r.score; } else if (t > lockUntil) lock = null;
+  const u = track.under(innerWidth / 2, innerHeight / 2);
+  unknownTarget = !!(u && !u.t.pid);
+  if (u && u.t.pid && P()[u.t.pid]?.alive) { lock = u.t.pid; lockZone = u.zone; lockSrc = 'body'; lockUntil = t + 200; lockScore = u.t.score; }
+  else if (r.id) { lock = r.id; lockZone = 'body'; lockSrc = 'flash'; lockUntil = t + 300; lockScore = r.score; }
+  else if (t > lockUntil) lock = null;
+  drawTracks(u);
   if (nadeSet) scanNade();
   const lp = lock && P()[lock], fr = lp && friendly(lp);
   if (lp && lock !== lastLockId && !fr) sfx.lock(); lastLockId = lock;
   const box = $('#aimbox'); box.classList.toggle('lock', !!lp && !fr); box.classList.toggle('friend', !!fr);
   box.style.setProperty('--c', lp ? colorOf(lp) : '#ffffff'); $('#lockN').style.color = lp ? colorOf(lp) : '#fff';
-  $('#lockN').innerHTML = lp ? (fr ? 'FRIENDLY · ' : '') + esc(lp.name) + (fr ? '' : `<span>${Math.max(0, Math.ceil(lp.hp))} HP</span>`) : (r.sd >= 5 ? 'SIGNAL…' : '');
+  $('#lockN').innerHTML = lp ? (fr ? 'FRIENDLY · ' : '') + esc(lp.name) + (fr ? '' : `<span class="z ${lockZone}">${lockZone.toUpperCase()}</span><span>${Math.max(0, Math.ceil(lp.hp))} HP</span>`) : unknownTarget ? 'UNKNOWN PLAYER' : (r.sd >= 5 ? 'SIGNAL…' : '');
   $('#sigf').style.width = Math.min(100, Math.max(0, r.score) * 100) + '%';
   // timer + overlays
   $('#tTime').textContent = fmt(t < st.startAt ? st.endAt - st.startAt : st.endAt - t);
@@ -275,6 +293,29 @@ function hudLoop() {
   $('#beac').textContent = !cam.S.torchOK ? 'NO FLASH FOUND' : m.alive ? 'BEACON ON' : 'BEACON OFF';
   $('#beac').classList.toggle('bad', !cam.S.torchOK);
 }
+// boxes + name tags on every tracked person
+function drawTracks(u) {
+  const c = $('#trk'), dpr = Math.min(devicePixelRatio, 2); if (!c) return;
+  if (c.width !== Math.round(innerWidth * dpr)) { c.width = Math.round(innerWidth * dpr); c.height = Math.round(innerHeight * dpr); }
+  const x = c.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, innerWidth, innerHeight);
+  const now = performance.now();
+  for (const t of track.tracks) {
+    if (now - t.seen > 300) continue;
+    const p = t.pid && P()[t.pid], col = p ? (friendly(p) ? '#3aa0ff' : colorOf(p)) : 'rgba(255,255,255,.7)';
+    const [x0, y0] = track.toScreen(t.box.x0, t.box.y0), [x1, y1] = track.toScreen(t.box.x1, t.box.y1), w = x1 - x0, h = y1 - y0, k = Math.min(w, h) * .18;
+    x.strokeStyle = col; x.lineWidth = u && u.t === t ? 3 : 2; x.shadowColor = '#000'; x.shadowBlur = 4; x.beginPath();
+    [[x0, y0, 1, 1], [x1, y0, -1, 1], [x0, y1, 1, -1], [x1, y1, -1, -1]].forEach(([a, b, sx, sy]) => { x.moveTo(a, b + sy * k); x.lineTo(a, b); x.lineTo(a + sx * k, b); });
+    x.stroke();
+    if (u && u.t === t) {   // highlight the zone being aimed at
+      const z = track.zones(t); x.fillStyle = u.zone === 'head' ? 'rgba(255,182,39,.28)' : u.zone === 'body' ? 'rgba(255,59,92,.18)' : 'rgba(200,210,230,.16)';
+      if (u.zone === 'head') { const [hx, hy] = track.toScreen(z.head[0], z.head[1]), f = innerWidth / (video.videoWidth || 1280); x.beginPath(); x.arc(hx, hy, z.head[2] * Math.max(f, innerHeight / (video.videoHeight || 720)), 0, 7); x.fill(); }
+      else { const poly = (u.zone === 'body' ? z.body : z.legs).map(([a, b]) => track.toScreen(a, b)); x.beginPath(); poly.forEach(([a, b], i) => i ? x.lineTo(a, b) : x.moveTo(a, b)); x.closePath(); x.fill(); }
+    }
+    x.shadowBlur = 0; x.font = '700 13px "Chakra Petch", sans-serif'; const label = p ? p.name + (t.conf === 'look' ? ' ?' : '') : '?';
+    const tw = x.measureText(label).width + 12; x.fillStyle = 'rgba(0,0,0,.6)'; x.fillRect(x0, y0 - 22, tw, 18); x.fillStyle = col; x.fillText(label, x0 + 6, y0 - 8);
+  }
+}
+const video = cam.video;
 function aliveCount() { return Object.values(P()).filter(p => !p.out).length; }
 function renderHud() {
   const st = S.st, m = me(); if (!m) return;
@@ -295,13 +336,13 @@ function onEv(ev) {
   if (!S.st) return;
   if (ev.k === 'kill') hud.feed(`${nm(ev.from)} ${wicon(ev.w)} ${nm(ev.to)}${ev.out ? ' <em>OUT</em>' : ''}`);
   if (ev.to === S.me) {
-    if (ev.k === 'hit') { hud.hurt(ev.d > 30); hud.banner('', `Hit by ${esc(P()[ev.from]?.name || '?')}`, 700); }
+    if (ev.k === 'hit') { hud.hurt(ev.d > 30); hud.banner('', `${ev.z === 'head' ? 'HEADSHOT by' : 'Hit by'} ${esc(P()[ev.from]?.name || '?')}`, 700); }
     if (ev.k === 'kill') { hud.hurt(true); sfx.die(); vib(500); hud.cancelActions(); }
     if (ev.k === 'spawn') { hud.refill(2, 1); sfx.reload(); hud.banner('BACK IN', 'Shield on for 2.5s', 1200); }
     if (ev.k === 'heal') sfx.heal();
   }
   if (ev.from === S.me) {
-    if (ev.k === 'hit') { hud.hitMarker(ev.w === 'sniper' ? 'head' : 'hit'); hud.floatText(innerWidth / 2 + 30, innerHeight / 2 - 30, ev.d, ev.w === 'sniper' ? 'crit' : ''); }
+    if (ev.k === 'hit') { hud.hitMarker(ev.z === 'head' ? 'head' : 'hit'); hud.floatText(innerWidth / 2 + 30, innerHeight / 2 - 30, ev.d, ev.z === 'head' ? 'crit' : ev.z === 'legs' ? 'low' : ''); }
     if (ev.k === 'kill') { hud.hitMarker('kill'); hud.banner(ev.out ? 'ELIMINATED' : 'TAGGED OUT', esc(P()[ev.to]?.name || ''), 1300); }
     if (ev.k === 'block') { sfx.block(); hud.feed(`${nm(ev.to)} has a spawn shield`); }
     if (ev.k === 'boom') hud.feed(ev.n ? `Grenade hit ${ev.n} ${ev.n === 1 ? 'enemy' : 'enemies'}` : 'Grenade missed');

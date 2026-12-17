@@ -94,7 +94,18 @@ function sample() {
   }
   return out;
 }
-let sampling = false;
+let sampling = false, regionsFn = null;
+export const setRegions = f => { regionsFn = f; };
+// a person's hands/chest area split into 6x4 cells; the blinking phone shows up as one cell changing
+const CX = 6, CY = 4, CW = 16, rcv = document.createElement('canvas'); rcv.width = CX * CW; rcv.height = CY * CW; const rcx = rcv.getContext('2d', { willReadFrequently: true });
+function sampleRegion(r, vw, vh) {
+  const x0 = r.x0 * vw, y0 = r.y0 * vh, w = (r.x1 - r.x0) * vw, h = (r.y1 - r.y0) * vh; if (w < 6 || h < 6) return null;
+  rcx.drawImage(video, x0, y0, w, h, 0, 0, CX * CW, CY * CW);
+  const d = rcx.getImageData(0, 0, CX * CW, CY * CW).data, out = new Array(CX * CY).fill(0), W = CX * CW;
+  for (let y = 0; y < CY * CW; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4; out[((y / CW) | 0) * CX + ((x / CW) | 0)] += d[i] * 54 + d[i + 1] * 183 + d[i + 2] * 19; }
+  for (let i = 0; i < out.length; i++) out[i] = out[i] / (CW * CW * 256);
+  return out;
+}
 export const setSampling = on => { sampling = on; if (!on) { H.t.length = 0; H.v.forEach(a => a.length = 0); } };
 function loop() {
   const g = ++loopGen, rv = 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
@@ -108,6 +119,7 @@ function loop() {
         if (meta && meta.captureTime && Math.abs(meta.captureTime - performance.now()) < 800) t = t - (performance.now() - meta.captureTime);
         H.t.push(t); v.forEach((x, i) => H.v[i].push(x));
         while (H.t.length && H.t[0] < t - 4000) { H.t.shift(); H.v.forEach(a => a.shift()); }
+        if (regionsFn) for (const r of regionsFn()) { if (r.x0 == null) continue; const c = sampleRegion(r, video.videoWidth, video.videoHeight); if (!c) continue; r.ht.push(t); if (!r.cv) r.cv = c.map(() => []); c.forEach((v, i) => r.cv[i].push(v)); while (r.ht.length && r.ht[0] < t - 4000) { r.ht.shift(); r.cv.forEach(a => a.shift()); } }
       }
     }
     next();
