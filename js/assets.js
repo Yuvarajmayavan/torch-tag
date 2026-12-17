@@ -31,6 +31,10 @@ export function envFor(renderer) {
 }
 
 // graphics quality (battery): saver / balanced / high
+// dpr: starting pixel ratio; dprMin: lowest the dynamic resolution may go; fps: frame-rate cap; aa: MSAA; fx: effect density
 export function quality(q) {
-  return q === 'saver' ? { dpr: 1, fps: 30, aa: false, fx: .5 } : q === 'high' ? { dpr: Math.min(devicePixelRatio, 2), fps: 60, aa: true, fx: 1 } : { dpr: Math.min(devicePixelRatio, 1.5), fps: 60, aa: false, fx: .8 };
+  const dev = typeof devicePixelRatio === 'number' ? devicePixelRatio : 1;
+  return q === 'saver' ? { dpr: Math.min(dev, 1), dprMin: Math.min(dev, .75), fps: 30, aa: false, fx: .5 }
+    : q === 'high' ? { dpr: Math.min(dev, 2), dprMin: Math.min(dev, 1), fps: 60, aa: true, fx: 1 }
+    : { dpr: Math.min(dev, 1.5), dprMin: Math.min(dev, .85), fps: 60, aa: false, fx: .8 };
 }
