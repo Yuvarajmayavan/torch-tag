@@ -1,7 +1,7 @@
 // Torch Tag service worker. Bump VERSION on every release so phones drop old caches.
 // HTML/JS/CSS/manifest: network first (revalidated, never stale while online), cache only as an offline fallback.
 // Models, sounds, art: cache first (big, rarely change; a new VERSION clears them).
-const VERSION = 'tt-v6.0.1';
+const VERSION = 'tt-v6.0.2';
 const CORE = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(VERSION).then(c => c.addAll(CORE)).catch(() => { })); });
 self.addEventListener('activate', e => e.waitUntil((async () => {

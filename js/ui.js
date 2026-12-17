@@ -58,7 +58,7 @@ export function loading(title, kind = 'LOADING') {
   const api = {
     step(p, msg) { shown = Math.max(shown, Math.min(1, p)); bar.style.setProperty('--p', shown); $('#ldPct').textContent = Math.round(shown * 100) + '%'; if (msg) $('#ldMsg').textContent = msg; return api; },
     fail(msg, retry, back) {
-      el.classList.add('err'); $('#ldMsg').textContent = msg; clearInterval(ldT);
+      el.classList.add('err'); $('#ldMsg').textContent = msg; $('#ldPct').textContent = ''; clearInterval(ldT);
       $('#ldRetry').style.display = retry ? '' : 'none';
       $('#ldRetry').onclick = () => { el.classList.remove('err'); retry && retry(); };
       $('#ldBack').onclick = () => { api.done(); back && back(); };
