@@ -20,12 +20,12 @@ export const CFG = {
   DEPTH: 1.15,      // bodies whose size differs less than this are "side by side"
   LEAD: .12, LEAD_IN: .35, BLOCK: 600,        // side by side: the aimed body must be this much deeper inside (in body units)
   FRONT_NEAR: .25,  // a closer body this near the aim point makes the shot unsafe
-  NEAR: .2, EDGE: .06, LIMB_EDGE: .16, LIMB_MIN: .04, FAR: .5, STALE: 130,
+  NEAR: .2, EDGE: .1, LIMB_EDGE: .16, LIMB_MIN: .04, FAR: .5, STALE: 130,
   GATE: .3,         // min association score
   REACQ: 110,       // a body missed for more than ~1.5 frames must look the same to keep its name
   SAME: .8, DIFF: .66, SWAP: .1,
-  FEET: .35,        // similar size: feet this much lower (body units) = in front
-  BEHIND: .1, BEHIND_LIMB: .26,  // ...and with a body right behind the aim point, stay this far inside the front body
+  FEET: .35, SIZE_GAP: 1.2, DARK_GAP: 700,        // similar size: feet this much lower (body units) = in front
+  BEHIND: .14, BEHIND_LIMB: .26,  // ...and with a body right behind the aim point, stay this far inside the front body
   GHOST: 1300, GHOST_EDGE: .16,   // a body lost behind this one in the last 2.5 s may stick out at its edges: no edge shots there
   SMOOTH: true
 };
@@ -199,6 +199,7 @@ export class Tracker {
   // env: { rel } how much colours can be trusted in this light (0 dark .. 1 good)
   update(dets, tF, vw, vh, sigOf = () => null, env = null) {
     if (env) this.env = env;
+    if (this.env.rel < .3) sigOf = () => null;     // too dark: colours are noise, don't judge bodies by them
     if (this.t && tF > this.t) this.dtF = this.dtF ? this.dtF * .8 + (tF - this.t) * .2 : tF - this.t;
     this.vw = vw; this.vh = vh; this.t = tF;
     const reacq = Math.max(CFG.REACQ, 1.5 * (this.dtF || 83));
@@ -238,6 +239,9 @@ export class Tracker {
         const s = own ? 1 : p.t.app ? simSig(sig(p.d.i), p.t.app) : 0;
         if (!own && p.t.app && sig(p.d.i) && s < CFG.DIFF) continue;             // someone else: do not join
         if (s < CFG.SAME) keepId = false;
+        // no looks to check (dark): a short gap, same size, nobody else near and no overlap since = the same body
+        if (!keepId && !sig(p.d.i) && tF - p.t.tObs < CFG.DARK_GAP && !p.t.mix.size && Math.abs(Math.log(p.d.u / p.t.u)) < .15 &&
+          !T.some(o => o !== p.t && tF - o.tObs < 1000 && iou(shiftBox(o.pb, ...this.offset(o, tF)), p.d.box) > .02)) keepId = true;
       }
       usedT.add(p.t); usedD.add(p.d); got.push(p);
       if (!keepId) this.clear(p.t);
@@ -405,7 +409,14 @@ export class Tracker {
   }
   contest(a, b, tF) {
     if (a === b) return;
-    for (const [x, y] of [[a, b], [b, a]]) { const e = x.mix.get(y.tid); if (e) e.l = tF; else x.mix.set(y.tid, { f: tF, l: tF }); }
+    for (const [x, y] of [[a, b], [b, a]]) { const e = x.mix.get(y.tid); if (e) e.l = tF; else x.mix.set(y.tid, { f: tF, l: tF, u: x.u, uo: y.u }); }
+  }
+  // body size before the overlap vs now: 1 = same order (keep), -1 = swapped, 0 = can't tell (sizes too close).
+  // Used when looks can't decide (dark): people at different distances rarely trade sizes during one crossing.
+  sizeSays(a, b, e) {
+    const ua = e.u, ub = e.uo; if (!ua || !ub || !a.u || !b.u || Math.max(ua, ub) / Math.min(ua, ub) < CFG.SIZE_GAP) return 0;
+    const L = Math.log, keep = Math.abs(L(a.u / ua)) + Math.abs(L(b.u / ub)), swap = Math.abs(L(a.u / ub)) + Math.abs(L(b.u / ua));
+    return swap - keep > .14 && keep < .12 ? 1 : keep - swap > .14 && swap < .12 ? -1 : 0;
   }
   // the flash re-confirmed this name after the overlap began
   pinned(t, e) { return t.conf === 'flash' && t.flashT >= e.f; }
@@ -421,7 +432,12 @@ export class Tracker {
     if (!a.pid && !b.pid) return;
     const sa = sig(a.det), sb = sig(b.det), pa = this.pinned(a, e), pb = this.pinned(b, e);
     if (pa || pb) { for (const [t, s, o, p] of [[a, sa, b, pa], [b, sb, a, pb]]) if (!p && t.pid && !this.looksOwn(t, s, o)) this.clear(t); return; }
-    if (!sa || !sb) { this.clear(a); this.clear(b); return; }
+    if (!sa || !sb || !a.app || !b.app) {
+      const z = this.sizeSays(a, b, e);
+      if (z === 1) return;
+      if (z === -1) { this.swapId(a, b); const x = a.app; a.app = b.app; b.app = x; return; }
+      if (!sa || !sb) { this.clear(a); this.clear(b); return; }
+    }
     if (a.app && b.app) {
       if (simSig(a.app, b.app) > .93) { this.clear(a); this.clear(b); return; }   // they look the same: cannot tell
       const keep = simSig(sa, a.app) + simSig(sb, b.app), swap = simSig(sa, b.app) + simSig(sb, a.app);
@@ -439,7 +455,9 @@ export class Tracker {
   }
   resolveSolo(t, gone, sig, e) {
     if (!t.pid || this.pinned(t, e)) return;
-    if (!this.looksOwn(t, sig(t.det), gone)) this.clear(t);
+    const s = sig(t.det);
+    if (!s && gone && Math.max(e.u, e.uo) / Math.min(e.u, e.uo) >= CFG.SIZE_GAP && Math.abs(Math.log(t.u / e.u)) < .1) return;   // dark: same size as before, the other was clearly not
+    if (!this.looksOwn(t, s, gone)) this.clear(t);
   }
   // can be shot: seen in the newest processed frame (a body the model just lost may have walked off or been swapped)
   fresh(t, now) { return now - t.tObs <= CFG.FRESH && t.tObs >= this.t - (CFG.MISSED_OK || 0); }
@@ -463,17 +481,18 @@ export class Tracker {
       if (o > 0 || (o === 0 && c.m > best.m)) best = c;
     }
     if (!best) return null;
-    const stale = now - best.t.tObs > CFG.STALE, lm = best.zone === 'legs' || best.limb;
+    const stale = now - best.t.tObs > CFG.STALE, lm = best.zone === 'legs' || best.limb, k = this.env.rel < .3 ? 1.6 : 1;   // dark: joints are noisier
     if (best.m < (lm ? CFG.LIMB_MIN : 0)) return { amb: true };   // arms and legs move fast: stay off their edges
     for (const c of C) {
       if (c === best || c.m < -CFG.FAR) continue;
-      if (best.m < (lm ? CFG.LIMB_EDGE : CFG.EDGE)) return { amb: true }; // edge of a body with someone else close by
-      if (c.m < -CFG.NEAR) continue;
+      if (best.m < k * (lm ? CFG.LIMB_EDGE : CFG.EDGE)) return { amb: true }; // edge of a body with someone else close by
+      const ag = Math.max(0, now - c.t.tObs - 100) * .0015;            // a body not seen for a while may be further off its prediction
+      if (c.m < -(CFG.NEAR + ag)) continue;
       if (stale) return { amb: true };                                   // not seen in the last frame: maybe hidden by this one
       const o = order(c, best);
-      if (o > 0) { if (c.m >= -CFG.FRONT_NEAR) return { amb: true }; }   // a closer body right there
+      if (o > 0) { if (c.m >= -(CFG.FRONT_NEAR + ag)) return { amb: true }; }   // a closer body right there
       else if (o === 0) return { amb: true };                            // side by side: who is in front is unknown
-      else if (best.m < (lm ? CFG.BEHIND_LIMB : CFG.BEHIND)) return { amb: true };   // near our edge, someone behind right there
+      else if (best.m < k * (lm ? CFG.BEHIND_LIMB : CFG.BEHIND)) return { amb: true };   // near our edge, someone behind right there
     }
     // someone vanished behind this body in the last seconds and may still be there: its edges may be that person
     const gh = best.t.ghost;

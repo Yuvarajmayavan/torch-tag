@@ -13,6 +13,26 @@ export const setBeacon = f => { beacon = f; torchTick(); };
 
 // time (performance.now) the newest camera frame was captured, for motion prediction in track.js
 export const frame = { t: 0 };
+// scene light, measured 4 times a second from a small copy of the frame (after the camera's auto exposure):
+// lum = mean brightness 0..255, clip = share of blown-out pixels, wb = grey-world colour gains,
+// mode: 'dark' (flash is the main cue), 'bright' (strong sun: looks are the main cue), else 'mixed'.
+export const scene = { lum: 110, clip: 0, wb: [1, 1, 1], mode: 'mixed', t: 0 };
+// how far colours can be trusted (0 = too dark to see clothes, 1 = good light)
+export const colourTrust = () => Math.max(0, Math.min(1, (scene.lum - 22) / 45)) * (scene.clip > .25 ? .7 : 1);
+const scv = document.createElement('canvas'); scv.width = 32; scv.height = 18;
+const scx = scv.getContext('2d', { willReadFrequently: true });
+function measureScene(pn) {
+  scene.t = pn; scx.drawImage(video, 0, 0, 32, 18);
+  const d = scx.getImageData(0, 0, 32, 18).data; let r = 0, g = 0, b = 0, cl = 0;
+  for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; if (d[i] > 248 && d[i + 1] > 248 && d[i + 2] > 248) cl++; }
+  const n = d.length / 4, m = (r + g + b) / 3 / n, lum = (.3 * r + .59 * g + .11 * b) / n, k = v => Math.max(.7, Math.min(1.4, v));
+  scene.lum = scene.lum * .6 + lum * .4; scene.clip = scene.clip * .6 + cl / n * .4;
+  if (m >= 4) scene.wb = [k(m / (r / n + 1e-3)), k(m / (g / n + 1e-3)), k(m / (b / n + 1e-3))];
+  const was = scene.mode;   // with hysteresis, so the mode doesn't flicker
+  if (was === 'dark' ? scene.lum < 42 : scene.lum < 30) scene.mode = 'dark';
+  else if (was === 'bright' ? scene.clip > .03 || scene.lum > 140 : scene.clip > .07 || scene.lum > 160) scene.mode = 'bright';
+  else scene.mode = 'mixed';
+}
 // history: one time array, 9 brightness arrays (3x3 grid, cell 4 = aim box)
 export const H = { t: [], v: Array.from({ length: 9 }, () => []) };
 
@@ -80,12 +100,12 @@ export async function setZoom(z) {
 const G = 96, CELL = 32, NEED = 12;
 const cv = document.createElement('canvas'); cv.width = cv.height = G;
 const cx = cv.getContext('2d', { willReadFrequently: true });
-const hist = new Uint16Array(256);
+const hist = new Uint16Array(256), s9 = new Float32Array(9), s24 = new Float32Array(24);
 function sample() {
   const vw = video.videoWidth, vh = video.videoHeight; if (!vw) return null;
   const s = Math.min(vw, vh) * AIM * 3;
   cx.drawImage(video, (vw - s) / 2, (vh - s) / 2, s, s, 0, 0, G, G);
-  const d = cx.getImageData(0, 0, G, G).data, out = new Array(9);
+  const d = cx.getImageData(0, 0, G, G).data, out = s9;
   for (let cy = 0; cy < 3; cy++) for (let cxi = 0; cxi < 3; cxi++) {
     hist.fill(0);
     for (let y = cy * CELL; y < cy * CELL + CELL; y++) for (let x = cxi * CELL; x < cxi * CELL + CELL; x++) {
@@ -106,7 +126,7 @@ const rh = new Uint16Array(CX * CY * 64);
 function sampleRegion(r, vw, vh) {
   const x0 = r.x0 * vw, y0 = r.y0 * vh, w = (r.x1 - r.x0) * vw, h = (r.y1 - r.y0) * vh; if (w < 6 || h < 6) return null;
   rcx.drawImage(video, x0, y0, w, h, 0, 0, CX * CW, CY * CW);
-  const d = rcx.getImageData(0, 0, CX * CW, CY * CW).data, out = new Array(CX * CY).fill(0), W = CX * CW;
+  const d = rcx.getImageData(0, 0, CX * CW, CY * CW).data, out = s24, W = CX * CW;
   rh.fill(0);
   for (let y = 0; y < CY * CW; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4; rh[(((y / CW) | 0) * CX + ((x / CW) | 0)) * 64 + ((d[i] * 54 + d[i + 1] * 183 + d[i + 2] * 19) >> 10)]++; }
   for (let c = 0; c < out.length; c++) {
@@ -123,15 +143,16 @@ function loop() {
   const cb = (ts, meta) => {
     if (g !== loopGen || !S.track) return;
     const pn = performance.now();
+    if (pn - scene.t > 250 && video.readyState >= 2 && video.videoWidth) measureScene(pn);
     frame.t = meta && meta.captureTime && Math.abs(meta.captureTime - pn) < 800 ? meta.captureTime : meta && meta.presentationTime && pn - meta.presentationTime < 300 ? meta.presentationTime - 20 : pn - 30;
     if (sampling && video.readyState >= 2) {
       const v = sample();
       if (v) {
         let t = clock();
         if (meta && meta.captureTime && Math.abs(meta.captureTime - performance.now()) < 800) t = t - (performance.now() - meta.captureTime);
-        H.t.push(t); v.forEach((x, i) => H.v[i].push(x));
+        H.t.push(t); for (let i = 0; i < 9; i++) H.v[i].push(v[i]);
         while (H.t.length && H.t[0] < t - 4000) { H.t.shift(); H.v.forEach(a => a.shift()); }
-        if (regionsFn) for (const r of regionsFn()) { if (r.x0 == null) continue; const c = sampleRegion(r, video.videoWidth, video.videoHeight); if (!c) continue; r.ht.push(t); if (!r.cv) r.cv = c.map(() => []); c.forEach((v, i) => r.cv[i].push(v)); while (r.ht.length && r.ht[0] < t - 4000) { r.ht.shift(); r.cv.forEach(a => a.shift()); } }
+        if (regionsFn) for (const r of regionsFn()) { if (r.x0 == null) continue; const c = sampleRegion(r, video.videoWidth, video.videoHeight); if (!c) continue; r.ht.push(t); if (!r.cv) r.cv = Array.from({ length: c.length }, () => []); for (let i = 0; i < c.length; i++) r.cv[i].push(c[i]); while (r.ht.length && r.ht[0] < t - 4000) { r.ht.shift(); r.cv.forEach(a => a.shift()); } }
       }
     }
     next();

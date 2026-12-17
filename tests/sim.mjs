@@ -13,10 +13,11 @@ import { buildLook, addLive, lookGap } from '../js/appear.js';
 
 const LAT = 45;
 // flash decoder: ms from the phone coming up until its code can be read, and the chance per pose step that it is read
-// (tests/flash.mjs medians, 150 ms chips, 8 players)
+// (tests/flash.mjs medians, 150 ms chips, 8 players; seen = this phone already read that player once and knows the delay).
+// Note: the v6 decoder also makes wrong reads in tests/flash.mjs (5-37% of looks at a flash); they are NOT modelled here.
 export const FLASH = {
-  v6: { indoor: { id: 1450, p: .6 }, day: { id: 1500, p: .55 }, sun: { id: 2600, p: .3 }, dark: { id: 1350, p: .75 } },
-  v7: { indoor: { id: 750, p: .75 }, day: { id: 800, p: .7 }, sun: { id: 1250, p: .5 }, dark: { id: 700, p: .85 } }
+  v6: { indoor: { id: 1260, p: .6 }, day: { id: 1440, p: .55 }, sun: { id: 1710, p: .25 }, dark: { id: 1260, p: .75 } },
+  v7: { indoor: { id: 1620, seen: 900, p: .6 }, day: { id: 1800, seen: 1170, p: .55 }, sun: { id: 1800, seen: 2000, p: .2 }, dark: { id: 1440, seen: 1080, p: .75 } }
 };
 
 /* ---------- scenarios ---------- */
@@ -62,7 +63,7 @@ function run(name, sc, sd, sys) {
   const people = sc.mk(), lname = sc.light, dark = lname === 'dark', FL = FLASH[sys][lname];
   const L = LIGHT[lname](), L0 = { ...L };
   const T = sys === 'v7' ? new T7() : new T6();
-  const POSE_MS = 1000 / (dark && sys === 'v7' ? 8 : 12);
+  const POSE_MS = 1000 / (dark && sys === 'v7' ? +(process.env.DPOSE || 8) : 12);
   const st = { shots: 0, ok: 0, wrong: 0, miss: 0, phantom: 0, air: 0, zoneOk: 0, why: {}, lock: [], probes: 0, drops: 0, idOk: 0, idWrong: 0, idNone: 0 };
   if (sys === 'v7') {
     // everyone was scanned in the lobby (in the dark the lights were on for the scan)
@@ -73,7 +74,7 @@ function run(name, sc, sd, sys) {
     for (const p of people) for (let k = 0; k < 3; k++) { const s = { x: 640, H: 400, face: .1, ph: 0, up: false }, w = worldOf([{ ...p, path: () => s }], 0); p.sn = merge6(p.sn, sigV6(w[0], w, LIGHT[lname]())); }
   }
   const room = people.map(p => ({ id: p.id, sig: p.sn }));
-  const pending = [], upSince = {}, epi = {};
+  const pending = [], upSince = {}, epi = {}, seenF = new Set();
   let lastDets = [], aim = null, nextLook = 0, nextPose = 0, nextFire = 500, nextAim = 0, nextProbe = 0, nextLearn = 2000;
   const DUR = 26000;
   for (let t = 0; t < DUR; t += 5) {
@@ -101,7 +102,8 @@ function run(name, sc, sd, sys) {
       }
       // flash codes decoded in the body regions
       for (const w of world) {
-        if (w.hidden || upSince[w.p.id] == null || t - upSince[w.p.id] < FL.id || rnd() > FL.p) continue;
+        if (w.hidden || upSince[w.p.id] == null || t - upSince[w.p.id] < (seenF.has(w.p.id) ? FL.seen ?? FL.id : FL.id) || rnd() > FL.p) continue;
+        seenF.add(w.p.id);
         const ph = phonePt(w); if (truthAt(world, ph.x, ph.y)?.id !== w.p.id) continue;
         T.bindFlash(w.p.id, ph.x + U(-.06, .06) * w.sh.H, ph.y + U(-.06, .06) * w.sh.H, t, .8);
       }
@@ -131,7 +133,7 @@ function run(name, sc, sd, sys) {
     const H = tw.sh.H, top = tw.sh.P[0].y - .08 * H;
     const ax = tw.s.x + aim.fx * H * (aim.fy > .55 ? .6 : 1) + gauss() * .01 * H, ay = top + aim.fy * H + gauss() * .01 * H;
     // aim-box flash: one visible phone inside the 86 px box, readable after the lock time
-    const box = 86 / 2, phones = world.filter(w => !w.hidden && upSince[w.p.id] != null && t - upSince[w.p.id] > FL.id).filter(w => { const p = phonePt(w); return Math.abs(p.x - ax) < box && Math.abs(p.y - ay) < box && truthAt(world, p.x, p.y)?.id === w.p.id; });
+    const box = 86 / 2, phones = world.filter(w => !w.hidden && upSince[w.p.id] != null && t - upSince[w.p.id] > (seenF.has(w.p.id) ? FL.seen ?? FL.id : FL.id)).filter(w => { const p = phonePt(w); return Math.abs(p.x - ax) < box && Math.abs(p.y - ay) < box && truthAt(world, p.x, p.y)?.id === w.p.id; });
     const boxId = phones.length === 1 ? phones[0].p.id : null;
     if (t >= nextFire) {
       nextFire = t + U(60, 180);
