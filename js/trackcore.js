@@ -6,6 +6,8 @@
 // - clothing colour signatures (white-balance and brightness normalised), torso + legs
 // All positions here are in camera-frame pixels; times are in ms (performance.now()).
 
+// appearance (lobby scan) naming: posterior needed for a name from one frame / from accumulated frames
+export const ACC = .985, ACC3 = .985, MULTI = 1.4;   // MULTI: evidence of n frames counts as this many frames (they are not independent)
 export const L = { nose: 0, lEye: 2, rEye: 5, lEar: 7, rEar: 8, lSh: 11, rSh: 12, lEl: 13, rEl: 14, lWr: 15, rWr: 16, lIdx: 19, rIdx: 20, lHip: 23, rHip: 24, lKn: 25, rKn: 26, lAn: 27, rAn: 28, lFt: 31, rFt: 32 };
 export const CFG = {
   VIS: .5,          // landmark confidence needed to count a body part
