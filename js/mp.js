@@ -227,7 +227,7 @@ function onState(st) {
 function pcard(p, st) {
   const c = colorOf(p), mine = p.id === S.me, tag = p.ready ? (p.torch ? '<em class="ok">ARMED</em>' : '<em class="warn">NO FLASH</em>') : '<em>…</em>';
   const look = LOOKS.has(p.id) ? '<s class="lk ok" title="scanned">👤✓</s>' : '<s class="lk">👤</s>';
-  const btn = me() && me().ready && cam.live() ? `<button class="scanb" data-scan="${esc(mine ? '' : p.id)}" aria-label="Scan ${esc(p.name)}">📷${mine ? ' ME' : ''}</button>` : '';
+  const btn = me() && me().ready && cam.live() && (mine || (p.ready && p.torch)) ? `<button class="scanb" data-scan="${esc(mine ? '' : p.id)}" aria-label="Scan ${esc(p.name)}">📷${mine ? ' ME' : ''}</button>` : '';
   return `<div class="pc${mine ? ' me' : ''}" data-id="${esc(p.id)}" style="--c:${c}"><i>${esc(p.name.slice(0, 1).toUpperCase())}</i><b>${esc(p.name)}${mine ? ' <small>YOU</small>' : ''}${p.id === PREFIX + S.code ? ' <small>HOST</small>' : ''}</b>${tag}${look}${btn}</div>`;
 }
 function renderLobby() {
@@ -284,7 +284,7 @@ export const share = async () => {
 // it is them, they hold still (FRONT), turn round (↻), hold still (BACK). Self: tap 📷 ME, prop the phone up,
 // step back 2-3 m alone in view; beeps say when to turn. The look goes to every phone in the room.
 let scanBy = null, scanMe = 0;          // scanBy: who is scanning me (their id); scanMe: until when my flash blinks for it
-const SCAN_TXT = { wait: n => '⏱ ' + n, find: () => '🔍', light: () => '💡 MORE LIGHT', front: () => '🧍 FRONT', turn: () => '↻ TURN', back: () => '🧍 BACK' };
+const SCAN_TXT = { wait: n => '⏱ ' + n, find: () => '🔍', up: () => '🔦 PHONE UP', light: () => '💡 MORE LIGHT', front: () => '🧍 FRONT', turn: () => '↻ TURN', back: () => '🧍 BACK' };
 function lobbyBeacon() { const st = S.st, m = me(); if (!st || st.phase !== 'lobby' || !m || Date.now() > scanMe) return null; return { chip: st.chip, shift: SHIFT[m.slot], clock: gnow }; }
 document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('[data-scan]'); if (b && S.st && S.st.phase === 'lobby') return startScan(b.dataset.scan || null);
@@ -297,6 +297,7 @@ function startScan(id) {
   cam.setSampling(true); document.body.classList.add('scanning');
   track.start({ now: gnow, chip: S.st.chip, gfx: settings.gfx, scan: self, others: () => Object.values(P()).filter(p => p.id !== S.me).map(p => ({ id: p.id, slot: p.slot })) });
   scanUi({ name: who.name, col: colorOf(who), step: self ? 'wait' : 'find', pct: 0, n: 5 });
+  if (id) send({ type: 'scan', id, step: 'find' });          // their flash starts blinking so this camera can tell it is them
   let last = '';
   enrol.scan(id, (step, pct) => {
     scanUi({ name: who.name, col: colorOf(who), step, pct, n: pct });
@@ -315,7 +316,7 @@ function onScanMsg(m) {
   if (m.step === 'end') { scanMe = 0; scanBy = null; scanUi(null); return; }
   if (m.step === 'ok') { scanMe = 0; scanBy = null; scanUi({ name: '📷 ' + nm, col: by ? colorOf(by) : '#fff', step: 'ok', pct: 1, mine: true }); setTimeout(() => scanUi(null), 2500); sfx.beep(true); return; }
   scanBy = m.by; scanMe = Date.now() + 20000; cam.setBeacon(lobbyBeacon);
-  scanUi({ name: '📷 ' + nm, col: by ? colorOf(by) : '#fff', step: m.step, pct: m.step === 'back' ? .75 : m.step === 'turn' ? .5 : .2, mine: true });
+  scanUi({ name: '📷 ' + nm, col: by ? colorOf(by) : '#fff', step: m.step === 'find' ? 'up' : m.step, pct: m.step === 'back' ? .75 : m.step === 'turn' ? .5 : .2, mine: true });
   if (m.step === 'turn') { sfx.beep(true); vib([60, 60, 60]); }
 }
 // scan overlay: who, one big step word, progress; null hides it

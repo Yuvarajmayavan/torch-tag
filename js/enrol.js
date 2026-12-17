@@ -23,8 +23,11 @@ export function scan(who, onStep, done, delay = 0) {
   j.timer = setInterval(() => {
     const now = performance.now(), dt = now - j.tp;
     if (j.phase === 'wait') { const left = Math.ceil((delay - dt) / 1000); if (left <= 0) { j.phase = 'find'; j.tp = now; } else step('wait', left); return; }
-    const g = track.scanGrab(who);
-    if (g) j.seen = now;
+    let g = track.scanGrab(who);
+    // turning round can make the pose model lose the body for a moment (and with it the flash name):
+    // then take the only body in view, if it stands where the scanned one stood and is as big
+    if (!g && who && j.phase === 'back' && j.lastG) { const o = track.scanGrab(null); if (o && Math.abs(o.cx - j.lastG.cx) < .12 && Math.abs(o.size / j.lastG.size - 1) < .2) g = o; }
+    if (g) { j.seen = now; j.lastG = g; }
     if (j.phase === 'find') {
       if (g && g.trust < .5) { step('light', 0); return; }
       if (g) { j.phase = 'front'; j.tp = now; return; }
