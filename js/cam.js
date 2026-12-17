@@ -1,0 +1,122 @@
+// Camera, flash beacon and aim-box brightness sampling.
+import { chipOn } from './detect.js';
+import { sleep, toast } from './ui.js';
+
+export const video = document.getElementById('cam');
+export const AIM = 0.12;                 // aim box = 12% of the short side of the camera frame
+export const S = { track: null, stream: null, torchOK: false, zoomCap: null };
+let torchState = null, torchWant = false, torchBusy = false, torchTimer = 0, wake = null, loopGen = 0;
+let clock = () => performance.timeOrigin + performance.now();
+export const setClock = f => { clock = f; };
+let beacon = () => null;                 // returns {chip, shift, clock} or null
+export const setBeacon = f => { beacon = f; torchTick(); };
+
+// history: one time array, 9 brightness arrays (3x3 grid, cell 4 = aim box)
+export const H = { t: [], v: Array.from({ length: 9 }, () => []) };
+
+const hasTorch = t => { try { return !!(t.getCapabilities && t.getCapabilities().torch); } catch (e) { return false; } };
+async function open(c) {
+  const s = await navigator.mediaDevices.getUserMedia({ video: c, audio: false });
+  video.srcObject = s; try { await video.play(); } catch (e) { }
+  await sleep(350); return s;
+}
+export async function start(needTorch = true) {
+  if (S.track && S.track.readyState === 'live') return true;
+  if (!navigator.mediaDevices?.getUserMedia) { toast('Camera not supported in this browser'); return false; }
+  const base = { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } };
+  try { S.stream = await open({ ...base, facingMode: { ideal: 'environment' } }); }
+  catch (e) { toast('Camera blocked. Allow camera access and try again.', 3500); return false; }
+  S.track = S.stream.getVideoTracks()[0]; S.torchOK = hasTorch(S.track);
+  if (!S.torchOK && needTorch) {          // some phones only give the flash on one back camera
+    const first = S.track.getSettings().deviceId;
+    const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput' && d.deviceId !== first);
+    for (const d of devs) {
+      S.stream.getTracks().forEach(t => t.stop());
+      try { S.stream = await open({ ...base, deviceId: { exact: d.deviceId } }); S.track = S.stream.getVideoTracks()[0]; if (hasTorch(S.track)) { S.torchOK = true; break; } } catch (e) { }
+    }
+    if (!S.torchOK) { S.stream.getTracks().forEach(t => t.stop()); S.stream = await open({ ...base, facingMode: { ideal: 'environment' } }); S.track = S.stream.getVideoTracks()[0]; S.torchOK = hasTorch(S.track); }
+  }
+  try {
+    const cap = S.track.getCapabilities();
+    if (cap.exposureCompensation && needTorch) await S.track.applyConstraints({ advanced: [{ exposureCompensation: Math.max(cap.exposureCompensation.min, -1.3) }] });
+    S.zoomCap = cap.zoom || null;
+  } catch (e) { }
+  torchState = null; sizeAim(); loop(); torchTick(); awake();
+  return true;
+}
+export function stop() {
+  loopGen++; clearTimeout(torchTimer); torchTimer = 0;
+  if (S.stream) S.stream.getTracks().forEach(t => t.stop());
+  S.stream = S.track = null; S.torchOK = false; torchState = null; video.srcObject = null;
+  try { wake && wake.release(); } catch (e) { } wake = null; beacon = () => null;
+}
+export const live = () => !!(S.track && S.track.readyState === 'live');
+async function awake() { try { if ('wakeLock' in navigator && document.visibilityState === 'visible') wake = await navigator.wakeLock.request('screen'); } catch (e) { } }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.track) awake(); });
+
+async function setTorch(on) {
+  torchWant = on; if (!S.torchOK || !S.track || torchBusy) return; torchBusy = true;
+  try { while (torchState !== torchWant) { const w = torchWant; await S.track.applyConstraints({ advanced: [{ torch: w }] }); torchState = w; } } catch (e) { }
+  torchBusy = false;
+}
+export const torchOff = () => setTorch(false);
+function torchTick() {
+  clearTimeout(torchTimer); if (!S.track) return;
+  const b = beacon();
+  if (!b) { setTorch(false); torchTimer = setTimeout(torchTick, 100); return; }
+  const t = b.clock(), k = Math.floor(t / b.chip);
+  setTorch(chipOn(t, b.chip, b.shift) === 1);
+  torchTimer = setTimeout(torchTick, Math.max(4, (k + 1) * b.chip - t + 2));
+}
+export async function setZoom(z) {
+  if (!S.track || !S.zoomCap) return false;
+  const v = Math.min(S.zoomCap.max, Math.max(S.zoomCap.min, z));
+  try { await S.track.applyConstraints({ advanced: [{ zoom: v }] }); return true; } catch (e) { return false; }
+}
+
+// sample a 3x3 grid around the centre; each cell = one aim box
+const G = 96, CELL = 32, NEED = 12;
+const cv = document.createElement('canvas'); cv.width = cv.height = G;
+const cx = cv.getContext('2d', { willReadFrequently: true });
+const hist = new Uint16Array(256);
+function sample() {
+  const vw = video.videoWidth, vh = video.videoHeight; if (!vw) return null;
+  const s = Math.min(vw, vh) * AIM * 3;
+  cx.drawImage(video, (vw - s) / 2, (vh - s) / 2, s, s, 0, 0, G, G);
+  const d = cx.getImageData(0, 0, G, G).data, out = new Array(9);
+  for (let cy = 0; cy < 3; cy++) for (let cxi = 0; cxi < 3; cxi++) {
+    hist.fill(0);
+    for (let y = cy * CELL; y < cy * CELL + CELL; y++) for (let x = cxi * CELL; x < cxi * CELL + CELL; x++) {
+      const i = (y * G + x) * 4; hist[(d[i] * 54 + d[i + 1] * 183 + d[i + 2] * 19) >> 8]++;
+    }
+    let acc = 0, sum = 0; for (let y = 255; y >= 0 && acc < NEED; y--) { const c = Math.min(hist[y], NEED - acc); acc += c; sum += c * y; }
+    out[cy * 3 + cxi] = sum / NEED;
+  }
+  return out;
+}
+let sampling = false;
+export const setSampling = on => { sampling = on; if (!on) { H.t.length = 0; H.v.forEach(a => a.length = 0); } };
+function loop() {
+  const g = ++loopGen, rv = 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
+  const next = () => rv ? video.requestVideoFrameCallback(cb) : requestAnimationFrame(() => cb());
+  const cb = (ts, meta) => {
+    if (g !== loopGen || !S.track) return;
+    if (sampling && video.readyState >= 2) {
+      const v = sample();
+      if (v) {
+        let t = clock();
+        if (meta && meta.captureTime && Math.abs(meta.captureTime - performance.now()) < 800) t = t - (performance.now() - meta.captureTime);
+        H.t.push(t); v.forEach((x, i) => H.v[i].push(x));
+        while (H.t.length && H.t[0] < t - 4000) { H.t.shift(); H.v.forEach(a => a.shift()); }
+      }
+    }
+    next();
+  };
+  next();
+}
+export function sizeAim() {
+  const vw = video.videoWidth || 720, vh = video.videoHeight || 1280;
+  const sc = Math.max(innerWidth / vw, innerHeight / vh);
+  document.documentElement.style.setProperty('--aim', Math.round(Math.min(vw, vh) * AIM * sc) + 'px');
+}
+video.addEventListener('loadedmetadata', sizeAim); addEventListener('resize', sizeAim);
