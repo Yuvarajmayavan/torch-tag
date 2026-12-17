@@ -4,12 +4,14 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { settings } from './ui.js';
 
 const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
 const cache = {};
 export function loadModel(name) {
   return cache[name] || (cache[name] = loader.loadAsync(`assets/models/${name}.glb`).then(g => {
-    g.scene.traverse(o => { if (o.isMesh) { o.frustumCulled = true; o.castShadow = false; o.receiveShadow = false; } });
+    const aniso = settings.gfx === 'high' ? 4 : settings.gfx === 'balanced' ? 2 : 1;   // sharper armour textures at grazing angles
+    g.scene.traverse(o => { if (o.isMesh) { o.frustumCulled = true; o.castShadow = false; o.receiveShadow = false; const m = o.material; if (m && m.map) m.map.anisotropy = aniso; if (m && m.normalMap) m.normalMap.anisotropy = aniso; } });
     if (name === 'Gun_Shotgun') {                         // untextured model: give it gun-metal colours
       let i = 0; g.scene.traverse(o => { if (o.isMesh) { const c = [0x2b2f36, 0x4a3a2c, 0x3c424c, 0x1b1d21][i++ % 4]; o.material = new THREE.MeshStandardMaterial({ color: c, metalness: .7, roughness: .4 }); } });
     }
