@@ -7,6 +7,8 @@ import { W, NADE, ICON, arsenal } from './hud.js';
 import { $, esc, toast, show, settings, fmt, notice } from './ui.js';
 import { sfx, vib, ac, HAPTIC } from './audio.js';
 import * as track from './track.js';
+import * as enrol from './enrol.js';
+import { decode as decodeLook, encode as encodeLook, addLive } from './appear.js';
 
 const PREFIX = 'torchtag-v2-', MAXP = 8, RESPAWN = 5000, SHIELD = 2500;
 export const COLORS = ['#2ef2ff', '#ff3df0', '#9dff3a', '#ffb627', '#9b8cff', '#ff7a45', '#3dffd0', '#f4f4f4'];
@@ -14,7 +16,10 @@ export const TEAMC = ['#ff3b5c', '#3aa0ff'], TEAMN = ['RED', 'BLUE'];
 const now = () => performance.timeOrigin + performance.now();
 let offset = 0; const gnow = () => now() + offset;
 const S = { peer: null, isHost: false, me: null, code: '', host: null, conns: new Map(), st: null, rtt: 0, meta: {} };
-let pingT = 0, hostT = 0, hudT = 0, syncs = [], lastPhase = null, lock = null, lockUntil = 0, lockScore = 0, nadeSet = null, lastLockId = null, lockZone = 'body', lockSrc = '', sigDirty = 0, unknownHintT = 0;
+let pingT = 0, hostT = 0, hudT = 0, syncs = [], lastPhase = null, lock = null, lockUntil = 0, lockScore = 0, nadeSet = null, lastLockId = null, lockZone = 'body', lockSrc = '', unknownHintT = 0, fireT = 0, drawRaf = 0;
+// players' looks from the lobby scan, kept outside the game state (bigger, rarely changes): id -> { look, enc, by }
+const LOOKS = new Map(); let looksV = 0;
+const lookList = () => ({ v: looksV, list: [...LOOKS].filter(([id]) => id !== S.me && P()[id]).map(([id, L]) => ({ id, look: L.look })) });
 const ZM = { head: 2, body: 1, legs: .55 };
 const P = () => S.st ? S.st.players : {};
 const me = () => P()[S.me];
@@ -38,19 +43,47 @@ function hostMsg(id, m, c) {
   if (m.type === 'ping') return c.send({ type: 'pong', t0: m.t0, th: now() });
   if (m.type === 'hello') {
     if (!st.players[id]) {
-      if (st.phase !== 'lobby') return c.send({ type: 'reject', why: 'Match already running. Join after it ends.' });
-      if (freeSlot() < 0) return c.send({ type: 'reject', why: 'Room is full (8 players).' });
+      if (st.phase !== 'lobby') return c.send({ type: 'reject', why: 'Match running · join after it ends.' });
+      if (freeSlot() < 0) return c.send({ type: 'reject', why: 'Room full (8/8).' });
       addPlayer(id, m.name);
     }
-    c.send({ type: 'welcome', id }); pushState(); return;
+    c.send({ type: 'welcome', id }); pushState();
+    for (const [lid, L] of LOOKS) c.send({ type: 'look', id: lid, enc: L.enc, by: L.by });   // looks scanned before they joined
+    return;
   }
   const p = st.players[id]; if (!p) return;
   if (m.type === 'ready') { p.ready = true; p.torch = !!m.torch; pushState(); return; }
   if (m.type === 'team' && st.phase === 'lobby') { const t = 1 - p.team; if (teamCount(t) < 4) { p.team = t; pushState(); } return; }
   if (m.type === 'shot') return hostShot(id, m.to, m.w, m.z);
-  if (m.type === 'sig' && m.id !== id && st.players[m.id] && Array.isArray(m.sig) && m.sig.length === track.SIG_LEN && m.sig.every(v => Number.isFinite(+v))) { st.players[m.id].sig = track.mergeSig(st.players[m.id].sig, m.sig.map(Number)); sigDirty = sigDirty || Date.now(); return; }
+  if (m.type === 'fire') return hostFire(id, m);
+  if (m.type === 'look') return hostLook(id, m);
+  if (m.type === 'unlook') { if (LOOKS.delete(id)) { looksV++; sendAll({ type: 'unlook', id }); } return; }
+  if (m.type === 'learn') return hostLearn(id, m);
+  if (m.type === 'scan' && st.phase === 'lobby' && typeof m.id === 'string' && st.players[m.id] && ['find', 'front', 'turn', 'back', 'ok', 'end'].includes(m.step)) { const x = { type: 'scan', by: id, id: m.id, step: m.step }; sendAll(x); clientMsg(x); return; }
   if (m.type === 'nade') return hostNade(id, m.to);
   if (m.type === 'med') { if (st.phase === 'play' && p.alive && p.meds > 0) { p.meds--; p.hp = Math.min(100, p.hp + 50); sendEv({ k: 'heal', to: id }); pushState(); } }
+}
+// a scanned look for player m.id (from that player or a buddy): checked, stored, sent to everyone
+function hostLook(from, m) {
+  const st = S.st; if (!st || st.phase !== 'lobby' || typeof m.id !== 'string' || !st.players[m.id]) return;
+  const look = decodeLook(m.enc); if (!look) return;
+  const x = { type: 'look', id: m.id, enc: m.enc, by: from }; sendAll(x); clientMsg(x);
+}
+// a look seen in play (body named by its flash, standing clear): joins that player's look, at most every 4 s per sender
+function hostLearn(from, m) {
+  const st = S.st, meta = S.meta[from] || (S.meta[from] = { last: {} }), t = now();
+  if (!st || st.phase !== 'play' || typeof m.id !== 'string' || m.id === from || !st.players[m.id] || t - (meta.last.learn || 0) < 4000) return;
+  const one = decodeLook({ v: 1, s: 100, n: 0, p: [m.p] }); if (!one) return;
+  meta.last.learn = t;
+  const L = LOOKS.get(m.id), look = addLive(L ? L.look : null, one.p[0]), enc = encodeLook(look);
+  const x = { type: 'look', id: m.id, enc, by: from }; sendAll(x); clientMsg(x);
+}
+// someone pulled the trigger: everyone hears it (who it was aimed at decides how loud)
+function hostFire(from, m) {
+  const st = S.st, a = st && st.players[from], meta = S.meta[from] || (S.meta[from] = { last: {} }), t = now();
+  if (!a || !a.alive || st.phase !== 'play' || !W[m.w] || t - (meta.last.fire || 0) < 110) return;
+  meta.last.fire = t;
+  sendEv({ k: 'fire', from, w: m.w, to: typeof m.to === 'string' && st.players[m.to] ? m.to : null });
 }
 function canHit(a, b, t) {
   const st = S.st;
@@ -95,7 +128,6 @@ function end(winner, reason) { const st = S.st; st.phase = 'end'; st.winner = wi
 function hostTick() {
   const st = S.st; if (!st || st.phase !== 'play') return; const t = now(); let ch = false;
   for (const p of Object.values(st.players)) if (!p.alive && !p.out && t >= p.respawnAt) { p.alive = true; p.hp = 100; p.nades = 2; p.meds = 1; p.shieldUntil = t + SHIELD; ch = true; sendEv({ k: 'spawn', to: p.id }); }
-  if (sigDirty && Date.now() - sigDirty > 1500) { sigDirty = 0; ch = true; }
   if (t >= st.endAt) { const r = ranking(st); end(st.mode === 'team' ? teamWinner(st) : (r[0] ? { id: r[0].id } : null), 'Time up'); ch = true; }
   if (ch) pushState();
 }
@@ -116,13 +148,14 @@ function teamWinner(st) {
 }
 function dropPlayer(id) {
   S.conns.delete(id); const st = S.st; if (!st || !st.players[id]) return;
-  const n = st.players[id].name; delete st.players[id]; toast(n + ' left');
+  const n = st.players[id].name; delete st.players[id]; toast('👋 ' + n);
+  if (LOOKS.delete(id)) { looksV++; sendAll({ type: 'unlook', id }); }
   if (st.phase === 'play') checkWin(); pushState();
 }
 const randCode = () => { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; let s = ''; for (let i = 0; i < 4; i++) s += A[Math.floor(Math.random() * A.length)]; return s; };
 
 export function createRoom(mode, tries = 0) {
-  if (typeof Peer === 'undefined') return toast('Network library failed to load. Check internet.');
+  if (typeof Peer === 'undefined') return toast('⚠ Network library missing · check internet');
   S.isHost = true; S.code = randCode(); offset = 0;
   const peer = new Peer(PREFIX + S.code, { debug: 0 }); S.peer = peer;
   peer.on('open', id => {
@@ -144,23 +177,23 @@ export function createRoom(mode, tries = 0) {
   toast('Creating room…');
 }
 export function joinRoom(code) {
-  if (typeof Peer === 'undefined') return toast('Network library failed to load. Check internet.');
+  if (typeof Peer === 'undefined') return toast('⚠ Network library missing · check internet');
   S.isHost = false; S.code = code; syncs = [];
   const peer = new Peer({ debug: 0 }); S.peer = peer;
-  const to = setTimeout(() => { if (!S.st) { notice('Could not reach room ' + code, 'The room did not answer. Check the code with the host, or connect both phones to the same Wi-Fi or hotspot and try again.', { kind: 'err' }); leave(); } }, 15000);
+  const to = setTimeout(() => { if (!S.st) { notice('No answer from ' + code, 'Check the code, or use the same Wi-Fi / hotspot.', { kind: 'err' }); leave(); } }, 15000);
   peer.on('open', () => {
     const c = peer.connect(PREFIX + code, { reliable: true, serialization: 'json' }); S.host = c;
     c.on('open', () => { c.send({ type: 'hello', name: settings.name }); clearInterval(pingT); pingT = setInterval(ping, 700); ping(); });
     c.on('data', m => { if (m.type === 'state') clearTimeout(to); try { clientMsg(m); } catch (e) { console.error(e); } });
-    c.on('close', () => { if (S.peer) { notice('Disconnected', 'The connection to the host was lost. The host may have left, or the internet dropped.', { kind: 'err' }); leave(); } });
+    c.on('close', () => { if (S.peer) { notice('Disconnected', 'Lost the host (left, or internet dropped).', { kind: 'err' }); leave(); } });
   });
   peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) { } });
-  peer.on('error', e => { clearTimeout(to); if (e.type === 'peer-unavailable') notice('Room ' + code + ' not found', 'No room is open with this code. Check the 4 letters with the host. The host must keep the lobby open.', { kind: 'err' }); else netError(e.type); leave(); });
+  peer.on('error', e => { clearTimeout(to); if (e.type === 'peer-unavailable') notice('Room ' + code + ' not found', 'Check the 4 letters. The host must keep the lobby open.', { kind: 'err' }); else netError(e.type); leave(); });
   toast('Joining ' + code + '…');
 }
 function netError(type) {
-  const msg = { network: 'Could not reach the game server. Check your internet connection.', 'server-error': 'The game server is busy. Try again in a minute.', 'socket-error': 'The connection dropped. Check your internet connection.', 'socket-closed': 'The connection dropped. Check your internet connection.', 'browser-incompatible': 'This browser cannot play multiplayer. Use Chrome on Android.', 'ssl-unavailable': 'Secure connection failed. Open the game over https.' }[type];
-  notice('Connection problem', msg || 'Network problem (' + type + '). Try again, or join the same Wi-Fi or hotspot.', { kind: 'err' });
+  const msg = { network: 'No internet / server unreachable.', 'server-error': 'Server busy. Try again in a minute.', 'socket-error': 'Connection dropped. Check internet.', 'socket-closed': 'Connection dropped. Check internet.', 'browser-incompatible': 'Use Chrome on Android.', 'ssl-unavailable': 'Open the game over https.' }[type];
+  notice('Connection problem', msg || 'Network error (' + type + '). Try the same Wi-Fi / hotspot.', { kind: 'err' });
 }
 function ping() { if (S.host && S.host.open) S.host.send({ type: 'ping', t0: now() }); }
 function clientMsg(m) {
@@ -168,13 +201,17 @@ function clientMsg(m) {
   else if (m.type === 'state') onState(m.st);
   else if (m.type === 'ev') onEv(m.ev);
   else if (m.type === 'pong') { const t1 = now(), rtt = t1 - m.t0; syncs.push({ rtt, off: m.th - (m.t0 + t1) / 2 }); if (syncs.length > 20) syncs.shift(); const b = syncs.reduce((a, c) => c.rtt < a.rtt ? c : a); offset = b.off; S.rtt = b.rtt; }
-  else if (m.type === 'reject') { notice('Can\'t join this room', m.why, { kind: 'err' }); leave(); }
+  else if (m.type === 'reject') { notice('Can\'t join', m.why, { kind: 'err' }); leave(); }
+  else if (m.type === 'look') { const look = decodeLook(m.enc); if (look && typeof m.id === 'string') { LOOKS.set(m.id, { look, enc: m.enc, by: m.by }); looksV++; if (S.st && S.st.phase === 'lobby') renderLobby(); } }
+  else if (m.type === 'unlook') { if (LOOKS.delete(m.id)) { looksV++; if (S.st && S.st.phase === 'lobby') renderLobby(); } }
+  else if (m.type === 'scan') onScanMsg(m);
 }
 function send(m) { if (S.isHost) hostMsg(S.me, m, { send: x => clientMsg(x) }); else if (S.host && S.host.open) S.host.send(m); }
 export function leave() {
   const p = S.peer; S.peer = null; clearInterval(pingT); clearInterval(hostT); clearInterval(hudT);
   try { p && p.destroy(); } catch (e) { }
   S.conns.clear(); S.host = null; S.st = null; S.me = null; S.isHost = false; lastPhase = null; offset = 0;
+  enrol.cancel(); scanUi(null); LOOKS.clear(); looksV++; cancelAnimationFrame(drawRaf);
   track.stop(); cam.setSampling(false); cam.stop(); hud.cancelActions(); hud.stopGun(); show('home'); history.replaceState(null, '', location.pathname);
 }
 export const inRoom = () => !!S.peer;
@@ -183,35 +220,39 @@ export const inRoom = () => !!S.peer;
 export const colorOf = p => S.st && S.st.mode === 'team' ? TEAMC[p.team] : COLORS[p.slot];
 function onState(st) {
   S.st = st; const ph = st.phase;
-  if (ph !== lastPhase) { if (ph === 'lobby') { show('lobby'); cam.setBeacon(() => null); cam.setSampling(false); } if (ph === 'play') startPlay(); if (ph === 'end') endPlay(); lastPhase = ph; }
+  if (ph !== lastPhase) { if (ph === 'lobby') { show('lobby'); cam.setBeacon(lobbyBeacon); cam.setSampling(false); } if (ph !== 'lobby') { enrol.cancel(); scanUi(null); } if (ph === 'play') startPlay(); if (ph === 'end') endPlay(); lastPhase = ph; }
   if (ph === 'lobby') renderLobby(); if (ph === 'play') renderHud(); if (ph === 'end') renderEnd();
 }
+// short tags, icons first: ✓ armed, ⚠ no flash, … not armed; 👤 = look scanned
 function pcard(p, st) {
-  const c = colorOf(p), tag = p.ready ? (p.torch ? '<em class="ok">READY</em>' : '<em class="warn">NO FLASH</em>') : '<em>NOT READY</em>';
-  return `<div class="pc${p.id === S.me ? ' me' : ''}" data-id="${esc(p.id)}" style="--c:${c}"><i>${esc(p.name.slice(0, 1).toUpperCase())}</i><b>${esc(p.name)}${p.id === S.me ? ' <small>YOU</small>' : ''}${p.id === PREFIX + S.code ? ' <small>HOST</small>' : ''}</b>${tag}</div>`;
+  const c = colorOf(p), mine = p.id === S.me, tag = p.ready ? (p.torch ? '<em class="ok">ARMED</em>' : '<em class="warn">NO FLASH</em>') : '<em>…</em>';
+  const look = LOOKS.has(p.id) ? '<s class="lk ok" title="scanned">👤✓</s>' : '<s class="lk">👤</s>';
+  const btn = me() && me().ready && cam.live() && (mine || (p.ready && p.torch)) ? `<button class="scanb" data-scan="${esc(mine ? '' : p.id)}" aria-label="Scan ${esc(p.name)}">📷${mine ? ' ME' : ''}</button>` : '';
+  return `<div class="pc${mine ? ' me' : ''}" data-id="${esc(p.id)}" style="--c:${c}"><i>${esc(p.name.slice(0, 1).toUpperCase())}</i><b>${esc(p.name)}${mine ? ' <small>YOU</small>' : ''}${p.id === PREFIX + S.code ? ' <small>HOST</small>' : ''}</b>${tag}${look}${btn}</div>`;
 }
 function renderLobby() {
   const st = S.st, ps = Object.values(st.players).sort((a, b) => a.slot - b.slot), m = me();
-  $('#lCode').textContent = S.code; $('#lMode').textContent = st.mode === 'team' ? 'TEAM BATTLE' : 'BATTLE ROYALE';
+  $('#lCode').textContent = S.code; $('#lMode').textContent = st.mode === 'team' ? 'TEAMS' : 'ROYALE';
   $('#lCount').textContent = ps.length + ' / 8';
-  const empty = n => Array.from({ length: Math.max(0, n) }, () => '<div class="pc empty"><i></i><b>Open slot</b></div>').join('');
+  const empty = n => Array.from({ length: Math.max(0, n) }, () => '<div class="pc empty"><i></i><b>+</b></div>').join('');
   if (st.mode === 'team') {
     $('#lPlayers').innerHTML = [0, 1].map(t => { const tp = ps.filter(p => p.team === t); return `<div class="tcol" style="--c:${TEAMC[t]}"><h3>${TEAMN[t]} <span>${tp.length}/4</span></h3>${tp.map(p => pcard(p, st)).join('')}${empty(4 - tp.length)}</div>`; }).join('');
     $('#lPlayers').className = 'teams';
   } else { $('#lPlayers').innerHTML = ps.map(p => pcard(p, st)).join('') + empty(Math.min(2, 8 - ps.length)); $('#lPlayers').className = 'ffa'; }
   for (const g of document.querySelectorAll('#lSet .seg')) for (const b of g.querySelectorAll('button')) { b.classList.toggle('sel', String(st[g.dataset.k]) === b.dataset.v); b.disabled = !S.isHost; }
-  $('#lSetNote').textContent = S.isHost ? 'You are the host' : 'Host controls the settings';
+  $('#lSetNote').textContent = S.isHost ? 'HOST' : '🔒 HOST';
   $('#bSwitch').style.display = st.mode === 'team' ? '' : 'none';
   const teamsOk = st.mode !== 'team' || [0, 1].every(t => ps.some(p => p.team === t));
   $('#bStart').style.display = S.isHost ? '' : 'none'; $('#lWait').style.display = S.isHost ? 'none' : '';
   $('#bStart').disabled = ps.length < 2 || !teamsOk;
-  $('#bStart').textContent = ps.length < 2 ? 'NEED 2+ PLAYERS' : !teamsOk ? 'BOTH TEAMS NEED A PLAYER' : 'START MATCH';
+  $('#bStart').textContent = ps.length < 2 ? '2+ PLAYERS' : !teamsOk ? '1+ PER TEAM' : '▶ START';
   $('#bReady').classList.toggle('done', !!(m && m.ready));
-  $('#bReady').innerHTML = m && m.ready ? (m.torch ? 'CAMERA & FLASH ARMED ✓' : 'CAMERA ON · NO FLASH FOUND') : 'ARM CAMERA & FLASH';
-  $('#lSync').textContent = S.isHost ? '' : (S.rtt ? 'PING ' + Math.round(S.rtt) + ' MS' : 'SYNCING…');
-  const nReady = ps.filter(p => p.ready).length, allReady = ps.length > 1 && nReady === ps.length, rn = $('#lReadyN'), stp = $('#lSteps');
-  if (rn) { rn.textContent = nReady + ' / ' + ps.length + ' ARMED'; rn.className = nReady === ps.length ? 'ok' : 'warn'; }
+  $('#bReady').innerHTML = m && m.ready ? (m.torch ? '✓ ARMED' : '✓ CAMERA · ⚠ NO FLASH') : '📷 ARM';
+  $('#lSync').textContent = S.isHost ? '' : (S.rtt ? Math.round(S.rtt) + ' MS' : 'SYNC…');
+  const nReady = ps.filter(p => p.ready).length, nLook = ps.filter(p => LOOKS.has(p.id)).length, allReady = ps.length > 1 && nReady === ps.length, rn = $('#lReadyN'), stp = $('#lSteps');
+  if (rn) { rn.textContent = '✓ ' + nReady + '/' + ps.length + '  👤 ' + nLook + '/' + ps.length; rn.className = nReady === ps.length ? 'ok' : 'warn'; }
   if (stp) { const c = stp.children; c[0].className = ps.length > 1 ? 'ok' : 'on'; c[1].className = allReady ? 'ok' : ps.length > 1 ? 'on' : ''; c[2].className = allReady ? 'on' : ''; }
+  const sh = $('#lScanHint'); if (sh) sh.style.display = m && m.ready && nLook < ps.length ? '' : 'none';
 }
 export function lobbySet(k, v) {
   if (!S.isHost || !S.st || S.st.phase !== 'lobby') return;
@@ -221,12 +262,13 @@ export function switchTeam() { send({ type: 'team' }); }
 export async function arm() {
   ac(); try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation.lock('landscape'); } catch (e) { }
   const ok = await cam.start(true); if (!ok) return;
-  if (!cam.S.torchOK) toast('No flash found. Use Chrome on Android with a back flash.', 4000);
+  if (!cam.S.torchOK) toast('⚠ No flash · use Chrome on Android', 4000);
+  cam.setBeacon(lobbyBeacon);
   send({ type: 'ready', torch: cam.S.torchOK });
 }
 export function startMatch() {
   const st = S.st, ps = Object.values(st.players), nr = ps.filter(p => !p.ready).map(p => p.name);
-  if (nr.length) return toast('Not armed yet: ' + nr.join(', '), 3500);
+  if (nr.length) return toast('Not armed: ' + nr.join(', '), 3500);
   ps.forEach(p => Object.assign(p, { hp: 100, alive: true, out: false, lives: st.lives, k: 0, d: 0, dmg: 0, respawnAt: 0, shieldUntil: 0, nades: 2, meds: 1 }));
   st.elim = []; st.winner = null; st.reason = '';
   st.startAt = now() + 6000; st.endAt = st.startAt + st.dur * 1000; st.phase = 'play'; pushState();
@@ -234,14 +276,66 @@ export function startMatch() {
 export function backToLobby() { if (S.isHost && S.st) { S.st.phase = 'lobby'; pushState(); } }
 export const share = async () => {
   const url = location.origin + location.pathname + '?room=' + S.code;
-  try { if (navigator.share) await navigator.share({ title: 'Torch Tag', text: 'Join my Torch Tag room ' + S.code, url }); else { await navigator.clipboard.writeText(url); toast('Invite link copied'); } } catch (e) { }
+  try { if (navigator.share) await navigator.share({ title: 'Torch Tag', text: 'Torch Tag room ' + S.code, url }); else { await navigator.clipboard.writeText(url); toast('🔗 Copied'); } } catch (e) { }
 };
+
+/* ---------- lobby scan (who looks like what): js/enrol.js ---------- */
+// Buddy: tap 📷 on a friend's card, point the camera at them; their phone blinks its code so the camera knows
+// it is them, they hold still (FRONT), turn round (↻), hold still (BACK). Self: tap 📷 ME, prop the phone up,
+// step back 2-3 m alone in view; beeps say when to turn. The look goes to every phone in the room.
+let scanBy = null, scanMe = 0;          // scanBy: who is scanning me (their id); scanMe: until when my flash blinks for it
+const SCAN_TXT = { wait: n => '⏱ ' + n, find: () => '🔍', up: () => '🔦 PHONE UP', light: () => '💡 MORE LIGHT', front: () => '🧍 FRONT', turn: () => '↻ TURN', back: () => '🧍 BACK' };
+function lobbyBeacon() { const st = S.st, m = me(); if (!st || st.phase !== 'lobby' || !m || Date.now() > scanMe) return null; return { chip: st.chip, shift: SHIFT[m.slot], clock: gnow }; }
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-scan]'); if (b && S.st && S.st.phase === 'lobby') return startScan(b.dataset.scan || null);
+  if (e.target.closest && e.target.closest('#bScanX')) { enrol.cancel(); return; }
+  if (e.target.closest && e.target.closest('#bNotMe')) { send({ type: 'unlook' }); scanUi(null); toast('✗ removed'); }
+});
+function startScan(id) {
+  if (enrol.busy() || !cam.live()) return;
+  const self = !id, who = id ? P()[id] : me(); if (!who) return;
+  cam.setSampling(true); document.body.classList.add('scanning');
+  track.start({ now: gnow, chip: S.st.chip, gfx: settings.gfx, scan: self, others: () => Object.values(P()).filter(p => p.id !== S.me).map(p => ({ id: p.id, slot: p.slot })) });
+  scanUi({ name: who.name, col: colorOf(who), step: self ? 'wait' : 'find', pct: 0, n: 5 });
+  if (id) send({ type: 'scan', id, step: 'find' });          // their flash starts blinking so this camera can tell it is them
+  let last = '';
+  enrol.scan(id, (step, pct) => {
+    scanUi({ name: who.name, col: colorOf(who), step, pct, n: pct });
+    if (step !== last) { if (['front', 'turn', 'back'].includes(step)) { sfx.beep(step === 'turn'); vib(40); if (id) send({ type: 'scan', id, step }); } else if (step === 'wait') sfx.beep(false); last = step; }
+  }, (enc, why) => {
+    track.stop(); cam.setSampling(false); document.body.classList.remove('scanning');
+    if (id) send({ type: 'scan', id, step: enc ? 'ok' : 'end' });
+    if (enc) { send({ type: 'look', id: id || S.me, enc }); sfx.beep(true); scanUi({ name: who.name, col: colorOf(who), step: 'ok', pct: 1 }); setTimeout(() => scanUi(null), 1200); }
+    else { scanUi(null); if (why !== 'cancel') toast(why === 'nobody' ? (id ? '🔍 No flash seen · hold phone up, flash out' : '🔍 Nobody in view') : '⚠ Scan failed · try again', 3000); }
+  }, self ? 5000 : 0);
+}
+// a buddy scans me: blink my flash, show the steps on my phone too (I can't see theirs), and let me say "not me"
+function onScanMsg(m) {
+  if (m.id !== S.me || m.by === S.me) return;
+  const by = P()[m.by], nm = by ? by.name : '?';
+  if (m.step === 'end') { scanMe = 0; scanBy = null; scanUi(null); return; }
+  if (m.step === 'ok') { scanMe = 0; scanBy = null; scanUi({ name: '📷 ' + nm, col: by ? colorOf(by) : '#fff', step: 'ok', pct: 1, mine: true }); setTimeout(() => scanUi(null), 2500); sfx.beep(true); return; }
+  scanBy = m.by; scanMe = Date.now() + 20000; cam.setBeacon(lobbyBeacon);
+  scanUi({ name: '📷 ' + nm, col: by ? colorOf(by) : '#fff', step: m.step === 'find' ? 'up' : m.step, pct: m.step === 'back' ? .75 : m.step === 'turn' ? .5 : .2, mine: true });
+  if (m.step === 'turn') { sfx.beep(true); vib([60, 60, 60]); }
+}
+// scan overlay: who, one big step word, progress; null hides it
+function scanUi(o) {
+  const ov = $('#scanOv'); if (!ov) return;
+  if (!o) { ov.classList.remove('on'); return; }
+  ov.classList.add('on'); ov.classList.toggle('mine', !!o.mine); ov.style.setProperty('--c', o.col || '#fff');
+  $('#scanWho').textContent = o.name;
+  $('#scanStep').textContent = o.step === 'ok' ? '✓' : (SCAN_TXT[o.step] || (() => ''))(o.n);
+  $('#scanBar').style.width = Math.round((o.pct > 1 ? 0 : o.pct) * 100) + '%';
+  $('#bNotMe').style.display = o.mine && o.step === 'ok' ? '' : 'none';
+  $('#bScanX').style.display = o.mine ? 'none' : '';
+}
 
 /* ---------- match ---------- */
 let lastBeep = -1, wasAlive = true, unknownTarget = false;
 async function startPlay() {
   document.body.dataset.mode = 'mp'; show('play'); $('#feed').innerHTML = ''; $('#cam').style.transform = '';
-  if (!cam.live()) { const ok = await cam.start(true); if (!ok) toast('Camera is off. Leave and rejoin.'); }
+  if (!cam.live()) { const ok = await cam.start(true); if (!ok) toast('⚠ Camera off · leave and rejoin'); }
   cam.sizeAim(); cam.setSampling(true);
   cam.setBeacon(() => { const st = S.st, m = me(); if (!st || st.phase !== 'play' || !m || !m.alive) return null; return { chip: st.chip, shift: SHIFT[m.slot], clock: gnow }; });
   hud.initHud({
@@ -250,9 +344,11 @@ async function startPlay() {
     canHeal: () => (me()?.hp ?? 100) < 100,
     onFire: w => {
       fireCheck();
-      const lp = lock && P()[lock];
-      if (lp && !friendly(lp) && (lockSrc === 'body' || w !== 'sniper' || lockScore >= .7)) send({ type: 'shot', to: lock, w, z: lockZone });
-      else if (!lp && unknownTarget && Date.now() - unknownHintT > 3000) { unknownHintT = Date.now(); hud.feed('Unknown player: get their flash in view once to identify them'); }
+      const lp = lock && P()[lock], hit = lp && !friendly(lp) && (lockSrc === 'body' || w !== 'sniper' || lockScore >= .7);
+      if (hit) send({ type: 'shot', to: lock, w, z: lockZone });
+      else if (!lp && unknownTarget && Date.now() - unknownHintT > 3000) { unknownHintT = Date.now(); hud.feed('? · show flash'); }
+      // let the others hear it (the one aimed at hears it loud); at most ~9 a second
+      const t = performance.now(); if (t - fireT > 110) { fireT = t; send({ type: 'fire', w, to: lp ? lock : null }); }
     },
     onCook: () => { nadeSet = new Set(); $('#play').classList.add('nadegrid'); },
     onNade: () => { $('#play').classList.remove('nadegrid'); scanNade(); send({ type: 'nade', to: [...nadeSet] }); sfx.boom(); vib(HAPTIC.nade); nadeSet = null; },
@@ -261,11 +357,16 @@ async function startPlay() {
   });
   lastBeep = -1; wasAlive = true; lock = null; lastLockId = null;
   track.start({ now: gnow, chip: S.st.chip, gfx: settings.gfx,
-    others: () => Object.values(P()).filter(p => p.id !== S.me && p.alive).map(p => ({ id: p.id, slot: p.slot, sig: p.sig })),
-    sendSig: (id, sig) => send({ type: 'sig', id, sig }) });
+    others: () => Object.values(P()).filter(p => p.id !== S.me && p.alive).map(p => ({ id: p.id, slot: p.slot })),
+    looks: lookList,
+    onLearn: (id, F) => { const e = encodeLook({ p: [F], s: 1 }); if (e) send({ type: 'learn', id, p: e.p[0] }); } });
   clearInterval(hudT); hudT = setInterval(hudLoop, 90);
+  cancelAnimationFrame(drawRaf); let fr = 0;
+  const draw = () => { drawRaf = requestAnimationFrame(draw); if (settings.gfx === 'saver' && (fr++ & 1)) return; drawTracks(lastU); };
+  drawRaf = requestAnimationFrame(draw);
 }
-function endPlay() { track.stop(); hud.stopGun(); clearInterval(hudT); cam.setBeacon(() => null); cam.setSampling(false); hud.cancelActions(); cam.setZoom(1); setTimeout(() => show('end'), 1200); }
+let lastU = null;
+function endPlay() { track.stop(); hud.stopGun(); clearInterval(hudT); cancelAnimationFrame(drawRaf); cam.setBeacon(() => null); cam.setSampling(false); hud.cancelActions(); cam.setZoom(1); setTimeout(() => show('end'), 1200); }
 const friendly = p => S.st.mode === 'team' && me() && p.team === me().team;
 function others() { const m = me(); return Object.values(P()).filter(p => p.id !== S.me && p.alive); }
 function scanNade() {
@@ -283,29 +384,29 @@ function hudLoop() {
   const st = S.st, m = me(); if (!st || st.phase !== 'play' || !m) return; const t = gnow();
   hud.tick();
   // lock-on: check every other player (team-mates too, so their light is never mistaken for an enemy)
-  const r = detect(cam.H.t, cam.H.v[4], t, st.chip, others());
+  const r = detect(cam.H.t, cam.H.v[4], t, st.chip, others(), { memo: track.lagMemo });
   const u = track.under(innerWidth / 2, innerHeight / 2);
   unknownTarget = !!(u && !u.t.pid);
   if (u && u.t.pid && P()[u.t.pid]?.alive) { lock = u.t.pid; lockZone = u.zone; lockSrc = 'body'; lockUntil = t + 200; lockScore = u.t.score; }
   else if (r.id && track.flashOK(r.id)) { lock = r.id; lockZone = 'body'; lockSrc = 'flash'; lockUntil = t + 300; lockScore = r.score; }
   else if (t > lockUntil) lock = null;
-  drawTracks(u);
+  lastU = u;
   if (nadeSet) scanNade();
   const lp = lock && P()[lock], fr = lp && friendly(lp);
   if (lp && lock !== lastLockId && !fr) sfx.lock(); lastLockId = lock;
   const box = $('#aimbox'); box.classList.toggle('lock', !!lp && !fr); box.classList.toggle('friend', !!fr);
   box.style.setProperty('--c', lp ? colorOf(lp) : '#ffffff'); $('#lockN').style.color = lp ? colorOf(lp) : '#fff';
-  $('#lockN').innerHTML = lp ? (fr ? 'FRIENDLY · ' : '') + esc(lp.name) + (fr ? '' : `<span class="z ${lockZone}">${lockZone.toUpperCase()}</span><span>${Math.max(0, Math.ceil(lp.hp))} HP</span>`) : unknownTarget ? 'UNKNOWN PLAYER' : (r.sd >= 5 ? 'SIGNAL…' : '');
+  $('#lockN').innerHTML = lp ? (fr ? '🤝 ' : '') + esc(lp.name) + (fr ? '' : `<span class="z ${lockZone}">${lockZone.toUpperCase()}</span><span>${Math.max(0, Math.ceil(lp.hp))} HP</span>`) : unknownTarget ? '?' : (r.sd >= 5 ? '···' : '');
   $('#sigf').style.width = Math.min(100, Math.max(0, r.score) * 100) + '%';
   // timer + overlays
   $('#tTime').textContent = fmt(t < st.startAt ? st.endAt - st.startAt : st.endAt - t);
   const ov = $('#ov');
-  if (t < st.startAt) { const n = Math.ceil((st.startAt - t) / 1000); if (n !== lastBeep) { lastBeep = n; sfx.beep(false); } ov.innerHTML = `<div class="cd"><span>MATCH STARTS IN</span><b>${n}</b><small>Spread out · screen facing you · flash pointing out</small></div>`; ov.className = 'on'; }
-  else if (m.out) { const place = ranking(st).findIndex(p => p.id === S.me) + 1; ov.innerHTML = `<div class="cd dead"><span>ELIMINATED</span><b>#${place}</b><small>Spectating · ${aliveCount()} left</small></div>`; ov.className = 'on spec'; }
-  else if (!m.alive) { ov.innerHTML = `<div class="cd dead"><span>TAGGED OUT</span><b>${Math.max(0, Math.ceil((m.respawnAt - now() + offset) / 1000))}</b><small>${st.lives > 0 ? m.lives + ' ' + (m.lives === 1 ? 'life' : 'lives') + ' left' : 'Respawning'}</small></div>`; ov.className = 'on'; }
+  if (t < st.startAt) { const n = Math.ceil((st.startAt - t) / 1000); if (n !== lastBeep) { lastBeep = n; sfx.beep(false); } ov.innerHTML = `<div class="cd"><span>GET READY</span><b>${n}</b><small>↔ spread out · 🔦 flash out</small></div>`; ov.className = 'on'; }
+  else if (m.out) { const place = ranking(st).findIndex(p => p.id === S.me) + 1; ov.innerHTML = `<div class="cd dead"><span>ELIMINATED</span><b>#${place}</b><small>👁 ${aliveCount()} left</small></div>`; ov.className = 'on spec'; }
+  else if (!m.alive) { ov.innerHTML = `<div class="cd dead"><span>TAGGED OUT</span><b>${Math.max(0, Math.ceil((m.respawnAt - now() + offset) / 1000))}</b><small>${st.lives > 0 ? '♥ ' + m.lives : '↻'}</small></div>`; ov.className = 'on'; }
   else { if (lastBeep > 0) { lastBeep = 0; sfx.beep(true); hud.banner('FIGHT', '', 900); } ov.className = ''; }
   $('#shield').classList.toggle('on', m.alive && now() + offset < m.shieldUntil);
-  $('#beac').textContent = !cam.S.torchOK ? 'NO FLASH FOUND' : m.alive ? 'BEACON ON' : 'BEACON OFF';
+  $('#beac').textContent = !cam.S.torchOK ? '⚠ NO FLASH' : m.alive ? '● FLASH' : '○ FLASH';
   $('#beac').classList.toggle('bad', !cam.S.torchOK);
 }
 // boxes + name tags on every tracked person
@@ -315,18 +416,19 @@ function drawTracks(u) {
   const x = c.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, innerWidth, innerHeight);
   const now = performance.now();
   for (const t of track.tracks) {
-    if (now - t.seen > 300) continue;
-    const p = t.pid && P()[t.pid], col = p ? (friendly(p) ? '#3aa0ff' : colorOf(p)) : 'rgba(255,255,255,.7)';
-    const [x0, y0] = track.toScreen(t.box.x0, t.box.y0), [x1, y1] = track.toScreen(t.box.x1, t.box.y1), w = x1 - x0, h = y1 - y0, k = Math.min(w, h) * .18;
+    if (now - t.seen > 300 || !t.box) continue;
+    const p = t.pid && P()[t.pid], col = p ? (friendly(p) ? '#3aa0ff' : colorOf(p)) : 'rgba(255,255,255,.7)', b = track.drawBox(t, now);   // eased, display only
+    const [x0, y0] = track.toScreen(b.x0, b.y0), [x1, y1] = track.toScreen(b.x1, b.y1), w = x1 - x0, h = y1 - y0, k = Math.min(w, h) * .18;
     x.strokeStyle = col; x.lineWidth = u && u.t === t ? 3 : 2; x.shadowColor = '#000'; x.shadowBlur = 4; x.beginPath();
-    [[x0, y0, 1, 1], [x1, y0, -1, 1], [x0, y1, 1, -1], [x1, y1, -1, -1]].forEach(([a, b, sx, sy]) => { x.moveTo(a, b + sy * k); x.lineTo(a, b); x.lineTo(a + sx * k, b); });
+    x.moveTo(x0, y0 + k); x.lineTo(x0, y0); x.lineTo(x0 + k, y0); x.moveTo(x1 - k, y0); x.lineTo(x1, y0); x.lineTo(x1, y0 + k);
+    x.moveTo(x0, y1 - k); x.lineTo(x0, y1); x.lineTo(x0 + k, y1); x.moveTo(x1 - k, y1); x.lineTo(x1, y1); x.lineTo(x1, y1 - k);
     x.stroke();
     if (u && u.t === t) {   // highlight the zone being aimed at
       const z = track.zones(t); x.fillStyle = u.zone === 'head' ? 'rgba(255,182,39,.28)' : u.zone === 'body' ? 'rgba(255,59,92,.18)' : 'rgba(200,210,230,.16)';
       if (u.zone === 'head') { const [hx, hy] = track.toScreen(z.head[0], z.head[1]), f = innerWidth / (video.videoWidth || 1280); x.beginPath(); x.arc(hx, hy, z.head[2] * Math.max(f, innerHeight / (video.videoHeight || 720)), 0, 7); x.fill(); }
       else { const poly = (u.zone === 'body' ? z.body : z.legs).map(([a, b]) => track.toScreen(a, b)); x.beginPath(); poly.forEach(([a, b], i) => i ? x.lineTo(a, b) : x.moveTo(a, b)); x.closePath(); x.fill(); }
     }
-    x.shadowBlur = 0; x.font = '700 13px "Chakra Petch", sans-serif'; const label = p ? p.name + (t.conf === 'look' ? ' ?' : '') : '?';
+    x.shadowBlur = 0; x.font = '700 13px "Chakra Petch", sans-serif'; const label = p ? p.name : '?';
     const tw = x.measureText(label).width + 12; x.fillStyle = 'rgba(0,0,0,.6)'; x.fillRect(x0, y0 - 22, tw, 18); x.fillStyle = col; x.fillText(label, x0 + 6, y0 - 8);
   }
 }
@@ -347,20 +449,30 @@ function renderHud() {
 }
 const nm = id => { const p = P()[id]; return p ? `<b style="color:${colorOf(p)}">${esc(p.name)}</b>` : '?'; };
 const wicon = w => w === 'nade' ? `<span class="fi">${ICON.nade}</span>` : `<span class="fi w">${ICON[w] || ''}</span>`;
+// another player fired: hear it from where they stand on my screen (if I see them); aimed at me = loud + buzz
+function remoteShot(ev) {
+  const m = me(); if (!m || ev.from === S.me) return;
+  let pan = 0, vol = ev.to === S.me ? 1 : .22;
+  const t = track.tracks.find(x => x.pid === ev.from && performance.now() - x.tObs < 600);
+  if (t && t.box) { const b = track.drawBox(t); pan = Math.max(-1, Math.min(1, (b.x0 + b.x1 - 1))); vol = Math.max(vol, .55); }
+  if (typeof sfx.remoteShot === 'function') { try { sfx.remoteShot(ev.w, pan, vol); } catch (e) { } }
+  if (ev.to === S.me && m.alive) vib(12);
+}
 function onEv(ev) {
   if (!S.st) return;
+  if (ev.k === 'fire') return remoteShot(ev);
   if (ev.k === 'kill') hud.feed(`${nm(ev.from)} ${wicon(ev.w)} ${nm(ev.to)}${ev.out ? ' <em>OUT</em>' : ''}`);
   if (ev.to === S.me) {
     if (ev.k === 'hit') { hud.hurt(ev.d > 30); hud.notify(`${ev.z === 'head' ? 'HEADSHOT BY' : 'HIT BY'} ${P()[ev.from]?.name || '?'}`, 'bad', 900); }
     if (ev.k === 'kill') { hud.hurt(true); sfx.die(); vib(500); hud.cancelActions(); }
-    if (ev.k === 'spawn') { hud.refill(2, 1); sfx.reload(); hud.banner('BACK IN', 'Shield on for 2.5s', 1200); }
+    if (ev.k === 'spawn') { hud.refill(2, 1); sfx.reload(); hud.banner('BACK IN', '🛡 2.5s', 1200); }
     if (ev.k === 'heal') sfx.heal();
   }
   if (ev.from === S.me) {
     if (ev.k === 'hit') { hud.hitMarker(ev.z === 'head' ? 'head' : 'hit'); hud.floatText(innerWidth / 2 + 30, innerHeight / 2 - 30, ev.d, ev.z === 'head' ? 'crit' : ev.z === 'legs' ? 'low' : ''); }
     if (ev.k === 'kill') { hud.hitMarker('kill'); hud.kill(P()[ev.to]?.name || '', { head: ev.z === 'head' }); if (ev.out) hud.banner('ELIMINATED', esc(P()[ev.to]?.name || ''), 1300); }
-    if (ev.k === 'block') { sfx.block(); hud.hitMarker('shield'); hud.notify(`${P()[ev.to]?.name || '?'} HAS A SPAWN SHIELD`, 'warn'); }
-    if (ev.k === 'boom') hud.notify(ev.n ? `GRENADE HIT ${ev.n} ${ev.n === 1 ? 'ENEMY' : 'ENEMIES'}` : 'GRENADE MISSED', ev.n ? 'ok' : '');
+    if (ev.k === 'block') { sfx.block(); hud.hitMarker('shield'); hud.notify(`🛡 ${P()[ev.to]?.name || '?'}`, 'warn'); }
+    if (ev.k === 'boom') hud.notify(ev.n ? `💥 ×${ev.n}` : '💥 MISS', ev.n ? 'ok' : '');
   }
 }
 function rows(st) {
