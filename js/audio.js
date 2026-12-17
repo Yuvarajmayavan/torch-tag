@@ -1,14 +1,23 @@
-// Sound engine.
-// Gunshots, explosions, reloads and other foley: original sounds made for Torch Tag (offline synthesis + mastering:
-// blast wave, combustion burst, body resonance, saturation for small speakers, slap reflections and outdoor tail).
-// Enemy lasers, robot hits, shield, hum, UI: Kenney (CC0); lasers and robot hits reworked to be heavier.
+// Sound engine: sound effects + music.
+// All music and most effects are original, made for Torch Tag (offline synthesis + mastering; generator scripts in
+// assets/music/_src and assets/sfx/_src). Shield and robot-metal hits: Kenney (CC0), reworked to be heavier.
+//
+// Volumes are read from settings (all optional) and re-checked every ~0.7 s; call music.refresh() after a change
+// to apply it at once:  settings.snd (false = all sound off) · settings.sfxVol 0..1 (default 1) ·
+//                       settings.music false/0 = music off, true = on, or a number 0..1 · settings.musicVol 0..1 (default .5)
 import { settings } from './ui.js';
-let A = null, master = null, NB = null;
+let A = null, master = null, sfxBus = null, musBus = null, musDuck = null, musLP = null, NB = null;
 const buf = {}, FILES = [
+  'tap', 'confirm', 'back', 'tick', 'start',
   'g_rifle1', 'g_rifle2', 'g_rifle3', 'g_shotgun1', 'g_shotgun2', 'g_sniper1', 'g_sniper2',
   'pump', 'bolt', 'dryfire', 'draw', 'pin', 'rl_rifle', 'rl_shotgun', 'rl_sniper',
   'blast1', 'blast2', 'blastSmall', 'hurt', 'die',
-  'laser1', 'laser2', 'laserBig', 'metal1', 'metal2', 'metal3', 'shield', 'hum', 'ui'];
+  'laser1', 'laser2', 'laserBig', 'metal1', 'metal2', 'metal3', 'shield', 'hum',
+  'lockon', 'hm_hit', 'hm_head', 'hm_kill', 'arm', 'heal', 'pickup', 'heartbeat', 'powerdown', 'warp',
+  'wave', 'waveclear', 'victory', 'defeat'];
+// seamless loops: [loopStart, loop length] in seconds (the files carry the loop's end before it and its start after it)
+const LOOPS = { hum: [.1, 2.0], heartbeat: [.1, 1.5] };
+export const START_LEAD = .6;   // sfx.start(): the hit lands this long after the call (riser first)
 let loading = null;
 const MAX_VOICES = 28;          // hard cap on one-shot sources alive at once
 const voices = [];              // { s, g, tag, vol }
@@ -23,39 +32,64 @@ export function ac() {
   if (!A) {
     try {
       A = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
-      // bus -> fast peak limiter (Chrome adds ~6 ms look-ahead) -> soft clipper -> speakers.
-      // The samples are already mastered loud and dense, so the bus only has to catch overlaps.
+      // sfx bus ─┐
+      // music bus (volume) -> duck -> low-pass ─┴─> fast peak limiter -> soft clipper -> speakers
       const lim = A.createDynamicsCompressor();
       lim.threshold.value = -4; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = .001; lim.release.value = .09;
       const clip = A.createWaveShaper(); clip.curve = softClip(); clip.oversample = '2x';
       master = A.createGain(); master.gain.value = 1;
       master.connect(lim).connect(clip).connect(A.destination);
-    } catch (e) { }
+      sfxBus = A.createGain(); sfxBus.connect(master);
+      musBus = A.createGain(); musDuck = A.createGain(); musLP = A.createBiquadFilter();
+      musLP.type = 'lowpass'; musLP.frequency.value = 20000; musLP.Q.value = .5;
+      musBus.connect(musDuck).connect(musLP).connect(master);
+      applyVolumes(true); setInterval(applyVolumes, 700);
+    } catch (e) { A = null; }
   }
-  if (A && A.state === 'suspended') A.resume();
-  if (A && !loading) loading = Promise.all(FILES.map(f => fetch(`assets/sfx/${f}.mp3`).then(r => r.arrayBuffer()).then(b => A.decodeAudioData(b)).then(d => buf[f] = d).catch(() => { })));
+  if (A && A.state === 'suspended' && !document.hidden) A.resume().catch(() => { });
+  if (A && !loading) {
+    loading = Promise.all(FILES.map(f => fetch(`assets/sfx/${f}.mp3`).then(r => r.arrayBuffer()).then(b => A.decodeAudioData(b)).then(d => buf[f] = d).catch(() => { })));
+    if (want) music.play(want);                                  // a track asked for before the first tap
+  }
   return A;
 }
 const clamp = v => Math.max(-1, Math.min(1, v));
+const num = (v, d) => typeof v === 'number' && isFinite(v) ? Math.max(0, Math.min(1, v)) : d;
 const rnd = j => 1 + (Math.random() * 2 - 1) * j;
+function musicVol() {
+  if (!settings.snd) return 0; const m = settings.music;
+  if (m === false || m === 0 || m === 'off') return 0;
+  return num(settings.musicVol, num(m, .5));
+}
+let lastSv = -1, lastMv = -1;
+function applyVolumes(now) {
+  if (!A) return; const sv = settings.snd ? num(settings.sfxVol, 1) : 0, mv = musicVol(), t = A.currentTime;
+  if (sv !== lastSv) { lastSv = sv; if (now === true) sfxBus.gain.value = sv; else sfxBus.gain.setTargetAtTime(sv, t, .05); }
+  if (mv !== lastMv) {
+    lastMv = mv; if (now === true) musBus.gain.value = mv; else musBus.gain.setTargetAtTime(mv, t, .15);
+    if (mv <= 0 && cur) { fadeOut(cur, .4); cur = null; }                   // off: stop decoding work, remember the wish
+    else if (mv > 0 && want && !cur) music.play(want);                       // back on
+  }
+}
 
-// play a sample: rate jitter, volume, stereo pan (-1..1), optional low-pass (distance)
-function play(name, { vol = 1, rate = 1, jit = .04, pan = 0, delay = 0, loop = false, lpf = 0, tag = '' } = {}) {
+// play a sample: rate jitter, volume, stereo pan (-1..1), optional low-pass (distance), start offset
+function play(name, { vol = 1, rate = 1, jit = .04, pan = 0, delay = 0, loop = false, lpf = 0, tag = '', offset = 0 } = {}) {
   if (!settings.snd) return null; const a = ac(); if (!a || !buf[name]) return null;
   const s = a.createBufferSource(), g = a.createGain(); s.buffer = buf[name]; s.loop = loop;
+  if (loop && LOOPS[name]) { s.loopStart = LOOPS[name][0]; s.loopEnd = LOOPS[name][0] + LOOPS[name][1]; offset = offset || LOOPS[name][0]; }
   s.playbackRate.value = rate * rnd(jit); g.gain.value = vol;
   let node = s;
   if (lpf) { const f = a.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lpf; f.Q.value = .5; node = node.connect(f); }
   node = node.connect(g);
   if (pan && a.createStereoPanner) { const p = a.createStereoPanner(); p.pan.value = clamp(pan); node = node.connect(p); }
-  node.connect(master);
+  node.connect(sfxBus);
   const v = { s, g, tag, vol };
   if (!loop) {
     voices.push(v);
     s.onended = () => { const i = voices.indexOf(v); if (i >= 0) voices.splice(i, 1); };
     while (voices.length > MAX_VOICES) kill(voices[0]);
   }
-  s.start(a.currentTime + delay); return v;
+  s.start(a.currentTime + delay, offset); return v;
 }
 // fade a voice out quickly (no click) and drop it
 function kill(v, fade = .012) {
@@ -67,28 +101,30 @@ function cap(tag, n) { const l = tagged(tag); while (l.length >= n) kill(l.shift
 const rr = {};                  // round-robin: never the same variant twice in a row
 function pick(list, key) { let i = Math.floor(Math.random() * list.length); if (list.length > 1 && i === rr[key]) i = (i + 1) % list.length; rr[key] = i; return list[i]; }
 
-function tone(f1, f2, dur, type = 'square', vol = .12, delay = 0) {
-  if (!settings.snd) return; const a = ac(); if (!a) return;
-  const t = a.currentTime + delay, o = a.createOscillator(), g = a.createGain();
-  o.type = type; o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(Math.max(30, f2), t + dur);
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
-  o.connect(g).connect(master); o.start(t); o.stop(t + dur + .03);
-}
+// noise burst: only a stand-in for a gun/explosion whose sample is not decoded yet (no tonal beeps anywhere)
 function noise(dur, vol, freq, type = 'lowpass', q = .7) {
   if (!settings.snd) return; const a = ac(); if (!a) return;
   if (!NB) { NB = a.createBuffer(1, a.sampleRate, a.sampleRate); const d = NB.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
   const s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(), t = a.currentTime;
   s.buffer = NB; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
-  s.connect(f).connect(g).connect(master); s.start(t, Math.random() * .5); s.stop(t + dur + .02);
+  s.connect(f).connect(g).connect(sfxBus); s.start(t, Math.random() * .5); s.stop(t + dur + .02);
 }
 const or = (name, opts, fb) => { const v = play(name, opts); if (!v && fb) fb(); return v; };
 
+// ---- music ducking: dips the music under gunfire / explosions / stingers, then lets it come back ----
+function duck(depth, hold = .06, rel = .3) {
+  if (!musDuck || !cur) return; const t = A.currentTime, p = musDuck.gain;
+  depth = Math.min(depth, p.value + .02);
+  p.cancelScheduledValues(t); p.setTargetAtTime(depth, t, .01); p.setTargetAtTime(1, t + hold, rel);
+}
+
 // ---- guns ----
 // duck: how far earlier shots' tails drop when the next shot fires (keeps full-auto tight, no smear / pile-up)
+// mduck: music level while this gun fires
 const GUNS = {
-  rifle: { v: ['g_rifle1', 'g_rifle2', 'g_rifle3'], vol: .92, jit: .035, duck: .3, cap: 4 },
-  shotgun: { v: ['g_shotgun1', 'g_shotgun2'], vol: 1, jit: .03, duck: .45, cap: 2, mech: ['pump', .27, .85] },
-  sniper: { v: ['g_sniper1', 'g_sniper2'], vol: 1, jit: .02, duck: .45, cap: 2, mech: ['bolt', .55, .9] }
+  rifle: { v: ['g_rifle1', 'g_rifle2', 'g_rifle3'], vol: .92, jit: .035, duck: .3, cap: 4, mduck: .55 },
+  shotgun: { v: ['g_shotgun1', 'g_shotgun2'], vol: 1, jit: .03, duck: .45, cap: 2, mech: ['pump', .27, .85], mduck: .42 },
+  sniper: { v: ['g_sniper1', 'g_sniper2'], vol: 1, jit: .02, duck: .45, cap: 2, mech: ['bolt', .55, .9], mduck: .38 }
 };
 // stronger, weapon-shaped haptics (ms, or [on, off, on] patterns) for callers that want them
 export const HAPTIC = { rifle: 18, shotgun: [45, 30, 25], sniper: [70, 40, 30], nade: [130, 40, 70], hurt: 60, hurtBig: [90, 40, 90], die: 500 };
@@ -96,11 +132,11 @@ let curGun = 'rifle', lastShot = 0;
 function gun(w) {
   curGun = w; const G = GUNS[w];
   if (!settings.snd) return; const a = ac(); if (!a) return;
-  const t = a.currentTime; lastShot = t;
+  const t = a.currentTime; lastShot = t; duck(G.mduck, w === 'rifle' ? .08 : .25);
   tagged(w).forEach(v => { if (!v.ducked) { v.ducked = 1; v.g.gain.cancelScheduledValues(t); v.g.gain.setTargetAtTime(v.vol * G.duck, t, .012); } });
   cap(w, G.cap);
   const vol = G.vol * rnd(.08);
-  if (!play(pick(G.v, w), { vol, jit: G.jit, tag: w })) {      // sample not decoded yet: short synth stand-in
+  if (!play(pick(G.v, w), { vol, jit: G.jit, tag: w })) {      // sample not decoded yet: short noise stand-in
     noise(.12, .9, 2400, 'bandpass', .6); noise(w === 'rifle' ? .15 : .4, .8, 600); return;
   }
   if (G.mech) { tagged(w + 'M').forEach(v => kill(v)); play(G.mech[0], { vol: G.mech[2], delay: G.mech[1], jit: .03, tag: w + 'M' }); }
@@ -108,51 +144,164 @@ function gun(w) {
 function stopMech() { ['reload', 'shotgunM', 'sniperM'].forEach(tag => tagged(tag).forEach(v => kill(v, .03))); }
 const dist = vol => vol < .85 ? 1800 + vol * 14000 : 0;          // far away = duller
 
+// ---- low-health heartbeat loop (also muffles the music); idempotent, cheap to call every frame ----
+let hb = null, hbOn = false;
+function heartbeat(on) {
+  on = !!on && !!settings.snd; if (on === hbOn || !A) return;
+  const t = A.currentTime;
+  if (on) {
+    if (!hb) hb = play('heartbeat', { vol: 0, loop: true, jit: 0 });
+    if (!hb) return;                                             // not decoded yet: try again on the next call
+    hbOn = true; hb.g.gain.cancelScheduledValues(t); hb.g.gain.setTargetAtTime(.75, t, .25);
+    musLP.frequency.cancelScheduledValues(t); musLP.frequency.setTargetAtTime(1100, t, .3);
+  } else {
+    hbOn = false;
+    if (hb) { const h = hb; hb = null; h.g.gain.cancelScheduledValues(t); h.g.gain.setTargetAtTime(0, t, .2); setTimeout(() => { try { h.s.stop(); } catch (e) { } }, 1200); }
+    musLP.frequency.cancelScheduledValues(t); musLP.frequency.setTargetAtTime(20000, t, .4);
+  }
+}
+
 export const sfx = {
+  // ---- UI ----
+  tap: () => { cap('ui', 3); play('tap', { vol: .55, jit: .03, tag: 'ui' }); },
+  confirm: () => { cap('ui', 3); play('confirm', { vol: .6, jit: .02, tag: 'ui' }); },
+  back: () => { cap('ui', 3); play('back', { vol: .5, jit: .03, tag: 'ui' }); },
+  // PLAY / match start: riser, then the hit lands START_LEAD s after the call
+  start: () => { cap('stinger', 2); duck(.5, START_LEAD + .4, .6); play('start', { vol: .9, jit: 0, tag: 'stinger' }); },
+  // just the hit (e.g. "FIGHT" at the end of a countdown)
+  go: () => { cap('stinger', 2); duck(.5, .5, .6); play('start', { vol: .9, jit: 0, offset: START_LEAD - .04, tag: 'stinger' }); },
+  // countdown: tick() for 3-2-1, tick(true) for GO
+  tick: hi => { if (hi) sfx.go(); else play('tick', { vol: .75, jit: .01 }); },
+  // results stingers also fade the music out
+  victory: () => { music.stop(.8); heartbeat(false); cap('stinger', 2); play('victory', { vol: .95, jit: 0, tag: 'stinger' }); },
+  defeat: () => { music.stop(.8); heartbeat(false); cap('stinger', 2); play('defeat', { vol: .95, jit: 0, tag: 'stinger' }); },
+  heartbeat,
+  // ---- guns ----
   rifle: () => gun('rifle'),
   shotgun: () => gun('shotgun'),
   sniper: () => gun('sniper'),
-  boom: (pan = 0, vol = 1) => { cap('boom', 3); or(pick(['blast1', 'blast2'], 'boom'), { vol: vol, pan: pan * .8, jit: .05, lpf: dist(vol), tag: 'boom' }, () => noise(1.2, .8, 500)); },
-  boomSmall: (pan = 0, vol = 1) => { cap('boom', 3); or('blastSmall', { vol: .9 * vol, pan: pan * .8, jit: .08, lpf: dist(vol), tag: 'boom' }, () => noise(.6, .5, 700)); },
-  enemyShot: (pan = 0, vol = 1, big) => { cap('enemy', 6); or(big ? 'laserBig' : pick(['laser1', 'laser2'], 'las'), { vol: (big ? .6 : .42) * vol, pan, rate: big ? .92 : 1, jit: .07, lpf: dist(vol), tag: 'enemy' }, () => tone(1100, 240, .16, 'sawtooth', .04)); },
-  metal: (vol = 1) => { cap('hit', 4); or(pick(['metal1', 'metal2', 'metal3'], 'metal'), { vol: .5 * vol, rate: 1.05, jit: .08, tag: 'hit' }); },
-  shieldHit: (pan = 0) => or('shield', { vol: .35, pan, rate: 1.4 }),
-  pin: () => or('pin', { vol: .75, jit: .04 }, () => tone(1900, 1300, .07, 'triangle', .1)),
-  hit: () => { play('dryfire', { vol: .3, rate: 1.9, jit: .05 }); tone(2600, 1900, .035, 'triangle', .1); },
-  head: () => { play('dryfire', { vol: .35, rate: 2.2, jit: .03 }); tone(3200, 3200, .09, 'triangle', .12); tone(4200, 4200, .12, 'sine', .08, .03); },
-  kill: () => { play('blastSmall', { vol: .28, rate: 1.7, jit: .04 }); play('dryfire', { vol: .4, rate: 1.4 }); tone(880, 880, .08, 'triangle', .1, .02); tone(1320, 1320, .16, 'triangle', .09, .09); },
-  hurt: () => or('hurt', { vol: .85, jit: .06 }, () => { noise(.22, .35, 700); tone(240, 70, .28, 'sawtooth', .14); }),
-  die: () => or('die', { vol: .95, jit: .02 }, () => { tone(420, 40, 1, 'sawtooth', .18); noise(.8, .3, 400); }),
+  // another player's gunfire (multiplayer): distant, muffled, panned. vol 0..1 = how close / loud
+  remoteShot: (w = 'rifle', pan = 0, vol = .6) => {
+    const G = GUNS[w] || GUNS.rifle; vol = num(vol, .6); cap('remote', 4); duck(.8, .05, .3);
+    play(pick(G.v, 'r' + w), { vol: G.vol * (.22 + .48 * vol), pan: clamp(pan) * .85, jit: .05, rate: .96, lpf: 1500 + 4500 * vol, tag: 'remote' });
+  },
+  boom: (pan = 0, vol = 1) => { cap('boom', 3); duck(.35 + .4 * (1 - num(vol, 1)), .3, .5); or(pick(['blast1', 'blast2'], 'boom'), { vol: vol, pan: pan * .8, jit: .05, lpf: dist(vol), tag: 'boom' }, () => noise(1.2, .8, 500)); },
+  boomSmall: (pan = 0, vol = 1) => { cap('boom', 3); duck(.55 + .3 * (1 - num(vol, 1)), .15, .4); or('blastSmall', { vol: .9 * vol, pan: pan * .8, jit: .08, lpf: dist(vol), tag: 'boom' }, () => noise(.6, .5, 700)); },
+  enemyShot: (pan = 0, vol = 1, big) => { cap('enemy', 6); play(big ? 'laserBig' : pick(['laser1', 'laser2'], 'las'), { vol: (big ? .55 : .4) * vol, pan, rate: big ? .95 : 1, jit: .07, lpf: dist(vol), tag: 'enemy' }); },
+  metal: (vol = 1) => { cap('hit', 4); play(pick(['metal1', 'metal2', 'metal3'], 'metal'), { vol: .5 * vol, rate: 1.05, jit: .08, tag: 'hit' }); },
+  shieldHit: (pan = 0) => play('shield', { vol: .35, pan, rate: 1.4 }),
+  pin: () => play('pin', { vol: .75, jit: .04 }),
+  // hit markers
+  hit: () => { cap('hm', 3); play('hm_hit', { vol: .7, jit: .04, tag: 'hm' }); },
+  head: () => { cap('hm', 3); play('hm_head', { vol: .72, jit: .02, tag: 'hm' }); },
+  kill: () => { cap('hm', 3); play('hm_kill', { vol: .85, jit: .02, tag: 'hm' }); },
+  hurt: () => { duck(.6, .2, .4); or('hurt', { vol: .85, jit: .06 }, () => noise(.22, .35, 700)); },
+  die: () => { heartbeat(false); or('die', { vol: .95, jit: .02 }, () => noise(.8, .3, 400)); },
   // optional weapon name ('rifle' | 'shotgun' | 'sniper'); without it, the last gun fired
   reload: w => {
     w = GUNS[w] ? w : curGun; stopMech();
     const a = ac(); const wait = a ? Math.max(0, .28 - (a.currentTime - lastShot)) : 0;   // let the last shot ring first
-    or('rl_' + w, { vol: .85, jit: .015, delay: wait, tag: 'reload' }, () => tone(380, 620, .07, 'square', .07));
+    play('rl_' + w, { vol: .85, jit: .015, delay: wait, tag: 'reload' });
   },
-  empty: () => or('dryfire', { vol: .9, jit: .05 }, () => tone(220, 200, .04, 'square', .07)),
-  beep: hi => tone(hi ? 1250 : 720, hi ? 1250 : 720, .12, 'sine', .15),
-  wave: () => { tone(196, 196, .45, 'sawtooth', .08); tone(294, 294, .6, 'sawtooth', .07, .45); play('ui', { vol: .3 }); },
-  zap: () => sfx.enemyShot(),
-  heal: () => [523, 659, 784].forEach((f, i) => tone(f, f, .14, 'sine', .1, i * .1)),
-  lock: () => tone(1600, 1600, .035, 'sine', .06),
-  block: () => { or('shield', { vol: .4, rate: 1.2 }, () => tone(900, 300, .15, 'triangle', .1)); },
+  empty: () => play('dryfire', { vol: .9, jit: .05 }),
+  // wave start: brass stab + drums; waveClear: short brass cadence
+  wave: () => { duck(.45, 1.0, .6); cap('stinger', 2); play('wave', { vol: .85, jit: 0, tag: 'stinger' }); },
+  waveClear: () => { duck(.5, 1.2, .8); cap('stinger', 2); play('waveclear', { vol: .85, jit: 0, tag: 'stinger' }); },
+  heal: () => play('heal', { vol: .7, jit: .02 }),
+  pickup: () => play('pickup', { vol: .7, jit: .03 }),
+  // target acquired (keep it subtle: fires on every lock change)
+  lock: () => { cap('lock', 1); play('lockon', { vol: .42, jit: .02, tag: 'lock' }); },
+  block: () => play('shield', { vol: .4, rate: 1.2 }),
   // optional weapon name: the gun being switched to
-  swap: w => { if (GUNS[w]) curGun = w; stopMech(); or('draw', { vol: .75, jit: .04 }, () => tone(500, 800, .05, 'triangle', .06)); },
-  beepFast: () => tone(1800, 1800, .03, 'square', .05),
-  ui: () => play('ui', { vol: .25, rate: 1.5 }),
-  spawn: (pan = 0, vol = 1) => or('shield', { vol: .35 * vol, pan, rate: .7 }),
+  swap: w => { if (GUNS[w]) curGun = w; stopMech(); play('draw', { vol: .75, jit: .04 }); },
+  // wasp arming close by
+  beepFast: () => { cap('arm', 2); play('arm', { vol: .5, jit: .03, tag: 'arm' }); },
+  // robot warping in
+  spawn: (pan = 0, vol = 1) => { cap('warp', 3); play('warp', { vol: .5 * vol, pan, jit: .05, tag: 'warp' }); },
   // brass casing hitting the floor a moment after the shot
   casing: () => { cap('foley', 4); play(pick(['metal1', 'metal2', 'metal3'], 'case'), { vol: .12, rate: 2.6, jit: .12, delay: .32 + Math.random() * .12, tag: 'foley' }); },
   // heavy robot foot landing
   stomp: (pan = 0, vol = 1) => { cap('foley', 4); play('blastSmall', { vol: .22 * vol, rate: .55, jit: .1, pan, lpf: 900, tag: 'foley' }); },
   // robot powering down before it explodes
-  powerDown: (pan = 0) => { tone(520, 60, .7, 'sawtooth', .07); play('metal2', { vol: .35, rate: .6, pan }); }
+  powerDown: (pan = 0) => play('powerdown', { vol: .6, pan, jit: .05 }),
+  // ---- old names, kept so every caller still works ----
+  ui: () => sfx.tap(),
+  beep: hi => sfx.tick(hi),
+  zap: () => sfx.enemyShot()
 };
+
+// ---------------- music ----------------
+// Each file is one seamless loop: `loop` seconds starting at MPRE (the file holds MPRE s of the loop's end before it
+// and of its start after it, so the loop points land on identical audio whatever the MP3 decoder offset).
+// combat and calm share tempo (128 BPM) and length, so switching between them stays on the beat.
+const MPRE = .25;
+const TRACKS = { menu: { loop: 55.384, gain: 1 }, combat: { loop: 30, gain: .85, sync: 1 }, calm: { loop: 30, gain: .8, sync: 1 } };
+const mbuf = {}, mload = {}; let lru = [], cur = null, want = null, prefetched = false;
+const maxDecoded = () => settings.gfx === 'saver' || document.body.classList.contains('gfx-saver') ? 1 : 2;
+function keep(name) {                                            // drop decoded tracks we don't need (each is 10-20 MB)
+  lru = lru.filter(n => n !== name); lru.push(name);
+  while (lru.length > maxDecoded()) {
+    const old = lru.find(n => n !== name && (!cur || n !== cur.name)); if (!old) break;
+    lru = lru.filter(n => n !== old); delete mbuf[old];
+  }
+}
+function loadTrack(name) {
+  if (mbuf[name]) { keep(name); return Promise.resolve(mbuf[name]); }
+  if (!mload[name]) mload[name] = fetch(`assets/music/${name}.mp3`).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+    .then(b => A.decodeAudioData(b)).then(d => { mbuf[name] = d; keep(name); return d; })
+    .catch(() => null).finally(() => { delete mload[name]; });
+  return mload[name];
+}
+function prefetch() {                                            // warm the cache for the in-game tracks (no decode)
+  if (prefetched) return; prefetched = true;
+  setTimeout(() => ['combat', 'calm'].forEach(n => fetch(`assets/music/${n}.mp3`, { priority: 'low' }).then(r => r.blob()).catch(() => { })), 6000);
+}
+function fadeOut(c, fade) {
+  const t = A.currentTime;
+  try { c.g.gain.cancelScheduledValues(t); c.g.gain.setValueAtTime(c.g.gain.value, t); c.g.gain.linearRampToValueAtTime(0, t + Math.max(.03, fade)); c.s.stop(t + fade + .1); } catch (e) { }
+}
+function startTrack(name, b, fade) {
+  const t = A.currentTime, T = TRACKS[name];
+  let off = 0;
+  if (cur && T.sync && TRACKS[cur.name].sync) off = (t - cur.t0) % T.loop;   // calm <-> combat: keep the beat
+  if (cur) fadeOut(cur, fade);
+  const s = A.createBufferSource(), g = A.createGain();
+  s.buffer = b; s.loop = true; s.loopStart = MPRE; s.loopEnd = MPRE + T.loop;
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(T.gain, t + Math.max(.03, fade));
+  s.connect(g).connect(musBus); s.start(t, MPRE + off);
+  cur = { name, s, g, t0: t - off };
+  if (name === 'menu') prefetch();
+}
+export const music = {
+  // name: 'menu' | 'combat' | 'calm'. Crossfades (fade s) from whatever is playing. Safe to call before the first
+  // tap (starts once sound is unlocked), while music is off (starts when switched on), and repeatedly.
+  play(name, fade = 1) {
+    if (!TRACKS[name]) return; want = name;
+    if (!A || musicVol() <= 0) return;
+    if (cur && cur.name === name) return;
+    loadTrack(name).then(b => { if (b && want === name && musicVol() > 0 && (!cur || cur.name !== name)) startTrack(name, b, fade); });
+  },
+  stop(fade = 1) { want = null; if (cur && A) { fadeOut(cur, fade); cur = null; } },
+  // apply settings.snd / music / musicVol / sfxVol now (they are also polled every 0.7 s)
+  refresh() { applyVolumes(); },
+  get current() { return cur ? cur.name : null; },
+  duck
+};
+
+// pause everything while the page is hidden; resume when it comes back
+document.addEventListener('visibilitychange', () => {
+  if (!A) return;
+  if (document.hidden) A.suspend().catch(() => { }); else A.resume().catch(() => { });
+});
+// the first user gesture unlocks audio (and starts any music asked for earlier)
+const unlock = () => { ac(); ['click', 'touchend', 'keydown'].forEach(e => removeEventListener(e, unlock, true)); };
+['click', 'touchend', 'keydown'].forEach(e => addEventListener(e, unlock, true));
+
 // looping drone hum, volume follows the nearest drone
 let hum = null;
 export function humLevel(v) {
   if (!settings.snd || !A || !buf.hum) { if (hum) { hum.s.stop(); hum = null; } return; }
-  if (!hum && v > 0) hum = play('hum', { vol: 0, loop: true, jit: 0, rate: 1.6 });
-  if (hum) { hum.g.gain.setTargetAtTime(Math.min(.12, v * .12), A.currentTime, .15); if (v <= 0) { const h = hum; hum = null; setTimeout(() => { try { h.s.stop(); } catch (e) { } }, 400); } }
+  if (!hum && v > 0) hum = play('hum', { vol: 0, loop: true, jit: 0 });
+  if (hum) { hum.g.gain.setTargetAtTime(Math.min(.1, v * .1), A.currentTime, .15); if (v <= 0) { const h = hum; hum = null; setTimeout(() => { try { h.s.stop(); } catch (e) { } }, 400); } }
 }
 export const vib = p => { if (settings.vib && navigator.vibrate) try { navigator.vibrate(p); } catch (e) { } };

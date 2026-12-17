@@ -1,4 +1,5 @@
-# Rebuild every Torch Tag sfx file:  python3 -I build.py <output dir>   (needs numpy, scipy, ffmpeg)
+# Rebuild the gun / foley / explosion sfx:  python3 -I build.py <output dir>   (needs numpy, scipy, ffmpeg)
+# The v7 designed sounds (UI, stingers, lock-on, hit markers, lasers, hum, ...):  python3 -I designed.py <output dir>
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from guns import gunshot
@@ -26,7 +27,6 @@ for i, s in enumerate([307, 303]): mp3(f'g_sniper{i+1}', gunshot(s, X))
 mp3('pump', pump()); mp3('bolt', bolt()); mp3('dryfire', dryfire()); mp3('draw', draw()); mp3('pin', pin())
 mp3('rl_rifle', reload_rifle()); mp3('rl_shotgun', reload_shotgun()); mp3('rl_sniper', reload_sniper())
 mp3('blast1', explosion(401, 1.0, 3.2)); mp3('blast2', explosion(402, 1.05, 3.2)); mp3('blastSmall', explosion(403, .6, 1.9))
-for nm, big, sd in [('laser1', False, 501), ('laser2', False, 502), ('laserBig', True, 503)]:
-    mp3(nm, meaty_laser(load(OLD + nm + '.mp3'), sd, big))
+# v7: laser1/laser2/laserBig, hum, UI and stingers are made by designed.py (original plasma bolts, no Kenney source)
 for k in (1, 2, 3): mp3(f'metal{k}', meaty_metal(load(OLD + f'metal{k}.mp3'), 600 + k))
 mp3('hurt', hurt()); mp3('die', die())
