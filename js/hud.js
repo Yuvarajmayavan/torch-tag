@@ -1,6 +1,6 @@
 // Weapons + the shared 2-thumb controls used by solo and multiplayer (landscape).
 import { $, esc, settings, saveSettings } from './ui.js';
-import { sfx, vib, ac } from './audio.js';
+import { sfx, vib, ac, HAPTIC } from './audio.js';
 
 export const W = {
   rifle:   { name: 'AR-7',     mag: 30, rate: 105,  reload: 2000, auto: true,  mp: 10,   solo: 20,  spread: .012, kick: .5 },
@@ -60,7 +60,7 @@ function shoot() {
   if (t - A.last < w.rate) return;
   if (A.ammo[A.cur] <= 0) { sfx.empty(); reload(); return; }
   A.last = t; A.ammo[A.cur]--;
-  sfx[A.cur](); vib(A.cur === 'rifle' ? 12 : 35);
+  sfx[A.cur](); vib(HAPTIC[A.cur]);
   vm && vm.fire(w.kick); kickX(); A.bloom = Math.min(1, A.bloom + .18 + w.kick * .22);
   H.onFire && H.onFire(A.cur);
   if (A.ammo[A.cur] === 0) reload(); else render();
@@ -68,11 +68,11 @@ function shoot() {
 export function reload() {
   if (A.reloading || busy() || A.ammo[A.cur] === W[A.cur].mag) return;
   if (A.scoped) setScope(false);
-  A.reloading = { w: A.cur, until: performance.now() + W[A.cur].reload }; sfx.reload(); vm && vm.reload(W[A.cur].reload); render();
+  A.reloading = { w: A.cur, until: performance.now() + W[A.cur].reload }; sfx.reload(A.cur); vm && vm.reload(W[A.cur].reload); render();
 }
 export function select(w) {
   if (w === A.cur || busy()) return;
-  A.cur = w; A.reloading = null; A.holding = false; if (A.scoped) setScope(false); sfx.swap(); vm && vm.setWeapon(w); render();
+  A.cur = w; A.reloading = null; A.holding = false; if (A.scoped) setScope(false); sfx.swap(w); vm && vm.setWeapon(w); render();
   H.onSwap && H.onSwap(w);
 }
 const nextWeapon = () => select(ORDER[(ORDER.indexOf(A.cur) + 1) % ORDER.length]);

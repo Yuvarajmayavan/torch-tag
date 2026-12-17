@@ -12,5 +12,6 @@ Hosting: static files only (GitHub Pages). Multiplayer rooms use the free PeerJS
 ## Credits
 - 3D robots, drones and guns: Sci-Fi Essentials Kit and Ultimate Gun Pack by Quaternius (CC0)
 - Sci-fi sound effects: Kenney (CC0)
-- Gunshot sounds: "Bangs" by dklon, opengameart.org (CC-BY 3.0)
+- Gun, explosion, reload and foley sounds: original, made for Torch Tag (sources in assets/sfx/_src)
+- Body tracking models: MediaPipe Pose Landmarker lite and full (Google, Apache 2.0)
 - Body tracking: MediaPipe Pose Landmarker (Google, Apache 2.0), runs on the phone

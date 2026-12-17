@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { instance, envFor, quality } from './assets.js';
 import { settings } from './ui.js';
+import { sfx } from './audio.js';
 
 const V = THREE.Vector3;
 const MODEL = { rifle: ['Gun_Rifle', -Math.PI / 2, .78], shotgun: ['Gun_Shotgun', Math.PI / 2, .82], sniper: ['Gun_Sniper', -Math.PI / 2, 1.02] };
@@ -126,7 +127,7 @@ export function createViewmodel(canvas, opts = {}) {
   function eject() {
     if (!gun || q.fx < .8) return;
     const [r, l, mat] = SHELL[w], s = shells[hi++ % shells.length], pt = PORT[w];
-    s.m.material = mat; s.m.scale.set(l, r, r); s.t = 0; s.m.visible = true;
+    s.m.material = mat; s.m.scale.set(l, r, r); s.t = 0; s.m.visible = true; sfx.casing();
     s.m.position.set(pt[0], pt[1], pt[2]); gun.localToWorld(s.m.position);
     rig.getWorldQuaternion(tq); s.m.quaternion.copy(tq);
     s.v.set(1.1 + Math.random() * .5, 1 + Math.random() * .5, .15 + Math.random() * .2).applyQuaternion(tq);

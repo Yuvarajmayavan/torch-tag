@@ -100,7 +100,7 @@ function settingsSheet() {
    <div class="row"><button class="ghost f" id="rBlink">THIS PHONE BLINKS</button><button class="ghost f" id="rDetect">THIS PHONE AIMS</button></div>
    <div class="sec">HELP</div>
    <div class="row"><button class="ghost f" id="oHowS">HOW TO PLAY: SOLO</button><button class="ghost f" id="oHowM">MULTIPLAYER</button></div>
-   <details class="cred"><summary>CREDITS</summary>3D robots and guns by Quaternius (CC0). Sci-fi sounds by Kenney (CC0). Gunshot sounds "Bangs" by dklon (CC-BY 3.0, opengameart.org). Body tracking: MediaPipe Pose (Apache 2.0).</details>
+   <details class="cred"><summary>CREDITS</summary>3D robots and guns by Quaternius (CC0). Sci-fi sounds by Kenney (CC0). Gun and explosion sounds are original. Body tracking: MediaPipe Pose (Apache 2.0).</details>
    <p class="dim" style="font-size:11px;letter-spacing:.14em">TORCH TAG v${VERSION}</p>
    <button class="cta" style="width:100%" id="sDone">DONE</button>`);
   $('#oSnd').onchange = e => { settings.snd = e.target.checked; saveSettings(); };

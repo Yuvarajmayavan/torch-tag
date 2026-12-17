@@ -203,7 +203,7 @@ function spawn(type, yaw, dist) {
   if (T.boss) addShield(e, 600);
   else if (!T.kamikaze && G.wave >= 3 && Math.random() < .25 + G.wave * .02) addShield(e);
   scene.add(g, e.sh); G.enemies.push(e);
-  if (T.boss) { EL.boss.classList.add('on'); sfx.wave(); shake(); vib([60, 40, 120]); hud.banner('TITAN INCOMING', 'Break its shield, then aim for the head', 2400); }
+  if (T.boss) { EL.boss.classList.add('on'); sfx.wave(); shake(); vib([60, 40, 120]); hud.banner('TITAN INCOMING', 'Break its shield, then aim for the head', 2400, 'warn'); }
   return e;
 }
 function addShield(e, hp) {
@@ -237,7 +237,7 @@ function endOnce(e) {
 
 /* ---------- game ---------- */
 export async function startSolo(mode) {
-  document.body.dataset.mode = 'solo'; show('play'); hud.banner('LOADING', 'Getting robots ready…', 60000);
+  document.body.dataset.mode = 'solo'; show('play');
   if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) { try { await DeviceOrientationEvent.requestPermission(); } catch (e) { } }
   const [ok] = await Promise.all([cam.start(false), ...['Enemy_EyeDrone', 'Enemy_QuadShell', 'Enemy_Trilobite'].map(async n => { MODELS[n] = await loadModel(n); BOX[n] = BOX[n] || new THREE.Box3().setFromObject(MODELS[n].scene); })]);
   for (const T of Object.values(TYPES)) { const b = BOX[T.model]; T.top = b.max.y * T.scale; T.cy = (b.min.y + b.max.y) / 2 * T.scale; T.cz = (b.min.z + b.max.z) / 2 * T.scale; T.foot = Math.max(b.max.x - b.min.x, b.max.z - b.min.z) * T.scale; }
@@ -322,7 +322,8 @@ function update(dt, now) {
     if (!G.queue.length && !G.enemies.length && !G.dying.length) {
       G.state = 'break'; G.breakUntil = now + 6000; EL.boss.classList.remove('on');
       if (G.mode !== 'training') { hud.addItems(1, G.wave % 2 === 0 ? 1 : 0); G.hp = Math.min(100, G.hp + 15); hud.setHp(G.hp); }
-      hud.banner('WAVE ' + G.wave + ' CLEARED', G.mode === 'training' ? 'Next targets in 6s' : '+15 HP · +1 grenade' + (G.wave % 2 === 0 ? ' · +1 medkit' : ''), 3000); sfx.heal();
+      hud.banner('WAVE ' + G.wave + ' CLEARED', G.mode === 'training' ? 'Next targets in 6s' : 'Get ready for the next wave', 3000); sfx.heal();
+      if (G.mode !== 'training') { hud.notify('+15 HP', 'ok'); hud.notify('+1 GRENADE', 'ok'); if (G.wave % 2 === 0) hud.notify('+1 MEDKIT', 'ok'); }
     }
   }
   if (now > G.comboT) G.combo = 1;
@@ -425,7 +426,7 @@ function footsteps(e) {   // dust where a heavy foot comes down
   for (const f of e.feet) {
     f.bone.getWorldPosition(tmp2); const y = (tmp2.y - FLOOR) / e.T.scale;
     if (f.down && y > .055) f.down = false;
-    else if (!f.down && y < .035) { f.down = true; F.dust(tmp2, e.T.scale * .7); }
+    else if (!f.down && y < .035) { f.down = true; F.dust(tmp2, e.T.scale * .7); const d = tmp2.length(); if (d < 14) sfx.stomp(panOf(tmp2), Math.max(.2, 1 - d / 14) * (e.T.boss ? 2.2 : 1)); }
   }
 }
 function updateDying(e, dt) {
@@ -490,7 +491,7 @@ function damagePlayer(d, from) {
 const ray = { o: new V(), d: new V() }, rc = new V(), END = new V(), MUZ = new V();
 function raySphere(c, r) { rc.subVectors(c, ray.o); const b = rc.dot(ray.d); const q = rc.lengthSq() - b * b; if (b < 0 || q > r * r) return -1; return b - Math.sqrt(r * r - q); }
 function shoot(w) {
-  const Wp = W[w], n = Wp.pellets || 1; G.shots += 1; let any = false, killed = false, head = false, shieldHit = false;
+  const Wp = W[w], n = Wp.pellets || 1; G.shots += 1; let any = false, killed = false, head = false, shieldHit = false, body = false;
   camera.getWorldPosition(ray.o);
   const mz = hud.gunMuzzle(), muzzle = MUZ.set(mz.x, mz.y, .5).unproject(camera).sub(ray.o).normalize().multiplyScalar(.7).add(ray.o);
   G.flashL.position.copy(muzzle); G.flashL.intensity = Math.max(G.flashL.intensity, w === 'rifle' ? 3 : 5);   // muzzle flash lights up nearby robots
@@ -525,7 +526,7 @@ function shoot(w) {
       if (s.hp <= 0) { const sp = s.m.getWorldPosition(new V()); hit.g.remove(s.m); s.m.material.dispose(); hit.shield = null; F.glow.emit(sp, { life: .35, s0: 1, s1: 4, c: 0x66ccff, a0: .8 }); F.spark.emit(sp, 30, 8, 4, { color: 0x88d8ff }); hud.floatText(innerWidth / 2, innerHeight / 2 - 40, 'SHIELD DOWN', 'crit'); }
       continue;
     }
-    head = head || isHead;
+    head = head || isHead; body = true;
     hit.hp -= dmg; F.impact(end, isHead ? 'head' : 'metal'); hit.flash = 1; hit.hitT = performance.now(); sfx.metal(isHead ? 1 : .7);
     const heavy = w !== 'rifle' || isHead, big = hit.T.big ? 3 : 1;
     if (!hit.T.boss) { tmp.set(ray.d.x, 0, ray.d.z).normalize().multiplyScalar((w === 'shotgun' ? .1 : w === 'sniper' ? .35 : .06) / big); hit.g.position.add(tmp); hit.px += tmp.x; hit.pz += tmp.z; }   // knockback (not counted as walking)
@@ -535,7 +536,7 @@ function shoot(w) {
     else if (heavy && !hit.once && !hit.shots && !hit.T.boss && Math.random() < .6) onceAnim(hit, 'hit');
   }
   if (shieldHit) sfx.shieldHit(0);
-  if (any) { G.hits++; hud.hitMarker(killed ? 'kill' : head ? 'head' : 'hit'); }
+  if (any) { G.hits++; hud.hitMarker(killed ? 'kill' : head ? 'head' : (shieldHit && !body) ? 'shield' : 'hit'); if (killed) hud.kill('', { head }); }
 }
 function kill(e) {
   e.alive = false; e.dyingSet = true; G.kills++;
@@ -546,6 +547,7 @@ function kill(e) {
   if (e.shield) { e.g.remove(e.shield.m); e.shield.m.material.dispose(); e.shield = null; }
   if (e.T.kamikaze) { explode(tmp3.copy(e.g.position), .7, false); e.dyingSet = false; return; }   // released by the enemy sweep
   e.shots = 0; if (e.once) { e.once.a.fadeOut(.08); e.once = null; }
+  sfx.powerDown(panOf(e.g.position));
   const dur = onceAnim(e, 'die');
   e.dt = e.T.boss ? 2.6 : e.T.fly ? 1.3 : e.T.big ? Math.max(1.4, dur + .5) : Math.max(1, dur + .55); e.vy = 1.5; e.sparkT = 0;
   if (e.eye) e.eye.scale.setScalar(.01);
@@ -580,7 +582,7 @@ function explode(p, size = 1, player = false) {
     if (e.hp <= 0 && e.alive) { k++; kill(e); }
   }
   for (const b of BOLTS) if (b.on && b.m.position.distanceTo(p) < NADE.radius) dropBolt(b);
-  if (k) hud.hitMarker('kill');
+  if (k) { hud.hitMarker('kill'); hud.kill(k > 1 ? k + ' ROBOTS' : ''); }
   if (p.length() < 3 && G.mode !== 'training') damagePlayer(25, p);
 }
 

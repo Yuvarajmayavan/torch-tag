@@ -118,9 +118,9 @@ export const sfx = {
   metal: (vol = 1) => { cap('hit', 4); or(pick(['metal1', 'metal2', 'metal3'], 'metal'), { vol: .5 * vol, rate: 1.05, jit: .08, tag: 'hit' }); },
   shieldHit: (pan = 0) => or('shield', { vol: .35, pan, rate: 1.4 }),
   pin: () => or('pin', { vol: .75, jit: .04 }, () => tone(1900, 1300, .07, 'triangle', .1)),
-  hit: () => tone(2300, 2300, .045, 'sine', .14),
-  head: () => { tone(2900, 2900, .05, 'sine', .14); tone(3600, 3600, .05, 'sine', .1, .04); },
-  kill: () => [660, 990, 1320].forEach((f, i) => tone(f, f, .1, 'triangle', .12, i * .07)),
+  hit: () => { play('dryfire', { vol: .3, rate: 1.9, jit: .05 }); tone(2600, 1900, .035, 'triangle', .1); },
+  head: () => { play('dryfire', { vol: .35, rate: 2.2, jit: .03 }); tone(3200, 3200, .09, 'triangle', .12); tone(4200, 4200, .12, 'sine', .08, .03); },
+  kill: () => { play('blastSmall', { vol: .28, rate: 1.7, jit: .04 }); play('dryfire', { vol: .4, rate: 1.4 }); tone(880, 880, .08, 'triangle', .1, .02); tone(1320, 1320, .16, 'triangle', .09, .09); },
   hurt: () => or('hurt', { vol: .85, jit: .06 }, () => { noise(.22, .35, 700); tone(240, 70, .28, 'sawtooth', .14); }),
   die: () => or('die', { vol: .95, jit: .02 }, () => { tone(420, 40, 1, 'sawtooth', .18); noise(.8, .3, 400); }),
   // optional weapon name ('rifle' | 'shotgun' | 'sniper'); without it, the last gun fired
@@ -140,7 +140,13 @@ export const sfx = {
   swap: w => { if (GUNS[w]) curGun = w; stopMech(); or('draw', { vol: .75, jit: .04 }, () => tone(500, 800, .05, 'triangle', .06)); },
   beepFast: () => tone(1800, 1800, .03, 'square', .05),
   ui: () => play('ui', { vol: .25, rate: 1.5 }),
-  spawn: (pan = 0, vol = 1) => or('shield', { vol: .35 * vol, pan, rate: .7 })
+  spawn: (pan = 0, vol = 1) => or('shield', { vol: .35 * vol, pan, rate: .7 }),
+  // brass casing hitting the floor a moment after the shot
+  casing: () => { cap('foley', 4); play(pick(['metal1', 'metal2', 'metal3'], 'case'), { vol: .12, rate: 2.6, jit: .12, delay: .32 + Math.random() * .12, tag: 'foley' }); },
+  // heavy robot foot landing
+  stomp: (pan = 0, vol = 1) => { cap('foley', 4); play('blastSmall', { vol: .22 * vol, rate: .55, jit: .1, pan, lpf: 900, tag: 'foley' }); },
+  // robot powering down before it explodes
+  powerDown: (pan = 0) => { tone(520, 60, .7, 'sawtooth', .07); play('metal2', { vol: .35, rate: .6, pan }); }
 };
 // looping drone hum, volume follows the nearest drone
 let hum = null;

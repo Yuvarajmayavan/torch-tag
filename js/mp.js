@@ -5,7 +5,7 @@ import * as cam from './cam.js';
 import * as hud from './hud.js';
 import { W, NADE, ICON, arsenal } from './hud.js';
 import { $, esc, toast, show, settings, fmt, notice } from './ui.js';
-import { sfx, vib, ac } from './audio.js';
+import { sfx, vib, ac, HAPTIC } from './audio.js';
 import * as track from './track.js';
 
 const PREFIX = 'torchtag-v2-', MAXP = 8, RESPAWN = 5000, SHIELD = 2500;
@@ -255,7 +255,7 @@ async function startPlay() {
       else if (!lp && unknownTarget && Date.now() - unknownHintT > 3000) { unknownHintT = Date.now(); hud.feed('Unknown player: get their flash in view once to identify them'); }
     },
     onCook: () => { nadeSet = new Set(); $('#play').classList.add('nadegrid'); },
-    onNade: () => { $('#play').classList.remove('nadegrid'); scanNade(); send({ type: 'nade', to: [...nadeSet] }); sfx.boom(); vib(120); nadeSet = null; },
+    onNade: () => { $('#play').classList.remove('nadegrid'); scanNade(); send({ type: 'nade', to: [...nadeSet] }); sfx.boom(); vib(HAPTIC.nade); nadeSet = null; },
     onMed: () => send({ type: 'med' }),
     onScope: on => { cam.setZoom(on ? (arsenal.cur === 'sniper' ? 3 : 1.6) : 1); }
   });
