@@ -39,4 +39,19 @@ ok(track.flashOK('B', ...scr(1100, 360)), 'flash lock on an unseen player still 
 // second person overlapping at the same depth: shots in the overlap are refused
 T.update([person(640, 400), person(700, 395)], now + 83, 1280, 720, () => null);
 u = track.under(...scr(670, top + .3 * 400)); ok(!u && track.status.amb, 'two people side by side overlapping -> refused');
+// display box: eased toward the new position (no jump), hit tests unaffected
+T.tracks.length = 0; T.update([person(400, 400)], now + 500, 1280, 720, () => null);
+const tb = T.tracks[0], b0 = { ...track.drawBox(tb, now + 500) };
+T.update([person(460, 400)], now + 583, 1280, 720, () => null);
+const b1 = track.drawBox(tb, now + 600), want = tb.box.x0;
+ok(b1.x0 > b0.x0 && b1.x0 < want + 1e-9, 'drawn box glides toward the new position');
+// room messages: looks are checked on receive
+const A = await import('../js/appear.js');
+const F = new Float32Array(A.FLEN); for (let k = 0; k < A.NP; k++) { F[k * A.PW + (k % 27)] = .7; F[k * A.PW + 26] = .3; F[k * A.PW + 27] = .05; F[k * A.PW + 29] = -.4; F[k * A.PW + 30] = .1; } F[A.F_LEG] = 1.3; F[A.F_VIEW] = 1; F[A.F_REL] = .9; F[A.F_LUM] = -.2;
+const enc = A.encode({ p: [F, F], s: 1.1 }), dec = A.decode(JSON.parse(JSON.stringify(enc)));
+ok(dec && dec.p.length === 2 && Math.abs(dec.p[0][A.F_LEG] - 1.3) < .01 && Math.abs(dec.s - 1.1) < .01, 'look survives the network (encode -> JSON -> decode)');
+ok(A.decode({ ...enc, p: [enc.p[0].slice(1)] }) === null, 'look with a wrong length is refused');
+ok(A.decode({ ...enc, p: [enc.p[0].map((v, i) => i === 3 ? 999 : v)] }) === null, 'look with an out-of-range value is refused');
+ok(A.decode({ ...enc, p: Array(9).fill(enc.p[0]) }) === null, 'look with too many samples is refused');
+ok(A.decode({ v: 1, s: 100, n: 0, p: ['x'] }) === null && A.decode(null) === null, 'junk is refused');
 console.log(fails ? `${fails} FAILED` : 'all glue checks passed'); process.exit(fails ? 1 : 0);

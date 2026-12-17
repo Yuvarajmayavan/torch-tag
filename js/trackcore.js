@@ -524,7 +524,7 @@ export class Tracker {
     if (r && r.t.pid && r.t.pid !== id) return false;
     // the box touches a body that is not the one under the crosshair: the flash may be that body's phone
     for (const t of this.tracks) {
-      if ((r && t === r.t) || !this.fresh(t, now)) continue;
+      if ((r && t === r.t) || (!r && t.pid === id) || !this.fresh(t, now)) continue;   // crosshair just off the named body itself: fine
       const [dx, dy] = this.offset(t, now), h = hitShape(t.sh, x - dx, y - dy, true);
       if (h.m * t.u > -halfBox) return false;
     }

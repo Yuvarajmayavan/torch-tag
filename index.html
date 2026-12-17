@@ -214,6 +214,7 @@ body:not(.gfx-saver) #ldBar i::after{content:"";position:absolute;inset:0;backgr
 #ldErr{display:none;gap:10px;width:100%}#loader.err #ldErr{display:flex}#ldErr button{flex:1}
 #loader.err #ldBar i{background:var(--red)}#loader.err #ldMsg{color:#ff8095}
 </style>
+<link rel="stylesheet" href="css/mp.css">
 </head>
 <body data-screen="splash">
 <video id="cam" playsinline muted autoplay></video>
@@ -313,24 +314,27 @@ body:not(.gfx-saver) #ldBar i::after{content:"";position:absolute;inset:0;backgr
 <section id="lobby" class="screen">
  <div class="wrap">
   <div class="lhead"><button class="icon-b" id="bLeave" aria-label="Leave room"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="lMode">BATTLE ROYALE</h2><span class="cnt" id="lCount">1 / 8</span></div>
-  <div class="lsteps" id="lSteps"><span class="on">1 · SHARE CODE</span><span>2 · EVERYONE ARMS</span><span>3 · HOST STARTS</span></div>
+  <div class="lsteps" id="lSteps"><span class="on">1 · CODE</span><span>2 · 📷 ARM · 👤 SCAN</span><span>3 · ▶ START</span></div>
   <div class="lcols"><div class="lc">
-  <div class="card brk codebox"><span class="k">ROOM CODE</span><div class="c" id="lCode">----</div><button class="ghost" id="bShare">SHARE INVITE LINK</button></div>
-  <div class="card"><div id="lPlayers" class="ffa"></div><button class="ghost" id="bSwitch">SWITCH TEAM</button></div>
+  <div class="card brk codebox"><span class="k">ROOM CODE</span><div class="c" id="lCode">----</div><button class="ghost" id="bShare">🔗 INVITE</button></div>
+  <div class="card"><div id="lPlayers" class="ffa"></div><button class="ghost" id="bSwitch">⇄ TEAM</button></div>
   </div><div class="lc">
   <div class="card setgrid" id="lSet">
-   <div class="row"><b class="d f">MATCH SETTINGS</b><span class="dim" id="lSetNote"></span></div>
+   <div class="row"><b class="d f">SETTINGS</b><span class="dim" id="lSetNote"></span></div>
    <label>MODE</label><div class="seg" data-k="mode"><button data-v="royale">Battle Royale</button><button data-v="team">Team Battle</button></div>
    <label>LIVES</label><div class="seg" data-k="lives"><button data-v="1">1 life</button><button data-v="3">3 lives</button><button data-v="0">Unlimited</button></div>
    <label>TIME LIMIT</label><div class="seg" data-k="dur"><button data-v="180">3 min</button><button data-v="300">5 min</button><button data-v="600">10 min</button></div>
-   <label>FLASH SIGNAL</label><div class="seg" data-k="chip"><button data-v="150">Normal</button><button data-v="220">Slow (older phones)</button></div>
+   <label>FLASH</label><div class="seg" data-k="chip"><button data-v="150">Fast</button><button data-v="220">Slow · old phones</button></div>
   </div>
-  <button id="bReady" class="cta">ARM CAMERA &amp; FLASH</button>
+  <button id="bReady" class="cta">📷 ARM</button>
+  <div class="lscanh" id="lScanHint" style="display:none"><b>👤 SCAN</b><span>📷 on a card = scan them</span><span>📷 ME = phone propped, stand back</span></div>
   <div class="lstat"><span id="lReadyN"></span><span id="lTrk"></span><span id="lSync"></span></div>
-  <button id="bStart" class="cta">START MATCH</button>
-  <div class="dim" id="lWait" style="text-align:center">Waiting for the host to start…</div>
+  <button id="bStart" class="cta">▶ START</button>
+  <div class="dim" id="lWait" style="text-align:center">⏳ HOST STARTS</div>
   </div></div>
  </div>
+ <!-- lobby scan: camera view + one step word (js/mp.js scanUi) -->
+ <div id="scanOv" aria-live="polite"><div class="sframe"></div><div class="sbox"><b id="scanWho"></b><div id="scanStep"></div><div class="sbar"><i id="scanBar"></i></div><button class="ghost" id="bScanX" aria-label="Stop scan">✗</button><button class="ghost" id="bNotMe" style="display:none">✗ NOT ME</button></div></div>
 </section>
 
 <!-- ============ PLAY (landscape 2-thumb HUD, solo + multiplayer) ============ -->
