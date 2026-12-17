@@ -4,7 +4,7 @@
 const VERSION = 'tt-v7.0.0';
 // the page and every script/style it loads, so the game opens offline after one visit (all are revalidated online)
 const CORE = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg', 'css/mp.css',
-  'js/app.js', 'js/appear.js', 'js/assets.js', 'js/audio.js', 'js/cam.js', 'js/detect.js', 'js/enrol.js', 'js/fx.js', 'js/gun3d.js',
+  'js/app.js', 'js/appear.js', 'js/assets.js', 'js/audio.js', 'js/cam.js', 'js/decals.js', 'js/detect.js', 'js/enrol.js', 'js/fx.js', 'js/gun3d.js',
   'js/hud.js', 'js/layout.js', 'js/mp.js', 'js/orient.js', 'js/pace.js', 'js/solo.js', 'js/track.js', 'js/trackcore.js', 'js/ui.js',
   'js/warm.js', 'js/zones.js'];
 // music (assets/music, 0.5-0.9 MB each) and sounds are cached when first played (cache-first below), not precached

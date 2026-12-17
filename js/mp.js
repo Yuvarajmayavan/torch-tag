@@ -7,6 +7,7 @@ import { W, NADE, ICON, arsenal } from './hud.js';
 import { $, esc, toast, show, settings, fmt, notice } from './ui.js';
 import { sfx, vib, ac, HAPTIC, music } from './audio.js';
 import * as track from './track.js';
+import { mpMarks } from './decals.js';
 import * as enrol from './enrol.js';
 import { decode as decodeLook, encode as encodeLook, addLive } from './appear.js';
 
@@ -345,7 +346,7 @@ async function startPlay() {
     onFire: w => {
       fireCheck();
       const lp = lock && P()[lock], hit = lp && !friendly(lp) && (lockSrc === 'body' || w !== 'sniper' || lockScore >= .7);
-      if (hit) send({ type: 'shot', to: lock, w, z: lockZone });
+      if (hit) { send({ type: 'shot', to: lock, w, z: lockZone }); const u = track.under(innerWidth / 2, innerHeight / 2); if (u && u.t.pid === lock) mpMarks.add(u.t, innerWidth / 2, innerHeight / 2, w, u.zone); }
       else if (!lp && unknownTarget && Date.now() - unknownHintT > 3000) { unknownHintT = Date.now(); hud.feed('? · 🔦'); }
       // let the others hear it (the one aimed at hears it loud); at most ~9 a second
       const t = performance.now(); if (t - fireT > 110) { fireT = t; send({ type: 'fire', w, to: lp ? lock : null }); }
@@ -360,6 +361,7 @@ async function startPlay() {
     others: () => Object.values(P()).filter(p => p.id !== S.me && p.alive).map(p => ({ id: p.id, slot: p.slot })),
     looks: lookList,
     onLearn: (id, F) => { const e = encodeLook({ p: [F], s: 1 }); if (e) send({ type: 'learn', id, p: e.p[0] }); } });
+  mpMarks.use(track, settings.gfx);
   clearInterval(hudT); hudT = setInterval(hudLoop, 90);
   cancelAnimationFrame(drawRaf); let fr = 0;
   const draw = () => { drawRaf = requestAnimationFrame(draw); if (settings.gfx === 'saver' && (fr++ & 1)) return; drawTracks(lastU); };
@@ -367,6 +369,7 @@ async function startPlay() {
 }
 let lastU = null;
 function endPlay() {
+  mpMarks.clear();
   const st = S.st, w = st && st.winner, m = me();
   const won = !!(w && m && (w.team != null ? m.team === w.team : w.id === S.me));
   if (w) (won ? sfx.victory : sfx.defeat)(); else { music.stop(1); sfx.heartbeat(false); }   // draw: no stinger
@@ -445,6 +448,7 @@ function drawTracks(u) {
     x.font = '700 13px "Chakra Petch", sans-serif'; const label = p ? p.name : '?';
     const tw = x.measureText(label).width + 12; x.fillStyle = 'rgba(0,0,0,.6)'; x.fillRect(x0, y0 - 22, tw, 18); x.fillStyle = col; x.fillText(label, x0 + 6, y0 - 8);
   }
+  mpMarks.draw(x, now);   // bullet burns on the people hit
 }
 const video = cam.video;
 function aliveCount() { return Object.values(P()).filter(p => !p.out).length; }
@@ -485,7 +489,7 @@ function onEv(ev) {
   if (ev.from === S.me) {
     if (ev.k === 'hit') { hud.hitMarker(ev.z === 'head' ? 'head' : 'hit'); hud.floatText(innerWidth / 2 + 30, innerHeight / 2 - 30, ev.d, ev.z === 'head' ? 'crit' : ev.z === 'legs' ? 'low' : ''); }
     if (ev.k === 'kill') { hud.hitMarker('kill'); hud.kill(P()[ev.to]?.name || '', { head: ev.z === 'head' }); if (ev.out) hud.banner('ELIMINATED', esc(P()[ev.to]?.name || ''), 1300); }
-    if (ev.k === 'block') { sfx.block(); hud.hitMarker('shield'); hud.notify(`🛡 ${P()[ev.to]?.name || '?'}`, 'warn'); }
+    if (ev.k === 'block') { mpMarks.block(ev.to); sfx.block(); hud.hitMarker('shield'); hud.notify(`🛡 ${P()[ev.to]?.name || '?'}`, 'warn'); }
     if (ev.k === 'boom') hud.notify(ev.n ? `💥 ×${ev.n}` : '💥 ✗', ev.n ? 'ok' : '');
   }
 }

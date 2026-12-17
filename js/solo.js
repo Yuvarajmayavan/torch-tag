@@ -8,12 +8,14 @@ import { loadModel, envFor, quality } from './assets.js';
 import { $, settings, store, show, toast, loadingOn } from './ui.js';
 import { sfx, vib, humLevel, music } from './audio.js';
 import { createFX, makeTextures, TX } from './fx.js';
+import { createDecals } from './decals.js';
 import { createPacer } from './pace.js';
 import { createOrient } from './orient.js';
 import { prewarm } from './warm.js';
 
 let R, scene, camera, rig, raf = 0, G = null, F = null, paused = false, grid = null, Q = quality('balanced'), PC = null, warmed = false, hiddenStop = false;
 const ORI = createOrient();
+let D = null;   // bullet marks on robots, shields and the floor (decals.js)
 const V = THREE.Vector3, tmp = new V(), tmp2 = new V(), tmp3 = new V(), FWD = new V(0, 0, -1), WHITE = new THREE.Color(1, 1, 1), GOLD = new THREE.Color(1, .78, .3), CYAN = new THREE.Color(0x4fd0ff), HOT = new THREE.Color(0xff5a14);
 const EYE = 1.5, FLOOR = -EYE;
 const MODELS = {}, BOX = {}, POOL = {};
@@ -121,7 +123,7 @@ const tmpC = new THREE.Color();
 const EL = {};
 async function init3d() {
   makeTextures(); makeGeo(); Q = quality(settings.gfx);
-  if (R) { R.setPixelRatio(Q.dpr); F.fx = Q.fx; resize(); newPacer(); return; }
+  if (R) { R.setPixelRatio(Q.dpr); F.fx = Q.fx; D.setLevel(settings.gfx); resize(); newPacer(); return; }
   for (const id of ['tLeft', 'tWave', 'tScore', 'combo', 'cam', 'dmgdir', 'boss', 'bossf']) EL[id] = $('#' + id);
   R = new THREE.WebGLRenderer({ canvas: $('#three'), alpha: true, antialias: Q.aa, powerPreference: 'default' });
   R.setPixelRatio(Q.dpr); R.outputColorSpace = THREE.SRGBColorSpace; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.1; R.autoClear = false;
@@ -134,6 +136,7 @@ async function init3d() {
   const rim = new THREE.DirectionalLight(0x9fd4ff, 1.5); rim.position.set(-2, 5, -12); camera.add(rim); camera.add(rim.target);
   makeMats(); makeBolts();
   F = createFX(scene, FLOOR); F.fx = Q.fx;
+  D = createDecals(scene, F, settings.gfx);   // updated, cleared and warmed with F; drawn from scene.onBeforeRender
   G = { flashL: new THREE.PointLight(0xffb060, 0, 40, 1.6) }; scene.add(G.flashL);
   grid = new THREE.GridHelper(120, 60, 0x2ef2ff, 0x1d3550); grid.position.y = FLOOR; grid.material.transparent = true; grid.material.opacity = .3; scene.add(grid);
   addEventListener('resize', resize); resize(); newPacer();
@@ -240,7 +243,7 @@ function needFor(list) {
 }
 function release(e) {
   if (e.released) return; e.released = true;           // an enemy can sit in both lists for one frame after a kill
-  scene.remove(e.g, e.sh);
+  scene.remove(e.g, e.sh); D.clearFor(e.model);
   dropShield(e);
   const pool = poolOf(e.type); if (pool.length < 12) pool.push(e.b);
 }
@@ -316,6 +319,7 @@ async function warmUp(vm) {
   // 2) one of everything in front of the camera: compile every shader, upload every texture
   const hold = new THREE.Group(); scene.add(hold); let i = 0;
   for (const t in PREBUILD) { const b = poolOf(t)[0]; resetBody(b); b.model.scale.setScalar(TYPES[t].scale); b.g.position.set((i++ - 2) * 2.5, FLOOR, -9); b.sh.position.set(b.g.position.x, FLOOR + .01, -9); hold.add(b.g, b.sh); const m = shieldMesh(b); m.scale.setScalar(1.5); m.position.set(0, 1, 0); b.g.add(m); }
+  for (const t in PREBUILD) D.prepare(poolOf(t)[0].model);   // skinning tables for exact bullet-hole placement
   const bolt = takeBolt(false), bolt2 = takeBolt(true); bolt.m.position.set(0, 0, -5); bolt2.m.position.set(1, 0, -5);
   const nade = nadeObj(); nade.m.position.set(-1, 0, -4); scene.add(nade.m);
   const jobs = [{ scene, camera }];
@@ -675,17 +679,18 @@ function shoot(w) {
       if (w === 'sniper') { tmp.copy(end).sub(muzzle).normalize().add(muzzle); F.streak.trail(tmp, end, { w: .012, life: .5 }); F.streak.tracer(muzzle, end, { speed: 600, w: .012, tail: 8, c: 0xfff0c0 }); }
       else F.streak.tracer(muzzle, end, { speed: w === 'shotgun' ? 220 : 280, w: w === 'shotgun' ? .006 : .008, tail: w === 'shotgun' ? 2.5 : 3.5 });
     }
-    if (floorT < 1e9) { if (i < 4) { F.dust(end, w === 'sniper' ? 1.2 : .6); F.spark.emit(end, 3, 3, 2, { life: .3 }); } continue; }
+    if (floorT < 1e9) { if (i < 3) D.ground(end, w, 1, ray.d); if (i < 4) { F.dust(end, w === 'sniper' ? 1.2 : .6); F.spark.emit(end, 3, 3, 2, { life: .3 }); } continue; }
     if (bolt) { dropBolt(bolt); F.spark.emit(end, 10, 4, 2, { color: 0xff6080 }); F.glow.emit(end, { life: .15, s0: .5, s1: 1.2, c: 0xff6080 }); addScore(10); any = true; continue; }
     if (!hit) continue;
     any = true;
     let dmg = Wp.solo * ZONE[zone]; if (w === 'shotgun' && best > 12) dmg *= .5;
     if (onShield) {
-      const s = hit.shield; s.hp -= dmg; s.flash = 1; shieldHit = true; F.impact(end, 'shield');
+      const s = hit.shield; s.hp -= dmg; s.flash = 1; shieldHit = true; F.impact(end, 'shield'); D.hit(s.m, end, null, w, { shield: true });
       if (s.hp <= 0) { const sp = s.m.getWorldPosition(tmp2); dropShield(hit); F.glow.emit(sp, { life: .35, s0: 1, s1: 4, c: 0x66ccff, a0: .8 }); F.spark.emit(sp, 30, 8, 4, { color: 0x88d8ff }); hud.floatText(innerWidth / 2, innerHeight / 2 - 40, 'SHIELD DOWN', 'crit'); }
       continue;
     }
     head = head || isHead; body = true;
+    D.hit(hit.model, end, null, w, { robot: true, head: isHead, dir: ray.d, origin: ray.o });   // bullet hole on the armour, exact spot on the skinned mesh
     hit.hp -= dmg; F.impact(end, isHead ? 'head' : 'metal', ray.d); hit.flash = 1; hit.flashC = isHead ? GOLD : WHITE; hit.punch = 1; hit.hitT = performance.now(); hit.lagT = hit.hitT + 380; sfx.metal(isHead ? 1 : .7);
     const heavy = w !== 'rifle' || isHead, big = hit.T.big ? 3 : 1;
     if (!hit.T.boss) { tmp.set(ray.d.x, 0, ray.d.z).normalize().multiplyScalar((w === 'shotgun' ? .1 : w === 'sniper' ? .35 : .06) / big); hit.g.position.add(tmp); hit.px += tmp.x; hit.pz += tmp.z; }   // knockback (not counted as walking)
@@ -744,7 +749,7 @@ function explode(p, size = 1, player = false) {
     const d = c.distanceTo(p); if (d > NADE.radius + (e.T.boss ? 3 : 0)) continue;
     const dmg = NADE.solo * (1 - d / (NADE.radius + 3));
     if (e.shield) { e.shield.hp -= dmg; e.shield.flash = 1; if (e.shield.hp <= 0) dropShield(e); continue; }
-    e.hp -= dmg; e.hitT = performance.now(); e.flash = 1; e.flv += 2 / (e.T.big ? 3 : 1);
+    e.hp -= dmg; e.hitT = performance.now(); e.flash = 1; e.flv += 2 / (e.T.big ? 3 : 1); D.hit(e.model, null, null, 'nade', { robot: true, origin: p });
     if (e.hp <= 0 && e.alive) { k++; kill(e); }
   }
   for (const b of BOLTS) if (b.on && b.m.position.distanceTo(p) < NADE.radius) dropBolt(b);
