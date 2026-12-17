@@ -147,7 +147,9 @@ async function startSoloMode(g) {
     if (document.body.classList.contains('nocam')) setTimeout(() => hud.notify('NO CAMERA · PLAYING IN A 3D ROOM', 'warn', 3500), 600);
   } catch (e) {
     console.warn(e);
-    L.fail('Could not load the game. Check your internet and try again.', () => startSoloMode(g), () => { try { solo && solo.stopSolo(); } catch (x) { } cam.stop(); show('modes'); });
+    const gl = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (x) { return false; } })();
+    const why = String(e && e.message || e || '').slice(0, 90);
+    L.fail(gl ? 'Could not load the game. Check your internet and try again.' + (why ? ' (' + why + ')' : '') : 'This browser cannot show 3D graphics. Open the game in Chrome with hardware acceleration on.', () => startSoloMode(g), () => { try { solo && solo.stopSolo(); } catch (x) { } cam.stop(); show('modes'); });
   }
 }
 
