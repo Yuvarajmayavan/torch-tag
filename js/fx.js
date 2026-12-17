@@ -157,13 +157,15 @@ class Debris {
     }
     scene.add(this.mesh);
   }
-  emit(p, n, size = 1) {
-    const s = Math.sqrt(size);
+  // o.dir (unit vector): chips fly mostly that way (e.g. off a plate along the reflected bullet)
+  emit(p, n, size = 1, o = null) {
+    const s = Math.sqrt(size), dir = o && o.dir;
     for (let k = 0; k < n; k++) {
       const i = this.i++ % this.n, d = this.p[i];
       if (!d.on) { d.on = true; this.live++; }
       d.t = 0; d.life = 1.1 + Math.random() * .8; d.pos.copy(p);
-      d.v.set(rnd() * 10, 3 + Math.random() * 6, rnd() * 10).multiplyScalar(s);
+      if (dir) d.v.set(dir.x * 5 + rnd() * 3, dir.y * 5 + 1.5 + Math.random() * 2.5, dir.z * 5 + rnd() * 3).multiplyScalar((.6 + Math.random() * .6) * Math.max(.5, s));
+      else d.v.set(rnd() * 10, 3 + Math.random() * 6, rnd() * 10).multiplyScalar(s);
       d.rot.set(Math.random() * 6, Math.random() * 6, Math.random() * 6); d.w.set(rnd() * 22, rnd() * 22, rnd() * 22);
       const plate = Math.random() < .5;   // mix of flat plates and chunky bits
       d.sz.set(.05 + Math.random() * .12, plate ? .015 + Math.random() * .02 : .04 + Math.random() * .07, .05 + Math.random() * .12).multiplyScalar(s);
@@ -313,7 +315,9 @@ export function createFX(scene, floorY) {
   };
   F.spark.floor = floorY;
   const P = new V(), VV = new V();
-  F.update = dt => { F.fire.update(dt); F.smoke.update(dt); F.glow.update(dt); F.spark.update(dt); F.debris.update(dt, F.floor); F.streak.update(dt); F.beam.update(dt); F.ring.update(dt); F.scorch.update(dt); };
+  // F.marks: the bullet-mark system from decals.js (createDecals sets it), updated and cleared with the effects
+  F.marks = null;
+  F.update = dt => { F.fire.update(dt); F.smoke.update(dt); F.glow.update(dt); F.spark.update(dt); F.debris.update(dt, F.floor); F.streak.update(dt); F.beam.update(dt); F.ring.update(dt); F.scorch.update(dt); if (F.marks) F.marks.update(dt); };
   // loading-time warm-up: put one of every effect on screen so the first real explosion draws with everything ready
   F.warm = on => {
     if (!on) return;
@@ -321,9 +325,10 @@ export function createFX(scene, floorY) {
     F.fire.emit(P, { life: 1, s0: .2, s1: .2 }); F.smoke.emit(P, { life: 1, s0: .2, s1: .2 }); F.glow.emit(P, { life: 1, s0: .2, s1: .2 });
     F.spark.emit(P, 4, 1, 1); F.debris.emit(P, 2, .3); VV.set(0, 0, -8); F.streak.tracer(P, VV); F.streak.trail(P, VV);
     P.y = F.floor; F.beam.emit(P, .3, 1); F.ring.emit(P, .5); F.scorch.emit(P, .5);
+    if (F.marks) F.marks.warm(true);
     F.update(.001);
   };
-  F.clear = () => { F.fire.clear(); F.smoke.clear(); F.glow.clear(); F.spark.clear(); F.debris.clear(); F.streak.clear(); F.beam.clear(); F.ring.clear(); F.scorch.clear(); };
+  F.clear = () => { F.fire.clear(); F.smoke.clear(); F.glow.clear(); F.spark.clear(); F.debris.clear(); F.streak.clear(); F.beam.clear(); F.ring.clear(); F.scorch.clear(); if (F.marks) F.marks.clear(); };
   // big explosion: flash, white-hot fireball cooling to red, sooty smoke column, embers, debris, floor ring + scorch
   F.explode = (p, size = 1) => {
     const q = F.fx;
@@ -346,7 +351,8 @@ export function createFX(scene, floorY) {
     if (p.y < F.floor + 2.6 * size) {
       P.set(p.x, F.floor + .02, p.z);
       F.ring.emit(P, 5.5 * size, { life: .5, grow: 1, c: 0xffb060, a0: .9 });
-      if (q >= .8) { P.y = F.floor + .015; F.scorch.emit(P, 2.2 * size, { life: 4, a0: .85 }); }
+      if (F.marks) F.marks.ground(P, 'nade', size);                         // lasting scorch with glowing embers (pooled with the bullet marks)
+      else if (q >= .8) { P.y = F.floor + .015; F.scorch.emit(P, 2.2 * size, { life: 4, a0: .85 }); }
     }
   };
   // a bullet hitting armour. dir = the bullet's direction: sparks ricochet back off the plate toward the shooter,
