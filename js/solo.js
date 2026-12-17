@@ -86,7 +86,7 @@ function sampleLight(now) {
     let r = 0, g = 0, b = 0; for (let i = 0; i < 256; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
     r /= 16320; g /= 16320; b /= 16320; const lum = .2126 * r + .7152 * g + .0722 * b, mx = Math.max(r, g, b, .01);
     if (!(lum >= 0)) return;
-    LE.k = Math.max(.6, Math.min(1.45, .62 + lum * 1.25));          // dim room -> darker robots, bright room -> brighter
+    LE.k = Math.max(.6, Math.min(1.4, .45 + lum * 1.1));            // mid-grey picture = 1; dim room -> darker robots, bright -> brighter
     LE.tint.setRGB(.6 + .4 * r / mx, .6 + .4 * g / mx, .6 + .4 * b / mx); LE.ok = true;   // gentle colour cast (warm indoor light, daylight...)
   } catch (e) { LE.ok = false; }
 }
