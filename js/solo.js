@@ -169,12 +169,12 @@ export async function startSolo(mode) {
     onMed: () => { G.hp = Math.min(100, G.hp + 50); hud.setHp(G.hp); }, onScope: on => { G.fovT = on ? (arsenal.cur === 'sniper' ? 22 : 48) : 65; },
     onSwap: () => { G.fovT = 65; }
   });
-  G.fovT = 65; hud.setHp(100); $('#tScore').textContent = '0'; $('#tMode').textContent = mode === 'training' ? 'TRAINING' : 'SURVIVAL';
+  G.fovT = 65; hud.setHp(100); $('#tScore').textContent = '0';
   setTimeout(() => { if (ori.ok) recenter(); }, 600);
   clk = new THREE.Clock(); cancelAnimationFrame(raf); frame();
 }
-export function stopSolo() { cancelAnimationFrame(raf); raf = 0; if (G) { clearScene(); G.over = true; } hud.cancelActions(); $('#boss').classList.remove('on'); }
-export function setPaused(p) { paused = p; $('#pause').classList.toggle('on', p); if (!p && clk) clk.getDelta(); }
+export function stopSolo() { hud.stopGun(); cancelAnimationFrame(raf); raf = 0; if (G) { clearScene(); G.over = true; } hud.cancelActions(); $('#boss').classList.remove('on'); }
+export function setPaused(p) { paused = p; $('#pause').classList.toggle('on', p); if (p && G) { $('#pKind').textContent = 'SOLO'; $('#pTitle').textContent = 'PAUSED'; $('#pSub').textContent = (G.mode === 'training' ? 'TRAINING' : 'SURVIVAL') + ' · WAVE ' + Math.max(1, G.wave) + ' · SCORE ' + G.score.toLocaleString(); } if (!p && clk) clk.getDelta(); }
 export const isPaused = () => paused;
 function clearScene() {
   if (!G || !G.enemies) return;
@@ -307,7 +307,7 @@ function raySphere(c, r) { tmp2.subVectors(c, ray.o); const b = tmp2.dot(ray.d);
 function shoot(w) {
   const Wp = W[w], n = Wp.pellets || 1; G.shots += 1; let any = false, killed = false, head = false;
   camera.getWorldPosition(ray.o);
-  const muzzle = new V(.22, -.25, -.7); camera.localToWorld(muzzle);
+  const mz = hud.gunMuzzle(), muzzle = new V(mz.x, mz.y, .5).unproject(camera).sub(ray.o).normalize().multiplyScalar(.7).add(ray.o);
   for (let i = 0; i < n; i++) {
     const spr = Wp.spread * (arsenal.scoped ? .35 : 1);
     ray.d.set((Math.random() - .5) * 2 * spr, (Math.random() - .5) * 2 * spr, -1).normalize().transformDirection(camera.matrixWorld);
@@ -377,18 +377,14 @@ function explode(p, player, size = 1) {
 }
 
 /* ---------- overlays: edge arrows, radar, enemy bars ---------- */
-const edges = [], bars = [];
+const edges = [], bars = [], marks = [];
 function pool(arr, cls, parent) { return i => { if (!arr[i]) { const d = document.createElement('div'); d.className = cls; $(parent).appendChild(d); arr[i] = d; } return arr[i]; }; }
-const edgeEl = pool(edges, 'edge', '#edges'), barEl = pool(bars, 'ebar', '#edges');
+const edgeEl = pool(edges, 'edge', '#edges'), barEl = pool(bars, 'ebar', '#edges'), markEl = pool(marks, 'mark', '#edges');
 function overlays() {
   const W2 = innerWidth / 2, H2 = innerHeight / 2, now = performance.now(); let ei = 0, bi = 0;
-  const rc = $('#radar'), x = rc.getContext('2d'), rs = rc.width = rc.height = 180; x.clearRect(0, 0, rs, rs);
-  const yaw = camYaw();
-  x.strokeStyle = 'rgba(46,242,255,.35)'; x.lineWidth = 2; [30, 60, 88].forEach(r => { x.beginPath(); x.arc(90, 90, r, 0, 7); x.stroke(); });
-  x.fillStyle = 'rgba(46,242,255,.18)'; x.beginPath(); x.moveTo(90, 90); x.arc(90, 90, 88, -Math.PI / 2 - .55, -Math.PI / 2 + .55); x.fill();
+  let mi = 0;
   for (const e of G.enemies) {
-    const p = e.g.position, a = Math.atan2(-p.x, -p.z) - yaw, dist = Math.hypot(p.x, p.z), r = Math.min(86, dist / 40 * 88);
-    x.fillStyle = e.T.boss ? '#ffb627' : e.T.kamikaze ? '#ff8a1f' : '#ff3b5c'; x.beginPath(); x.arc(90 - Math.sin(a) * r, 90 - Math.cos(a) * r, e.T.boss ? 8 : 5, 0, 7); x.fill();
+    const p = e.g.position, dist = Math.hypot(p.x, p.z);
     const c = tmp.copy(p); if (!e.T.fly) c.y += 1.2 * e.g.scale.y; const s = c.project(camera);
     const on = s.z < 1 && Math.abs(s.x) < .95 && Math.abs(s.y) < .95;
     if (!on && ei < 14) {
@@ -397,14 +393,16 @@ function overlays() {
       const el = edgeEl(ei++); el.style.display = 'block'; el.style.transform = `translate(${W2 + Math.cos(ang) * k}px,${H2 + Math.sin(ang) * k}px) rotate(${ang}rad)`;
       el.style.setProperty('--c', e.T.boss ? '#ffb627' : e.T.kamikaze ? '#ff8a1f' : '#ff3b5c'); el.style.opacity = Math.max(.35, 1 - dist / 40);
     }
-    if (on && (now - e.hitT < 2500 || e.T.big) && !e.T.boss && bi < 12) {
-      const tp = tmp.copy(p); tp.y += (e.T.fly ? .5 : 2.5 * e.g.scale.y); const q = tp.project(camera);
-      const el = barEl(bi++); el.style.display = 'block'; el.style.transform = `translate(${(q.x + 1) * W2}px,${(1 - q.y) * H2}px)`; el.style.setProperty('--p', Math.max(0, e.hp / e.max));
+    if (on) {
+      const tp = tmp.copy(p); tp.y += (e.T.fly ? .55 : 2.45 * e.g.scale.y); const q = tp.project(camera), sx = (q.x + 1) * W2, sy = (1 - q.y) * H2;
+      if (mi < 16) { const m = markEl(mi++); m.style.display = 'block'; m.style.transform = `translate(${sx}px,${sy}px)`; }
+      if ((now - e.hitT < 2500 || e.T.big) && !e.T.boss && bi < 12) { const el = barEl(bi++); el.style.display = 'block'; el.style.transform = `translate(${sx}px,${sy - 6}px)`; el.style.setProperty('--p', Math.max(0, e.hp / e.max)); }
     }
     if (e.T.boss) $('#bossf').style.width = Math.max(0, e.hp / e.max * 100) + '%';
   }
   for (let i = ei; i < edges.length; i++) edges[i].style.display = 'none';
   for (let i = bi; i < bars.length; i++) bars[i].style.display = 'none';
+  for (let i = mi; i < marks.length; i++) marks[i].style.display = 'none';
   // damage direction
   G.dirs = G.dirs.filter(d => now - d.t < 900);
   $('#dmgdir').innerHTML = G.dirs.map(d => `<i style="transform:rotate(${-d.a}rad);opacity:${1 - (now - d.t) / 900}"></i>`).join('');
@@ -417,5 +415,5 @@ function gameOver() {
   const acc = G.shots ? Math.round(G.hits / G.shots * 100) : 0;
   $('#oTitle').textContent = nb ? 'NEW HIGH SCORE' : 'YOU WERE TAKEN DOWN';
   $('#oStats').innerHTML = [['Score', G.score.toLocaleString()], ['Wave', G.wave], ['Kills', G.kills], ['Accuracy', acc + '%'], ['Best', Math.max(best.score, G.score).toLocaleString()]].map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('');
-  setTimeout(() => { cancelAnimationFrame(raf); show('over'); }, 1400);
+  setTimeout(() => { cancelAnimationFrame(raf); hud.stopGun(); show('over'); }, 1400);
 }

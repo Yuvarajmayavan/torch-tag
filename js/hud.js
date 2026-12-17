@@ -1,5 +1,5 @@
-// Weapons + the shared on-screen controls used by solo and multiplayer.
-import { $, $$ } from './ui.js';
+// Weapons + the shared 2-thumb controls used by solo and multiplayer (landscape).
+import { $, settings, saveSettings } from './ui.js';
 import { sfx, vib, ac } from './audio.js';
 
 export const W = {
@@ -10,32 +10,36 @@ export const W = {
 export const ORDER = ['rifle', 'shotgun', 'sniper'];
 export const NADE = { mp: 60, solo: 130, radius: 6.5, fuse: 1500 };
 export const MED = { heal: 50, time: 2500 };
-
 export const ICON = {
   rifle: '<svg viewBox="0 0 120 40"><path d="M4 16h14l4-4h40l2-4h10v4h30v6h8v5H86l-4 4H70l-6 13H52l4-13H40l-3 6H25l3-6h-8l-4 4H4z" fill="currentColor"/></svg>',
   shotgun: '<svg viewBox="0 0 120 40"><path d="M3 18h12l6-5h30v-3h62v8h4v5H70l-3 3H56l-8 13H36l7-13H22l-6 5H3z" fill="currentColor"/><rect x="58" y="20" width="22" height="5" rx="2" fill="currentColor"/></svg>',
-  sniper: '<svg viewBox="0 0 120 40"><path d="M2 20h10l6-5h22v-2h4v2h70v5h4v4H72l-3 3H60l-6 12H44l5-12H30l-5 4H2z" fill="currentColor"/><rect x="40" y="5" width="28" height="7" rx="3" fill="currentColor"/><rect x="47" y="12" width="3" height="4" fill="currentColor"/><rect x="58" y="12" width="3" height="4" fill="currentColor"/></svg>',
-  nade: '<svg viewBox="0 0 40 40"><ellipse cx="20" cy="24" rx="11" ry="12" fill="currentColor"/><rect x="15" y="8" width="10" height="7" rx="2" fill="currentColor"/><path d="M25 10q8-2 7 8" stroke="currentColor" stroke-width="2.5" fill="none"/><path d="M11 22h18M11 28h18M20 13v22" stroke="#0007" stroke-width="2"/></svg>',
-  med: '<svg viewBox="0 0 40 40"><rect x="5" y="9" width="30" height="24" rx="5" fill="currentColor"/><path d="M20 14v14M13 21h14" stroke="#0009" stroke-width="5" stroke-linecap="round"/></svg>',
-  scope: '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="13" stroke="currentColor" stroke-width="3" fill="none"/><path d="M20 3v10M20 27v10M3 20h10M27 20h10" stroke="currentColor" stroke-width="3"/></svg>',
-  reload: '<svg viewBox="0 0 40 40"><path d="M31 14a13 13 0 1 0 2 10" stroke="currentColor" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M33 5v11H22z" fill="currentColor"/></svg>'
+  sniper: '<svg viewBox="0 0 120 40"><path d="M2 20h10l6-5h22v-2h4v2h70v5h4v4H72l-3 3H60l-6 12H44l5-12H30l-5 4H2z" fill="currentColor"/><rect x="40" y="5" width="28" height="7" rx="3" fill="currentColor"/></svg>',
+  nade: '<svg viewBox="0 0 40 40"><ellipse cx="20" cy="24" rx="11" ry="12" fill="currentColor"/><rect x="15" y="8" width="10" height="7" rx="2" fill="currentColor"/><path d="M25 10q8-2 7 8" stroke="currentColor" stroke-width="2.5" fill="none"/></svg>'
 };
 
 const A = { cur: 'rifle', ammo: {}, reloading: null, last: 0, holding: false, nades: 3, meds: 1, cooking: 0, healing: 0, scoped: false };
-let H = {};             // hooks from the active mode
+let H = {}, vm = null, vmLoading = null;
 export const arsenal = A;
+
+// 3D gun in hand (loaded once, shared by both modes)
+export async function startGun() {
+  if (!vm) { vmLoading = vmLoading || import('./gun3d.js').then(m => (vm = m.createViewmodel($('#gunc')))); await vmLoading; }
+  vm.setWeapon(A.cur); vm.start();
+}
+export function stopGun() { if (vm) vm.stop(); }
+export const gunMuzzle = () => vm ? vm.muzzleNDC() : { x: .35, y: -.45 };
 
 export function initHud(hooks) {
   H = hooks;
   A.cur = 'rifle'; A.reloading = null; A.holding = false; A.cooking = 0; A.healing = 0; A.scoped = false;
   ORDER.forEach(w => A.ammo[w] = W[w].mag);
   A.nades = hooks.nades ?? 3; A.meds = hooks.meds ?? 1;
-  render(); setScope(false);
+  render(); setScope(false); startGun();
 }
 export function refill(nades, meds) { ORDER.forEach(w => A.ammo[w] = W[w].mag); A.reloading = null; if (nades != null) A.nades = nades; if (meds != null) A.meds = meds; render(); }
 export function addItems(n = 0, m = 0) { A.nades += n; A.meds += m; render(); }
 
-function busy() { return A.cooking || A.healing; }
+const busy = () => A.cooking || A.healing;
 function shoot() {
   const w = W[A.cur], t = performance.now();
   if (!H.canAct || !H.canAct()) return;
@@ -44,22 +48,24 @@ function shoot() {
   if (A.ammo[A.cur] <= 0) { sfx.empty(); reload(); return; }
   A.last = t; A.ammo[A.cur]--;
   sfx[A.cur](); vib(A.cur === 'rifle' ? 12 : 35);
-  kick(w.kick); H.onFire && H.onFire(A.cur);
+  vm && vm.fire(w.kick); kickX();
+  H.onFire && H.onFire(A.cur);
   if (A.ammo[A.cur] === 0) reload(); else render();
 }
 export function reload() {
-  if (A.reloading || A.ammo[A.cur] === W[A.cur].mag) return;
+  if (A.reloading || busy() || A.ammo[A.cur] === W[A.cur].mag) return;
   if (A.scoped) setScope(false);
-  A.reloading = { w: A.cur, until: performance.now() + W[A.cur].reload }; sfx.reload(); render();
+  A.reloading = { w: A.cur, until: performance.now() + W[A.cur].reload }; sfx.reload(); vm && vm.reload(W[A.cur].reload); render();
 }
 export function select(w) {
   if (w === A.cur || busy()) return;
-  A.cur = w; A.reloading = null; A.holding = false; if (A.scoped) setScope(false); sfx.swap(); render();
+  A.cur = w; A.reloading = null; A.holding = false; if (A.scoped) setScope(false); sfx.swap(); vm && vm.setWeapon(w); render();
   H.onSwap && H.onSwap(w);
 }
+const nextWeapon = () => select(ORDER[(ORDER.indexOf(A.cur) + 1) % ORDER.length]);
 export function setScope(on) {
   A.scoped = on; document.body.classList.toggle('scoped', on && A.cur === 'sniper'); document.body.classList.toggle('ads', on);
-  $('#fScope').classList.toggle('sel', on); H.onScope && H.onScope(on);
+  $('#fAim').classList.toggle('sel', on); vm && vm.ads(on && A.cur !== 'sniper'); H.onScope && H.onScope(on);
 }
 export function tick() {
   const t = performance.now();
@@ -73,36 +79,42 @@ export function tick() {
     const p = Math.min(1, (t - A.healing) / MED.time); $('#fMed').style.setProperty('--p', p);
     if (p >= 1) { A.healing = 0; A.meds--; $('#fMed').classList.remove('cook'); sfx.heal(); H.onMed && H.onMed(); render(); }
   }
-  // reload ring on the fire button
-  const rb = $('#fFire');
-  if (A.reloading) rb.style.setProperty('--r', 1 - (A.reloading.until - t) / W[A.reloading.w].reload); else rb.style.setProperty('--r', 0);
+  const r = A.reloading ? 1 - (A.reloading.until - t) / W[A.reloading.w].reload : 0;
+  $('#fReload').style.setProperty('--p', r);
 }
-export function cancelActions() { A.holding = false; A.cooking = 0; A.healing = 0; $('#fNade').classList.remove('cook'); $('#fMed').classList.remove('cook'); if (A.scoped) setScope(false); }
+export function cancelActions() { A.holding = false; A.cooking = 0; A.healing = 0; $('#fNade').classList.remove('cook'); $('#fMed').classList.remove('cook'); $('#fFire').classList.remove('down'); if (A.scoped) setScope(false); }
 
-function kick(k) {
-  const g = $('#gunv'); g.style.setProperty('--k', k); g.classList.remove('kick'); void g.offsetWidth; g.classList.add('kick');
-  const c = $('#xhair'); c.classList.remove('kick'); void c.offsetWidth; c.classList.add('kick');
-}
+function kickX() { const c = $('#xhair'); c.classList.remove('kick'); void c.offsetWidth; c.classList.add('kick'); }
 export function render() {
-  $('#wbar').innerHTML = ORDER.map(w => {
-    const r = A.reloading && A.reloading.w === w;
-    return `<button class="wslot${w === A.cur ? ' sel' : ''}" data-w="${w}" aria-label="${W[w].name}"><span class="wi">${ICON[w]}</span><span class="wn">${W[w].name}</span><span class="wa">${r ? 'RELOAD' : A.ammo[w] + '<small>/' + W[w].mag + '</small>'}</span></button>`;
-  }).join('');
+  const w = W[A.cur], n = A.ammo[A.cur], rel = A.reloading && A.reloading.w === A.cur;
+  $('#ammoN').innerHTML = rel ? '<span class="rl">RELOADING</span>' : `${n}<small>/${w.mag}</small>`;
+  $('#ammoN').classList.toggle('low', !rel && n <= Math.ceil(w.mag * .25));
+  $('#ammoBar').innerHTML = Array.from({ length: Math.min(w.mag, 30) }, (_, i) => `<i class="${i < (rel ? 0 : n) ? '' : 'e'}"></i>`).join('');
+  $('#wchip').innerHTML = `<span class="wi">${ICON[A.cur]}</span><b>${w.name}</b>`;
+  $('#relp').classList.toggle('on', !rel && n === 0);
   $('#fNade .cnt').textContent = A.nades; $('#fNade').disabled = A.nades <= 0;
   $('#fMed .cnt').textContent = A.meds; $('#fMed').disabled = A.meds <= 0;
-  $('#fScope').style.display = '';
   document.body.dataset.weapon = A.cur;
 }
 
-// controls
+// flick the phone upward to reload (a sharp tilt of the gun barrel)
+let lastFlick = 0;
+addEventListener('devicemotion', e => {
+  const r = e.rotationRate; if (!r || document.body.dataset.screen !== 'play') return;
+  vm && vm.swayBy((r.beta || 0) / 300, (r.gamma || 0) / 300);
+  if (!settings.flick || A.reloading) return;
+  const now = performance.now();
+  if (Math.abs(r.gamma || 0) > 420 && Math.abs(r.beta || 0) < 250 && now - lastFlick > 1200 && now - A.last > 300) { lastFlick = now; reload(); }
+});
+
 export function bindControls() {
   const fire = $('#fFire');
-  fire.addEventListener('pointerdown', e => { e.preventDefault(); ac(); fire.setPointerCapture(e.pointerId); A.holding = true; shoot(); fire.classList.add('down'); });
+  fire.addEventListener('pointerdown', e => { e.preventDefault(); ac(); try { fire.setPointerCapture(e.pointerId); } catch (x) { } A.holding = true; shoot(); fire.classList.add('down'); });
   const up = () => { A.holding = false; fire.classList.remove('down'); };
   fire.addEventListener('pointerup', up); fire.addEventListener('pointercancel', up); fire.addEventListener('lostpointercapture', up);
-  $('#wbar').addEventListener('click', e => { const b = e.target.closest('.wslot'); if (b) select(b.dataset.w); });
+  $('#fAim').addEventListener('pointerdown', e => { e.preventDefault(); ac(); setScope(!A.scoped); });
   $('#fReload').onclick = () => reload();
-  $('#fScope').onclick = () => setScope(!A.scoped);
+  $('#wchip').onclick = () => nextWeapon();
   $('#fNade').onclick = () => {
     if (!H.canAct || !H.canAct() || A.nades <= 0 || busy()) return;
     A.cooking = performance.now(); A.holding = false; sfx.pin(); $('#fNade').classList.add('cook'); H.onCook && H.onCook();
@@ -132,15 +144,15 @@ export function hurt(big) {
 }
 export function setHp(hp, max = 100) {
   const p = Math.max(0, hp / max * 100);
-  $('#hpf').style.width = p + '%'; $('#hpn').textContent = Math.max(0, Math.ceil(hp));
+  $('#hpf').style.height = p + '%'; $('#hpn').textContent = Math.max(0, Math.ceil(hp));
   $('#hp').classList.toggle('low', p <= 30);
 }
 export function feed(html) {
   const f = $('#feed'), d = document.createElement('div'); d.innerHTML = html; f.prepend(d);
-  while (f.children.length > 5) f.lastChild.remove(); setTimeout(() => d.classList.add('out'), 4200); setTimeout(() => d.remove(), 4700);
+  while (f.children.length > 4) f.lastChild.remove(); setTimeout(() => d.classList.add('out'), 4200); setTimeout(() => d.remove(), 4700);
 }
 export function banner(big, small = '', ms = 1800) {
-  const b = $('#banner'); b.innerHTML = `<b>${big}</b>${small ? `<span>${small}</span>` : ''}`;
+  const b = $('#banner'); b.innerHTML = `${big ? `<b>${big}</b>` : ''}${small ? `<span>${small}</span>` : ''}`;
   b.classList.remove('on'); void b.offsetWidth; b.classList.add('on'); clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove('on'), ms);
 }
 const pool = [];
@@ -150,3 +162,4 @@ export function floatText(x, y, text, cls = '') {
   d._busy = true; d.textContent = text; d.className = 'ft ' + cls; d.style.left = x + 'px'; d.style.top = y + 'px';
   void d.offsetWidth; d.classList.add('go'); setTimeout(() => { d._busy = false; d.classList.remove('go'); }, 800);
 }
+export function setFlick(on) { settings.flick = on; saveSettings(); }

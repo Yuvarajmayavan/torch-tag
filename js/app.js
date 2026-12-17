@@ -68,7 +68,7 @@ $('#bSettings').onclick = settingsSheet;
 $$('.mode').forEach(b => b.onclick = async () => {
   ac(); const g = b.dataset.go;
   if (g === 'royale' || g === 'team') return needName(() => mpSheet(g));
-  const s = await loadSolo(); s.startSolo(g);
+  goLandscape(); const s = await loadSolo(); stopShow(); s.startSolo(g);
 });
 $('#bJoin').onclick = () => joinCode($('#jc').value);
 $('#jc').onkeydown = e => { if (e.key === 'Enter') joinCode($('#jc').value); };
@@ -84,12 +84,22 @@ $$('#lSet .seg').forEach(g => g.addEventListener('click', e => { const b = e.tar
 /* ---------- play ---------- */
 hud.bindControls();
 const isSolo = () => document.body.dataset.mode === 'solo';
-$('#bPause').onclick = () => { if (isSolo()) solo.setPaused(true); else { mp.renderBoard(); $('#pause').classList.add('on'); } $('#pTitle').textContent = isSolo() ? 'PAUSED' : 'SCOREBOARD'; };
+$('#bPause').onclick = () => {
+  $('#pSnd').checked = settings.snd; $('#pVib').checked = settings.vib; $('#pFlick').checked = settings.flick; $('#pLefty').checked = settings.lefty;
+  if (isSolo()) solo.setPaused(true); else { mp.renderBoard(); $('#pause').classList.add('on'); }
+};
+$('#pSnd').onchange = e => { settings.snd = e.target.checked; saveSettings(); };
+$('#pVib').onchange = e => { settings.vib = e.target.checked; saveSettings(); };
+$('#pFlick').onchange = e => { settings.flick = e.target.checked; saveSettings(); };
+$('#pLefty').onchange = e => { settings.lefty = e.target.checked; saveSettings(); refreshMenu(); };
+$('#bPortrait').onclick = () => document.body.classList.add('portraitok');
+export async function goLandscape() { try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation.lock('landscape'); } catch (e) { } }
 $('#bResume').onclick = () => { if (isSolo()) solo.setPaused(false); else $('#pause').classList.remove('on'); };
 $('#bRecenter').onclick = () => { solo && solo.recenter(); solo.setPaused(false); };
 $('#bQuit').onclick = () => { $('#pause').classList.remove('on'); if (isSolo()) { solo.stopSolo(); cam.stop(); show('menu'); refreshMenu(); } else mp.leave(); };
-$('#bRetry').onclick = () => solo.startSolo('survival');
+$('#bRetry').onclick = () => { goLandscape(); solo.startSolo('survival'); };
 $('#bOverMenu').onclick = () => { cam.stop(); show('menu'); refreshMenu(); };
+new MutationObserver(() => { document.body.dataset.screen === 'menu' ? startShow() : stopShow(); }).observe(document.body, { attributes: true, attributeFilter: ['data-screen'] });
 $('#bAgain').onclick = () => mp.backToLobby();
 $('#bEndLeave').onclick = () => mp.leave();
 document.addEventListener('visibilitychange', () => { if (document.hidden && isSolo() && solo && document.body.dataset.screen === 'play') solo.setPaused(true); });
@@ -117,6 +127,17 @@ async function range(kind) {
   }, 150);
 }
 $('#bRangeStop').onclick = () => { clearInterval(rangeT); cam.setSampling(false); cam.stop(); show('menu'); location.reload(); };
+
+/* ---------- menu weapon showcase ---------- */
+const SHOW = [['rifle', 'AR-7', 'ASSAULT RIFLE · FULL AUTO'], ['shotgun', 'BREACHER', 'PUMP SHOTGUN · CLOSE RANGE'], ['sniper', 'LONGSHOT', 'SNIPER · ONE-SHOT TAG']];
+let show3d = null, showI = 0;
+async function startShow() {
+  try { if (!show3d) { const m = await import('./gun3d.js'); show3d = m.createShowcase($('#showc')); show3d.setWeapon(SHOW[0][0]); } show3d.start(); } catch (e) { console.warn(e); }
+}
+function stopShow() { show3d && show3d.stop(); }
+function setShow(d) { showI = (showI + d + SHOW.length) % SHOW.length; const [w, n, t] = SHOW[showI]; $('#wName').textContent = n; $('#wDesc').textContent = t; show3d && show3d.setWeapon(w); }
+$('#wPrev').onclick = () => setShow(-1); $('#wNext').onclick = () => setShow(1);
+startShow();
 
 /* ---------- start ---------- */
 refreshMenu();

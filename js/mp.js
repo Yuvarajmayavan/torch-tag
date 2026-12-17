@@ -165,7 +165,7 @@ export function leave() {
   const p = S.peer; S.peer = null; clearInterval(pingT); clearInterval(hostT); clearInterval(hudT);
   try { p && p.destroy(); } catch (e) { }
   S.conns.clear(); S.host = null; S.st = null; S.me = null; S.isHost = false; lastPhase = null; offset = 0;
-  cam.setSampling(false); cam.stop(); hud.cancelActions(); show('menu'); history.replaceState(null, '', location.pathname);
+  cam.setSampling(false); cam.stop(); hud.cancelActions(); hud.stopGun(); show('menu'); history.replaceState(null, '', location.pathname);
 }
 export const inRoom = () => !!S.peer;
 
@@ -206,7 +206,7 @@ export function lobbySet(k, v) {
 }
 export function switchTeam() { send({ type: 'team' }); }
 export async function arm() {
-  ac(); try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch (e) { }
+  ac(); try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation.lock('landscape'); } catch (e) { }
   const ok = await cam.start(true); if (!ok) return;
   if (!cam.S.torchOK) toast('No flash found. Use Chrome on Android with a back flash.', 4000);
   send({ type: 'ready', torch: cam.S.torchOK });
@@ -244,7 +244,7 @@ async function startPlay() {
   lastBeep = -1; wasAlive = true; lock = null; lastLockId = null;
   clearInterval(hudT); hudT = setInterval(hudLoop, 90);
 }
-function endPlay() { clearInterval(hudT); cam.setBeacon(() => null); cam.setSampling(false); hud.cancelActions(); cam.setZoom(1); setTimeout(() => show('end'), 1200); }
+function endPlay() { hud.stopGun(); clearInterval(hudT); cam.setBeacon(() => null); cam.setSampling(false); hud.cancelActions(); cam.setZoom(1); setTimeout(() => show('end'), 1200); }
 const friendly = p => S.st.mode === 'team' && me() && p.team === me().team;
 function others() { const m = me(); return Object.values(P()).filter(p => p.id !== S.me && p.alive); }
 function scanNade() {
@@ -315,7 +315,7 @@ function rows(st) {
   }
   return h + ranking(st).map((p, i) => `<div class="rk${p.id === S.me ? ' me' : ''}${i === 0 ? ' top' : ''}" style="--c:${colorOf(p)}"><b class="n">#${i + 1}</b><i></i><span>${esc(p.name)}${p.id === S.me ? ' <small>YOU</small>' : ''}</span><em>${p.k}<small>K</small></em><em>${p.d}<small>D</small></em><em>${Math.round(p.dmg)}<small>DMG</small></em></div>`).join('');
 }
-export function renderBoard() { if (S.st) $('#bList').innerHTML = rows(S.st); }
+export function renderBoard() { if (!S.st) return; $('#bList').innerHTML = rows(S.st); $('#pKind').textContent = S.st.mode === 'team' ? 'TEAM BATTLE' : 'BATTLE ROYALE'; $('#pTitle').textContent = 'SCOREBOARD'; $('#pSub').textContent = 'ROOM ' + S.code + ' · MATCH STILL RUNNING'; }
 function renderEnd() {
   const st = S.st, w = st.winner, m = me(); let title = 'DRAW', sub = st.reason || '';
   if (w && w.team != null) { title = TEAMN[w.team] + ' TEAM WINS'; document.documentElement.style.setProperty('--win', TEAMC[w.team]); if (m && m.team === w.team) sub = 'VICTORY · ' + sub; else sub = 'DEFEAT · ' + sub; }
