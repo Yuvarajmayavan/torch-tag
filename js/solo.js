@@ -168,6 +168,7 @@ function body(type) {
   return b;
 }
 function release(e) {
+  if (e.released) return; e.released = true;           // an enemy can sit in both lists for one frame after a kill
   scene.remove(e.g, e.sh);
   if (e.shield) { e.g.remove(e.shield.m); e.shield.m.material.dispose(); e.shield = null; }
   const pool = POOL[e.type] || (POOL[e.type] = []); if (pool.length < 10) pool.push(e.b);
