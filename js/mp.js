@@ -7,7 +7,9 @@ import { W, NADE, ICON, arsenal } from './hud.js';
 import { $, esc, toast, show, settings, fmt, notice } from './ui.js';
 import { sfx, vib, ac, HAPTIC, music } from './audio.js';
 import * as track from './track.js';
-import { mpMarks } from './decals.js';
+// bullet burns on people: loaded after the menu (decals.js pulls in three.js)
+let mpMarks = { use() {}, add() {}, draw() {}, block() {}, clear() {} };
+import('./decals.js').then(m => { mpMarks = m.mpMarks; }).catch(() => {});
 import * as enrol from './enrol.js';
 import { decode as decodeLook, encode as encodeLook, addLive } from './appear.js';
 
