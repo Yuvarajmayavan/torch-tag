@@ -11,18 +11,21 @@ const rnd = () => Math.random() - .5;
 /* ======================================================================================================
    SOLO
    ====================================================================================================== */
-export const MARK_CAP = { high: 64, balanced: 40, saver: 16 };     // marks alive at once per graphics level
+export const MARK_CAP = { high: 64, balanced: 40, saver: 20 };     // marks alive at once per graphics level
+export const LITE_CAP = 24;                                          // light mode (small GPU) / AR: fewer, rigid marks
 const REFINE = { high: 3, balanced: 2, saver: 1 };                  // exact (skinned mesh) hit tests per frame
-const MAXN = 64, LIFE = 1.4, FADE = .4;
+// marks stay ~6 s on the robot (then fade 0.6 s); the oldest is reused when the cap is reached
+const MAXN = 64, LIFE = 6, FADE = .6;
 
 // atlas cells (4 x 2): 0 rifle hole, 1 sniper punch + dent, 2 pellet hole, 3 scorch, 4 floor chip, 5 hot rim, 6 ripple ring, 7 soft glow
 const CELL = { rifle: 0, sniper: 1, pellet: 2, scorch: 3, chip: 4, rim: 5, ring: 6, glow: 7 };
-// per weapon: dark cell, size (m), hot rim size (x size), seconds to cool, rim colour, sparks, punch-through
+// per weapon: dark cell, size (m), smallest size on screen (radians: a mark never shrinks below this, so it reads at 3-8 m on a
+// phone), hot rim size (x size), seconds the rim glows, rim colour, sparks, punch-through
 const LOOK = {
-  rifle:   { cell: CELL.rifle, size: .085, rim: 1.3, heat: 1.5, hc: 0xff7a1e, spark: 6, exit: 0 },
-  shotgun: { cell: CELL.pellet, size: .06, rim: 1.25, heat: 1.0, hc: 0xff6418, spark: 3, exit: 0 },
-  sniper:  { cell: CELL.sniper, size: .18, rim: .9, heat: 2.0, hc: 0xffa040, spark: 10, exit: 14 },
-  nade:    { cell: CELL.scorch, size: .55, rim: .8, heat: 2.5, hc: 0xff5010, spark: 0, exit: 0 }
+  rifle:   { cell: CELL.rifle, size: .1, ang: .018, rim: 1.75, heat: 1.35, hc: 0xff7a1e, spark: 6, exit: 0 },
+  shotgun: { cell: CELL.pellet, size: .07, ang: .012, rim: 1.6, heat: 1.0, hc: 0xff6418, spark: 3, exit: 0 },
+  sniper:  { cell: CELL.sniper, size: .2, ang: .03, rim: 1.35, heat: 1.8, hc: 0xffa040, spark: 10, exit: 14 },
+  nade:    { cell: CELL.scorch, size: .55, ang: 0, rim: .8, heat: 2.5, hc: 0xff5010, spark: 0, exit: 0 }
 };
 const GROUND = { rifle: .2, shotgun: .13, sniper: .38 };          // floor chip size (m)
 
@@ -34,18 +37,18 @@ function cells(x) {
   const disc = (r, fill, cx = 64, cy = 64) => { x.fillStyle = fill; x.beginPath(); x.arc(cx, cy, r, 0, 6.2832); x.fill(); };
   const ragged = (r, j, fill, n = 22) => { x.fillStyle = fill; x.beginPath(); for (let k = 0; k <= n; k++) { const a = k / n * 6.2832, rr = r * (1 + (Math.random() - .5) * j); k ? x.lineTo(64 + Math.cos(a) * rr, 64 + Math.sin(a) * rr) : x.moveTo(64 + Math.cos(a) * rr, 64 + Math.sin(a) * rr); } x.fill(); };
   const rays = (n, r0, r1, w, c) => { x.strokeStyle = c; x.lineWidth = w; for (let k = 0; k < n; k++) { const a = Math.random() * 6.2832, l = r0 + Math.random() * (r1 - r0); x.beginPath(); x.moveTo(64 + Math.cos(a) * r0 * .8, 64 + Math.sin(a) * r0 * .8); x.lineTo(64 + Math.cos(a) * l, 64 + Math.sin(a) * l); x.stroke(); } };
-  // 0 rifle: soot halo, bare bright metal lip, black hole
-  at(0, () => { disc(54, rg(10, 54, [[0, 'rgba(20,16,12,.75)'], [.6, 'rgba(25,20,16,.3)'], [1, 'rgba(25,20,16,0)']])); ragged(25, .25, 'rgba(150,140,128,.95)'); ragged(19, .3, 'rgba(60,52,46,1)'); disc(14, rg(0, 14, [[0, 'rgba(0,0,0,1)'], [1, 'rgba(12,8,6,1)']])); });
+  // 0 rifle: soot halo, bright bare-metal lip (reads on dark armour), burnt ring, big black hole (reads on light armour)
+  at(0, () => { disc(62, rg(18, 62, [[0, 'rgba(16,12,10,.8)'], [.55, 'rgba(22,18,14,.38)'], [1, 'rgba(22,18,14,0)']])); ragged(36, .16, 'rgba(214,206,194,1)'); ragged(29, .2, 'rgba(48,38,30,1)'); disc(23, rg(0, 23, [[0, 'rgba(0,0,0,1)'], [.85, 'rgba(6,4,3,1)'], [1, 'rgba(20,12,8,1)']])); });
   // 1 sniper: wide dent (lit top-left, shadowed bottom-right), cracks, big punched hole
   at(1, () => {
     disc(60, rg(14, 60, [[0, 'rgba(18,14,10,.7)'], [.7, 'rgba(18,14,10,.25)'], [1, 'rgba(18,14,10,0)']]));
     rays(9, 24, 58, 2, 'rgba(10,8,6,.8)');
     x.lineWidth = 9; x.strokeStyle = 'rgba(200,195,185,.75)'; x.beginPath(); x.arc(64, 64, 36, 3.4, 5.6); x.stroke();
     x.strokeStyle = 'rgba(10,8,6,.8)'; x.beginPath(); x.arc(64, 64, 36, .25, 2.5); x.stroke();
-    ragged(29, .2, 'rgba(120,112,104,1)'); disc(23, rg(0, 23, [[0, 'rgba(0,0,0,1)'], [.8, 'rgba(6,4,3,1)'], [1, 'rgba(40,30,24,1)']]));
+    ragged(33, .18, 'rgba(206,198,186,1)'); ragged(28, .2, 'rgba(46,36,30,1)'); disc(23, rg(0, 23, [[0, 'rgba(0,0,0,1)'], [.8, 'rgba(6,4,3,1)'], [1, 'rgba(40,30,24,1)']]));
   });
   // 2 pellet: small ragged hole
-  at(2, () => { disc(46, rg(6, 46, [[0, 'rgba(20,16,12,.65)'], [1, 'rgba(20,16,12,0)']])); ragged(20, .45, 'rgba(140,130,120,.9)', 14); ragged(14, .5, 'rgba(0,0,0,1)', 12); });
+  at(2, () => { disc(58, rg(10, 58, [[0, 'rgba(20,16,12,.75)'], [1, 'rgba(20,16,12,0)']])); ragged(32, .35, 'rgba(208,198,186,1)', 14); ragged(23, .4, 'rgba(0,0,0,1)', 12); });
   // 3 scorch: soot blot with streaks
   at(3, () => {
     for (let k = 0; k < 16; k++) { const a = Math.random() * 6.2832, d = Math.random() * 18, r = 18 + Math.random() * 26; disc(r, rg(0, r, [[0, 'rgba(10,8,6,.45)'], [1, 'rgba(10,8,6,0)']], 64 + Math.cos(a) * d, 64 + Math.sin(a) * d), 64 + Math.cos(a) * d, 64 + Math.sin(a) * d); }
@@ -58,7 +61,7 @@ function cells(x) {
     ragged(11, .5, 'rgba(8,6,5,.95)', 12);
   });
   // 5 hot rim: white ring (tinted orange in the shader), hot core
-  at(5, () => { disc(60, rg(0, 60, [[0, 'rgba(255,255,255,.55)'], [.28, 'rgba(255,255,255,1)'], [.42, 'rgba(255,255,255,.5)'], [1, 'rgba(255,255,255,0)']])); });
+  at(5, () => { disc(62, rg(0, 62, [[0, 'rgba(255,255,255,.75)'], [.3, 'rgba(255,255,255,1)'], [.5, 'rgba(255,255,255,.6)'], [1, 'rgba(255,255,255,0)']])); });
   // 6 ripple ring
   at(6, () => { disc(62, rg(38, 62, [[0, 'rgba(255,255,255,0)'], [.62, 'rgba(255,255,255,1)'], [.8, 'rgba(255,255,255,.35)'], [1, 'rgba(255,255,255,0)']])); });
   // 7 soft glow
@@ -200,6 +203,71 @@ function skinVert(mesh, d, i, stamp, out) {
   }
   return out.set(X, Y, Z);
 }
+/* ---------- surface samples for the fallback: a few hundred vertices of each mesh, stored in the space of the bone that moves
+   them the most (with their normals). Any shot that hit a robot's hit zone but missed its exact triangles (aim assist bends the
+   shot to a zone, the zone is a bit wider than the armour) or came after this frame's exact-test budget still leaves a mark:
+   it goes on the sample nearest the shot, riding that bone. No skinning needed: one bone matrix per sample, no allocations. */
+const SAMP = new WeakMap(), MAXS = 640, _N3 = new THREE.Matrix3(), _VV = new V(), _NV = new V();
+function samplesOf(mesh) {
+  const g = mesh.geometry; let sd = SAMP.get(g); if (sd) return sd;
+  const p = g.attributes.position, nrm = g.attributes.normal, n = p.count, d = geoData(g), sk = mesh.isSkinnedMesh && d.si ? mesh.skeleton : null;
+  const step = Math.max(1, Math.ceil(n / MAXS)), list = [];
+  for (let i = 0; i < n; i += step) {
+    let b = -1, bw = 0;
+    if (sk) for (let k = 0; k < 4; k++) { const w = d.sw[i * 4 + k]; if (w > bw) { bw = w; b = d.si[i * 4 + k]; } }
+    if (sk && (b < 0 || !sk.bones[b])) continue;
+    list.push([b, i]);
+  }
+  list.sort((a, c) => a[0] - c[0]);                 // grouped by bone: one bone matrix per group
+  const m = list.length, data = new Float32Array(m * 6), groups = [];
+  for (let j = 0; j < m; j++) {
+    const [b, i] = list[j];
+    _VV.fromBufferAttribute(p, i); if (nrm) _NV.fromBufferAttribute(nrm, i); else _NV.set(0, 0, 1);
+    if (sk) { _A.multiplyMatrices(sk.boneInverses[b], mesh.bindMatrix); _VV.applyMatrix4(_A); _NV.applyMatrix3(_N3.getNormalMatrix(_A)).normalize(); }
+    data[j * 6] = _VV.x; data[j * 6 + 1] = _VV.y; data[j * 6 + 2] = _VV.z; data[j * 6 + 3] = _NV.x; data[j * 6 + 4] = _NV.y; data[j * 6 + 5] = _NV.z;
+    const gl = groups[groups.length - 1];
+    if (!gl || gl.b !== b) groups.push({ b, from: j, to: j + 1, r: _VV.length() }); else { gl.to = j + 1; gl.r = Math.max(gl.r, _VV.length()); }
+  }
+  sd = { data, groups }; SAMP.set(g, sd); return sd;
+}
+const NEAR = { anchor: null, p: new V(), n: new V() };
+// the surface sample of `root` that best fits the ray (o, dir): close to the line, facing the shooter, nearest along the ray. Fills NEAR.
+function nearestSurface(root, o, dir) {
+  const list = meshesOf(root); let best = 1e9, bestBack = 1e9, any = false;
+  const ox = o.x, oy = o.y, oz = o.z, dx = dir.x, dy = dir.y, dz = dir.z;
+  NEAR.anchor = null;
+  for (let iM = 0; iM < list.length; iM++) {
+    const mesh = list[iM]; if (!mesh.visible) continue;
+    const sd = samplesOf(mesh), D6 = sd.data, gs = sd.groups, bones = mesh.isSkinnedMesh && mesh.skeleton ? mesh.skeleton.bones : null;
+    for (let iG = 0; iG < gs.length; iG++) {
+      const gr = gs[iG], bone = bones && gr.b >= 0 ? bones[gr.b] : mesh; if (!bone) continue;
+      const e = bone.matrixWorld.elements, sc = Math.sqrt(e[0] * e[0] + e[1] * e[1] + e[2] * e[2]) || 1;
+      // whole group too far from the line to beat the best so far
+      const cx = e[12] - ox, cy = e[13] - oy, cz = e[14] - oz, tc = cx * dx + cy * dy + cz * dz, q = Math.sqrt(Math.max(0, cx * cx + cy * cy + cz * cz - tc * tc)) - gr.r * sc;
+      if (q > 0 && q * q > Math.min(best, bestBack)) continue;
+      for (let j = gr.from; j < gr.to; j++) {
+        const k = j * 6, x = D6[k], y = D6[k + 1], z = D6[k + 2];
+        const px = e[0] * x + e[4] * y + e[8] * z + e[12], py = e[1] * x + e[5] * y + e[9] * z + e[13], pz = e[2] * x + e[6] * y + e[10] * z + e[14];
+        const rx = px - ox, ry = py - oy, rz = pz - oz, t = rx * dx + ry * dy + rz * dz; if (t < .05) continue;
+        const score = rx * rx + ry * ry + rz * rz - t * t + .02 * t;          // off the line, and a little: further away
+        const nx = e[0] * D6[k + 3] + e[4] * D6[k + 4] + e[8] * D6[k + 5], ny = e[1] * D6[k + 3] + e[5] * D6[k + 4] + e[9] * D6[k + 5], nz = e[2] * D6[k + 3] + e[6] * D6[k + 4] + e[10] * D6[k + 5];
+        const facing = (nx * dx + ny * dy + nz * dz) / sc;
+        if (facing < .25) { if (score < best) { best = score; any = true; NEAR.anchor = bone; NEAR.p.set(px, py, pz); NEAR.n.set(nx, ny, nz); } }
+        else if (!any && score < bestBack) { bestBack = score; NEAR.anchor = bone; NEAR.p.set(px, py, pz); NEAR.n.set(nx, ny, nz); }   // only if nothing faces us
+      }
+    }
+  }
+  if (!NEAR.anchor) return false;
+  NEAR.n.normalize(); if (NEAR.n.dot(dir) > 0) NEAR.n.negate();
+  // slide onto the shot line along the panel's plane when the line passes close by (flat armour: the exact spot)
+  const den = NEAR.n.x * dx + NEAR.n.y * dy + NEAR.n.z * dz;
+  if (den < -.3) {
+    const t = ((NEAR.p.x - ox) * NEAR.n.x + (NEAR.p.y - oy) * NEAR.n.y + (NEAR.p.z - oz) * NEAR.n.z) / den;
+    const qx = ox + dx * t - NEAR.p.x, qy = oy + dy * t - NEAR.p.y, qz = oz + dz * t - NEAR.p.z;
+    if (t > 0 && qx * qx + qy * qy + qz * qz < .06 * .06) NEAR.p.set(ox + dx * t, oy + dy * t, oz + dz * t);
+  }
+  return true;
+}
 function centerOf(root, out) {
   const list = meshesOf(root); if (!list.length) return root.getWorldPosition(out);
   const m = list[0], bs = m.isSkinnedMesh ? (m.boundingSphere || m.geometry.boundingSphere) : m.geometry.boundingSphere;
@@ -215,14 +283,21 @@ export function createDecals(scene, F = null, gfx = 'balanced') {
   // a mark on a robot's skin keeps its triangle (mesh, corners a b c, barycentric u v, offset ox oy in the triangle's plane, roll):
   // it is rebuilt each frame from the skinned corners, so it bends and slides exactly with the armour
   for (let i = 0; i < MAXN; i++) S.push({ on: false, owner: null, anchor: null, local: new THREE.Matrix4(), mesh: null, gd: null, ia: 0, ib: 0, ic: 0, bu: 0, bv: 0, ox: 0, oy: 0, flip: 1, roll: 0, size: 1, lift: 0, cell: 0, a0: 1, t: 0, life: LIFE, hcell: -1, hsize: 1, heat: 0, hc: new THREE.Color(), grow: 0, hotOnly: false, cool: true });
-  const D = { cap: MARK_CAP.balanced, refine: REFINE.balanced, frame: 0, used: 0, live: 0, F };
+  const D = { cap: MARK_CAP.balanced, refine: REFINE.balanced, lite: false, frame: 0, used: 0, live: 0, exact: 0, near: 0, F };
   const P = new V(), N = new V(), R = new V(), O = new V(), DIR = new V(), C = new V(), T1 = new V(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), SC = new V(), M = new THREE.Matrix4(), MI = new THREE.Matrix4();
   const ZUP = new V(0, 0, 1), UP = new V(0, 1, 0), HOTW = new THREE.Color(1, .93, .78), DEEP = new THREE.Color(.55, .06, 0), CC = new THREE.Color();
   const last = { root: null, frame: -1, p: new V(), n: new V(), tg: new V(), bt: new V(), anchor: null, mesh: null, d: null, a: 0, b: 0, c: 0, u: 0, v: 0, flip: 1 };
   const TRI = { mesh: null, d: null, a: 0, b: 0, c: 0, u: 0, v: 0, ox: 0, oy: 0, flip: 1 };
   const SA = new V(), SB = new V(), SC2 = new V(), E1 = new V(), E2 = new V(), NN = new V(), TT = new V(), BT = new V(), XX = new V(), YY = new V();
   let syncN = 0;
-  D.setLevel = g => { D.cap = MARK_CAP[g] || MARK_CAP.balanced; D.refine = REFINE[g] || REFINE.balanced; for (let i = D.cap; i < MAXN; i++) if (S[i].on) { S[i].on = false; D.live--; } };
+  // o.rigid (small GPU or AR room tracking): marks ride their bone rigidly (no per-frame triangle rebuild), at most LITE_CAP of them.
+  // o.exact: exact skinned-mesh tests per frame (default by level; 0 = surface samples only, ~15-40 us a hit instead of 0.2-0.6 ms)
+  D.setLevel = (g, o = null) => {
+    const lite = !!(o && (o === true || o.rigid)), ex = o && o.exact != null ? o.exact : null;
+    D.lite = lite; D.cap = lite ? Math.min(LITE_CAP, MARK_CAP[g] || LITE_CAP) : MARK_CAP[g] || MARK_CAP.balanced;
+    D.refine = ex != null ? ex : lite ? 1 : REFINE[g] || REFINE.balanced;
+    for (let i = 0; i < MAXN; i++) { const x = S[i]; if (!x.on) continue; if (i >= D.cap) { x.on = false; D.live--; } else if (lite && x.mesh) { matrixOf(x, M); x.local.multiplyMatrices(MI.copy(x.anchor.matrixWorld).invert(), M); x.mesh = null; } }
+  };
   D.setLevel(gfx);
 
   function take() {
@@ -258,23 +333,33 @@ export function createDecals(scene, F = null, gfx = 'balanced') {
           return last.anchor;
         }
       }
-      return null;
     }
-    if (D.used >= D.refine) return null;
-    D.used++;
-    let ok = rayRobot(root, O, DIR, 200, stamp);
-    if (!ok && point) {                 // the hit sphere is wider than the armour: aim from the sphere point at the robot's middle
-      centerOf(root, C); T1.copy(C).sub(point); const L = T1.length();
-      if (L > 1e-3) { T1.divideScalar(L); ok = rayRobot(root, point, T1, L + 1, stamp); }
+    let ok = false;
+    if (D.used < D.refine) {          // exact: skin the robot (once per mesh per frame) and test its triangles
+      D.used++;
+      ok = rayRobot(root, O, DIR, 200, stamp);
+      if (!ok && point) {             // the hit sphere is wider than the armour: aim from the sphere point at the robot's middle,
+        centerOf(root, C); T1.copy(C).sub(point); const L = T1.length();     // kept only if that spot is close to where the shot went
+        if (L > 1e-3) { T1.divideScalar(L); ok = rayRobot(root, point, T1, L + 1, stamp); if (ok) { R.subVectors(HIT.p, O); const t = R.dot(DIR); ok = R.lengthSq() - t * t < .18 * .18; } }
+      }
     }
-    if (!ok) return null;
-    P.copy(HIT.p); N.copy(HIT.n);
-    const anchor = boneOf(HIT.mesh, HIT.d, HIT.a, HIT.b, HIT.c);
-    TRI.mesh = HIT.mesh.isSkinnedMesh && HIT.d.si ? HIT.mesh : null; TRI.d = HIT.d; TRI.a = HIT.a; TRI.b = HIT.b; TRI.c = HIT.c; TRI.u = HIT.u; TRI.v = HIT.v; TRI.flip = HIT.flip; TRI.ox = TRI.oy = 0;
-    last.root = root; last.frame = stamp; last.p.copy(P); last.n.copy(N); last.anchor = anchor;
-    last.mesh = TRI.mesh; last.d = HIT.d; last.a = HIT.a; last.b = HIT.b; last.c = HIT.c; last.u = HIT.u; last.v = HIT.v; last.flip = HIT.flip;
-    last.tg.copy(HIT.tg); last.bt.crossVectors(HIT.n, HIT.tg);   // tangent frame (as the skin frame is rebuilt in sync)
-    return anchor;
+    if (ok) {
+      D.exact++;
+      P.copy(HIT.p); N.copy(HIT.n);
+      const anchor = boneOf(HIT.mesh, HIT.d, HIT.a, HIT.b, HIT.c);
+      TRI.mesh = HIT.mesh.isSkinnedMesh && HIT.d.si ? HIT.mesh : null; TRI.d = HIT.d; TRI.a = HIT.a; TRI.b = HIT.b; TRI.c = HIT.c; TRI.u = HIT.u; TRI.v = HIT.v; TRI.flip = HIT.flip; TRI.ox = TRI.oy = 0;
+      last.root = root; last.frame = stamp; last.p.copy(P); last.n.copy(N); last.anchor = anchor;
+      last.mesh = TRI.mesh; last.d = HIT.d; last.a = HIT.a; last.b = HIT.b; last.c = HIT.c; last.u = HIT.u; last.v = HIT.v; last.flip = HIT.flip;
+      last.tg.copy(HIT.tg); last.bt.crossVectors(HIT.n, HIT.tg);   // tangent frame (as the skin frame is rebuilt in sync)
+      return anchor;
+    }
+    // missed the triangles (or no exact test left this frame): the surface point nearest the shot, riding its bone
+    if (!nearestSurface(root, O, DIR)) return null;
+    D.near++;
+    P.copy(NEAR.p); N.copy(NEAR.n); TRI.mesh = null;
+    last.root = root; last.frame = stamp; last.p.copy(P); last.n.copy(N); last.anchor = NEAR.anchor; last.mesh = null; last.d = null;
+    last.tg.set(N.y, -N.x, 0); if (last.tg.lengthSq() < 1e-6) last.tg.set(1, 0, 0); last.tg.normalize(); last.bt.crossVectors(N, last.tg);
+    return NEAR.anchor;
   }
   // a bullet hit something.
   //  robot:  D.hit(e.model, point, null, weapon, { robot: true, head, dir: ray.d, origin: ray.o })   (exact spot found on the skinned mesh)
@@ -289,11 +374,13 @@ export function createDecals(scene, F = null, gfx = 'balanced') {
     if (o.exact && point && normal) { P.copy(point); N.copy(normal).normalize(); anchor = target; }
     else anchor = locate(target, point, o, weapon === 'shotgun');
     if (!anchor) { return false; }
-    const head = !!o.head, size = L.size * (head ? 1.2 : 1) * (.85 + Math.random() * .3);
+    // never smaller than L.ang radians as seen by the shooter: a mark must read on a phone at 3-8 m
+    const head = !!o.head, size = Math.max(L.size * (head ? 1.2 : 1) * (.85 + Math.random() * .3), L.ang * (o.origin ? P.distanceTo(o.origin) : 5));
     const s = take(); s.owner = target; s.cell = L.cell; s.a0 = weapon === 'nade' ? .8 : .95;
     s.hcell = weapon === 'nade' ? CELL.glow : CELL.rim; s.hsize = L.rim; s.heat = L.heat * (head ? 1.25 : 1); s.hc.set(head ? 0xffb040 : L.hc);
     place(s, anchor, P, N, size, weapon === 'nade' ? .02 : .012);
-    if (TRI.mesh) { s.mesh = TRI.mesh; s.gd = TRI.d; s.ia = TRI.a; s.ib = TRI.b; s.ic = TRI.c; s.bu = TRI.u; s.bv = TRI.v; s.ox = TRI.ox; s.oy = TRI.oy; s.flip = TRI.flip; s.roll = Math.random() * 6.2832; s.size = size; s.lift = weapon === 'nade' ? .02 : .012; }
+    s.size = size; s.mesh = null;
+    if (TRI.mesh && !D.lite) { s.mesh = TRI.mesh; s.gd = TRI.d; s.ia = TRI.a; s.ib = TRI.b; s.ic = TRI.c; s.bu = TRI.u; s.bv = TRI.v; s.ox = TRI.ox; s.oy = TRI.oy; s.flip = TRI.flip; s.roll = Math.random() * 6.2832; s.size = size; s.lift = weapon === 'nade' ? .02 : .012; }
     // sparks bounce off along the reflected ray, a wisp of smoke curls out of the hole, a chip of armour flies
     if (F) {
       R.copy(DIR).addScaledVector(N, -2 * DIR.dot(N));
@@ -301,7 +388,7 @@ export function createDecals(scene, F = null, gfx = 'balanced') {
       const ns = Math.max(2, Math.round((L.spark + (head ? 10 : 0)) * q));
       F.spark && F.spark.emit(P, ns, head ? 8 : 6, 1.5, { dir: R, cone: .35, life: head ? .5 : .35, color: head ? 0xffe8b0 : 0xffb060 });
       if (head && F.glow) F.glow.emit(P, { life: .12, s0: .5, s1: 1.3, c: 0xfff0b0 });
-      if (F.smoke && Math.random() < .55 * q) F.smoke.emit(T1.copy(P).addScaledVector(N, .03), { life: 1.1 + Math.random() * .5, s0: .04, s1: .3 + size, v: C.copy(N).multiplyScalar(.2).addScaledVector(UP, .35), c: 0x4a4a4e, c1: 0x8c8c90, a0: .32, drag: 1.4, up: .25, delay: .06 });
+      if (F.smoke && !F.lite && Math.random() < .55 * q) F.smoke.emit(T1.copy(P).addScaledVector(N, .03), { life: 1.1 + Math.random() * .5, s0: .04, s1: .3 + size, v: C.copy(N).multiplyScalar(.2).addScaledVector(UP, .35), c: 0x4a4a4e, c1: 0x8c8c90, a0: .32, drag: 1.4, up: .25, delay: .06 });
       if (F.debris && Math.random() < (weapon === 'sniper' || head ? .7 : .25) * q) F.debris.emit(P, weapon === 'sniper' ? 2 : 1, .12, { dir: R });
       if (L.exit) {                      // punch-through: hot metal sprays out of the back
         C.copy(P).addScaledVector(DIR, .25);
@@ -373,11 +460,12 @@ export function createDecals(scene, F = null, gfx = 'balanced') {
       }
       if (s.hcell >= 0 && s.t < s.heat) {
         const k = 1 - s.t / s.heat;                       // 1 white-hot -> 0 cold
-        if (s.cool) { if (k > .7) CC.copy(s.hc).lerp(HOTW, (k - .7) / .3); else CC.copy(DEEP).lerp(s.hc, k / .7); }
+        // bullet holes: white-hot, then held bright orange for about a second, then cooling to dull red and out
+        if (s.cool) { if (k > .75) CC.copy(s.hc).lerp(HOTW, (k - .75) / .25); else if (k > .3) CC.copy(s.hc); else CC.copy(DEEP).lerp(s.hc, k / .3); }
         else CC.copy(s.hc);
         const g = s.grow ? .25 + .75 * (1 - k * k) : s.hsize * (s.cool ? .8 + .2 * k : 1);
         if (s.grow) M.scale(SC.set(g * s.hsize, g * s.hsize, 1)); else M.scale(SC.set(g, g, 1));
-        hot.m.setMatrixAt(jh, M); hot.aA[jh * 2] = Math.pow(k, s.grow ? 1 : 1.3) * Math.min(1, s.t * 40 + .3, (s.life - s.t) / FADE); hot.aA[jh * 2 + 1] = s.hcell;
+        hot.m.setMatrixAt(jh, M); hot.aA[jh * 2] = (s.grow ? k : s.cool ? Math.min(1, k / .3) : Math.pow(k, 1.3)) * Math.min(1, s.t * 40 + .3, (s.life - s.t) / FADE); hot.aA[jh * 2 + 1] = s.hcell;
         hot.aC[jh * 3] = CC.r; hot.aC[jh * 3 + 1] = CC.g; hot.aC[jh * 3 + 2] = CC.b; jh++;
       }
     }
