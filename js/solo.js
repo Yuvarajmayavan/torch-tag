@@ -411,7 +411,11 @@ async function enterXR(xs) {
     try { await xs.requestReferenceSpace('local-floor'); } catch (e) { type = 'local'; await xs.requestReferenceSpace('local'); }   // probe first: a failing setSession leaves three half set up
     R.xr.enabled = true; R.xr.setReferenceSpaceType(type); xrRef = type;
     R.xr.cameraAutoUpdate = false;      // xrPose updates the AR camera once per frame; render must not undo the fixes below
-    R.xr.setFramebufferScaleFactor({ saver: .6, balanced: .8, high: 1 }[settings.gfx] || .8);   // battery: fewer pixels in AR
+    // AR draws at the phone's full native resolution by default (2392x1080 on a CMF Phone 2 Pro): 4-6x the pixels of the
+    // gyro view, which held a Mali-G615 at ~15 fps. Draw the 3D layer at about the same pixel density as the gyro view
+    // instead (the camera picture underneath stays full resolution, ARCore draws it).
+    const css = { saver: .9, balanced: Q.weak ? 1.1 : 1.25, high: Q.weak ? 1.4 : 1.75 }[settings.gfx] || 1.1;
+    R.xr.setFramebufferScaleFactor(Math.max(.35, Math.min(1, css / (devicePixelRatio || 1))));
     await R.xr.setSession(xs);
     XR = xs; xrFloorN = 0; xrHit = null;
     rig.rotation.set(0, 0, 0); rig.position.set(0, type === 'local-floor' ? FLOOR : 0, 0); rig.updateMatrixWorld(true);
