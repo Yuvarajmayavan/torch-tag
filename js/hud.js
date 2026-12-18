@@ -10,13 +10,15 @@ export { openLayoutEditor, applyLayout, loadLayout, resetLayout, layoutEditorOpe
 export const W = {
   rifle:   { name: 'AR-7',     mag: 30, rate: 105,  reload: 2000, auto: true,  mp: 10,   solo: 20,  spread: .012, kick: .5 },
   shotgun: { name: 'BREACHER', mag: 6,  rate: 750,  reload: 2400, auto: false, mp: 30,  solo: 14,  spread: .06, pellets: 8, kick: 1.4 },
-  sniper:  { name: 'LONGSHOT', mag: 5,  rate: 1300, reload: 2700, auto: false, mp: 70, solo: 150, spread: 0,   kick: 2, scope: true }
+  sniper:  { name: 'LONGSHOT', mag: 5,  rate: 1300, reload: 2700, auto: false, mp: 70, solo: 150, spread: 0,   kick: 2, scope: true },
+  pistol:  { name: 'VIPER-9',  mag: 12, rate: 220,  reload: 1500, auto: false, mp: 14,  solo: 34,  spread: .008, kick: .7 }
 };
-export const ORDER = ['rifle', 'shotgun', 'sniper'];
+// pistol last: the sidearm (key 4, and after the sniper in the chip's cycle)
+export const ORDER = ['rifle', 'shotgun', 'sniper', 'pistol'];
 export const NADE = { mp: 60, solo: 130, radius: 6.5, fuse: 1500 };
 export const MED = { heal: 50, time: 2500 };
 // Reload choreography, shared by the gun animation (gun3d.js) and the sound stages. Numbers are fractions of W[w].reload.
-// tac = magazine still has rounds; empty = adds the charging handle (rifle). The sniper always works the bolt.
+// tac = magazine still has rounds; empty = adds the charging handle (rifle) or the slide release (pistol). The sniper always works the bolt.
 // Shotgun loads shell by shell: intro + one 'shell' per missing round + outro (ms); 6 shells from empty = 2400 ms.
 export const RPLAN = {
   rifle: {
@@ -26,6 +28,10 @@ export const RPLAN = {
   sniper: {
     tac: { open: .1, grab: .2, out: .26, pouch: .4, back: .52, in: .6, close: .74, rest: .86 },
     empty: { open: .1, grab: .2, out: .26, pouch: .4, back: .52, in: .6, close: .74, rest: .86 }
+  },
+  pistol: {
+    tac: { grab: .12, out: .16, pouch: .36, back: .52, in: .62, rest: .8 },
+    empty: { grab: .1, out: .13, pouch: .32, back: .48, in: .56, charge: .68, bolt: .76, rest: .88 }
   },
   shotgun: { intro: 300, shell: 300, outro: 300, at: .62, pump: .45 }
 };
@@ -48,6 +54,7 @@ export const ICON = {
   rifle: SV('0 0 120 40', '<path d="M4 16h14l4-4h40l2-4h10v4h30v6h8v5H86l-4 4H70l-6 13H52l4-13H40l-3 6H25l3-6h-8l-4 4H4z" fill="currentColor"/>'),
   shotgun: SV('0 0 120 40', '<path d="M3 18h12l6-5h30v-3h62v8h4v5H70l-3 3H56l-8 13H36l7-13H22l-6 5H3z" fill="currentColor"/><rect x="58" y="20" width="22" height="5" rx="2" fill="currentColor"/>'),
   sniper: SV('0 0 120 40', '<path d="M2 20h10l6-5h22v-2h4v2h70v5h4v4H72l-3 3H60l-6 12H44l5-12H30l-5 4H2z" fill="currentColor"/><rect x="40" y="5" width="28" height="7" rx="3" fill="currentColor"/>'),
+  pistol: SV('0 0 120 40', '<path d="M30 8h62l3 3v8H86v3H60l-3 3h-4l-2 10q0 3-3 3H37q-3 0-2-3l4-13H30z" fill="currentColor"/><path d="M55 25q2 6 9 6h6v-4h-5q-3 0-4-2z" fill="currentColor"/>'),
   nade: SV('0 0 40 40', '<ellipse cx="20" cy="24" rx="11" ry="12" fill="currentColor"/><rect x="15" y="8" width="10" height="7" rx="2" fill="currentColor"/><path d="M25 10q8-2 7 8" stroke="currentColor" stroke-width="2.5" fill="none"/>'),
   skull: SV('0 0 24 24', '<path d="M12 2C7 2 3.5 5.6 3.5 10.2c0 2.8 1.3 4.8 3 6V20a1 1 0 0 0 1 1H9v-2h2v2h2v-2h2v2h1.5a1 1 0 0 0 1-1v-3.8c1.7-1.2 3-3.2 3-6C20.5 5.6 17 2 12 2zM8.5 13.5a2 2 0 1 1 0-4 2 2 0 0 1 0 4zm7 0a2 2 0 1 1 0-4 2 2 0 0 1 0 4z" fill="currentColor"/>'),
   head: SV('0 0 24 24', '<circle cx="12" cy="9" r="5.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M4 22c1-4.5 4.3-6.5 8-6.5s7 2 8 6.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 1v4M12 13v4M5 9h4M15 9h4" stroke="currentColor" stroke-width="2"/>'),
@@ -129,7 +136,7 @@ function shoot() {
   if (A.ammo[A.cur] <= 0) { sfx.empty(); A.last = t; reload(); return; }
   A.last = t; A.ammo[A.cur]--;
   sfx[A.cur](); vib(HAPTIC[A.cur]);
-  vm && vm.fire(w.kick); kickX(); A.bloom = Math.min(1, A.bloom + .18 + w.kick * .22);
+  vm && vm.fire(w.kick, A.ammo[A.cur] === 0); kickX(); A.bloom = Math.min(1, A.bloom + .18 + w.kick * .22);
   H.onFire && H.onFire(A.cur);
   if (A.ammo[A.cur] === 0) reload(); else render();
 }
@@ -384,7 +391,7 @@ export function bindControls() {
     if (ev.key === 'g') nade();
     if (ev.key === 'q') setScope(!A.scoped);
     if (ev.key === 'f') inspect();
-    if ('123'.includes(ev.key)) select(ORDER[+ev.key - 1]);
+    if ('1234'.includes(ev.key)) select(ORDER[+ev.key - 1]);
   });
   addEventListener('keyup', ev => { if (ev.key === ' ') A.holding = false; });
   applyLayout();

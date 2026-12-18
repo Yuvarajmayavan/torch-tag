@@ -9,8 +9,8 @@ import { settings } from './ui.js';
 let A = null, master = null, sfxBus = null, musBus = null, musDuck = null, musLP = null, NB = null;
 const buf = {}, FILES = [
   'tap', 'confirm', 'back', 'tick', 'start',
-  'g_rifle1', 'g_rifle2', 'g_rifle3', 'g_shotgun1', 'g_shotgun2', 'g_sniper1', 'g_sniper2',
-  'pump', 'bolt', 'dryfire', 'draw', 'pin', 'rl_rifle', 'rl_shotgun', 'rl_sniper',
+  'g_rifle1', 'g_rifle2', 'g_rifle3', 'g_shotgun1', 'g_shotgun2', 'g_sniper1', 'g_sniper2', 'g_pistol1', 'g_pistol2', 'g_pistol3',
+  'pump', 'bolt', 'dryfire', 'draw', 'pin', 'rl_rifle', 'rl_shotgun', 'rl_sniper', 'rl_pistol', 'rack',
   'blast1', 'blast2', 'blastSmall', 'hurt', 'die',
   'laser1', 'laser2', 'laserBig', 'metal1', 'metal2', 'metal3', 'shield', 'hum',
   'lockon', 'hm_hit', 'hm_head', 'hm_kill', 'arm', 'heal', 'pickup', 'heartbeat', 'powerdown', 'warp',
@@ -128,15 +128,16 @@ function duck(depth, hold = .06, rel = .3) {
 const GUNS = {
   rifle: { v: ['g_rifle1', 'g_rifle2', 'g_rifle3'], vol: .92, jit: .035, duck: .3, cap: 4, mduck: .55 },
   shotgun: { v: ['g_shotgun1', 'g_shotgun2'], vol: 1, jit: .03, duck: .45, cap: 2, mech: ['pump', .27, .85], mduck: .42 },
-  sniper: { v: ['g_sniper1', 'g_sniper2'], vol: 1, jit: .02, duck: .45, cap: 2, mech: ['bolt', .55, .9], mduck: .38 }
+  sniper: { v: ['g_sniper1', 'g_sniper2'], vol: 1, jit: .02, duck: .45, cap: 2, mech: ['bolt', .55, .9], mduck: .38 },
+  pistol: { v: ['g_pistol1', 'g_pistol2', 'g_pistol3'], vol: .9, jit: .04, duck: .35, cap: 3, mduck: .6 }
 };
 // stronger, weapon-shaped haptics (ms, or [on, off, on] patterns) for callers that want them
-export const HAPTIC = { rifle: 18, shotgun: [45, 30, 25], sniper: [70, 40, 30], nade: [130, 40, 70], hurt: 60, hurtBig: [90, 40, 90], die: 500 };
+export const HAPTIC = { rifle: 18, shotgun: [45, 30, 25], sniper: [70, 40, 30], pistol: 24, nade: [130, 40, 70], hurt: 60, hurtBig: [90, 40, 90], die: 500 };
 let curGun = 'rifle', lastShot = 0;
 function gun(w) {
   curGun = w; const G = GUNS[w];
   if (!settings.snd) return; const a = ac(); if (!a) return;
-  const t = a.currentTime; lastShot = t; duck(G.mduck, w === 'rifle' ? .08 : .25);
+  const t = a.currentTime; lastShot = t; duck(G.mduck, w === 'rifle' ? .08 : w === 'pistol' ? .12 : .25);
   tagged(w).forEach(v => { if (!v.ducked) { v.ducked = 1; v.g.gain.cancelScheduledValues(t); v.g.gain.setTargetAtTime(v.vol * G.duck, t, .012); } });
   cap(w, G.cap);
   const vol = G.vol * rnd(.08);
@@ -149,7 +150,8 @@ function gun(w) {
 const RSTAGE = {
   rifle: { start: [.1, .08], out: [.14, .3], in: [.76, .26], bolt: [1.3, .36] },
   sniper: { start: [.08, .08], open: [.14, .24], out: [.6, .3], in: [1.28, .32], close: [1.93, .38] },
-  shotgun: { shell: [[.16, .3], [.53, .3], [.9, .3], [1.27, .3]] }
+  shotgun: { shell: [[.16, .3], [.53, .3], [.9, .3], [1.27, .3]] },
+  pistol: { start: [.05, .07], out: [.07, .24], in: [.6, .28], bolt: [1.08, .4] }
 };
 function stopMech() { ['reload', 'shotgunM', 'sniperM'].forEach(tag => tagged(tag).forEach(v => kill(v, .03))); }
 const dist = vol => vol < .85 ? 1800 + vol * 14000 : 0;          // far away = duller
@@ -190,6 +192,7 @@ export const sfx = {
   rifle: () => gun('rifle'),
   shotgun: () => gun('shotgun'),
   sniper: () => gun('sniper'),
+  pistol: () => gun('pistol'),
   // another player's gunfire (multiplayer): distant, muffled, panned. vol 0..1 = how close / loud
   remoteShot: (w = 'rifle', pan = 0, vol = .6) => {
     const G = GUNS[w] || GUNS.rifle; vol = num(vol, .6); cap('remote', 4); duck(.8, .05, .3);
@@ -207,7 +210,7 @@ export const sfx = {
   kill: () => { cap('hm', 3); play('hm_kill', { vol: .85, jit: .02, tag: 'hm' }); },
   hurt: () => { duck(.6, .2, .4); or('hurt', { vol: .85, jit: .06 }, () => noise(.22, .35, 700)); },
   die: () => { heartbeat(false); or('die', { vol: .95, jit: .02 }, () => noise(.8, .3, 400)); },
-  // optional weapon name ('rifle' | 'shotgun' | 'sniper'); without it, the last gun fired
+  // optional weapon name ('rifle' | 'shotgun' | 'sniper' | 'pistol'); without it, the last gun fired
   reload: w => {
     w = GUNS[w] ? w : curGun; stopMech();
     const a = ac(); const wait = a ? Math.max(0, .28 - (a.currentTime - lastShot)) : 0;   // let the last shot ring first
@@ -235,7 +238,7 @@ export const sfx = {
   lock: () => { cap('lock', 1); play('lockon', { vol: .42, jit: .02, tag: 'lock' }); },
   block: () => play('shield', { vol: .4, rate: 1.2 }),
   // optional weapon name: the gun being switched to
-  swap: w => { if (GUNS[w]) curGun = w; stopMech(); play('draw', { vol: .75, jit: .04 }); },
+  swap: w => { if (GUNS[w]) curGun = w; stopMech(); play('draw', { vol: .75, jit: .04 }); if (w === 'pistol') play('rack', { vol: .55, delay: .1, jit: .04, tag: 'reload' }); },
   // wasp arming close by
   beepFast: () => { cap('arm', 2); play('arm', { vol: .5, jit: .03, tag: 'arm' }); },
   // robot warping in
