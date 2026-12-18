@@ -5,7 +5,7 @@ import numpy as np
 from guns import gunshot
 from foley import *
 OUT = sys.argv[1]; OLD = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'kenney') + '/'
-from guns import RIFLE, SHOTGUN, SNIPER
+from guns import RIFLE, SHOTGUN, SNIPER, PISTOL
 R = dict(RIFLE); R.update(tail_amp=.1, tail_bands=[(80, 300, .35, .2), (300, 1200, 1.0, .17), (1200, 3500, .6, .08), (3500, 9000, .25, .04)],
          modes=[(210, .5, .03), (380, .55, .025), (640, .45, .018), (1050, .3, .013)], hold=.004, pre_sat=3.0, pre_db=8, final_db=2,
          mech=[(.028, .035, 3300), (.058, .025, 2500)])
@@ -26,6 +26,8 @@ for i, s in enumerate([204, 206]): mp3(f'g_shotgun{i+1}', gunshot(s, S))
 for i, s in enumerate([307, 303]): mp3(f'g_sniper{i+1}', gunshot(s, X))
 mp3('pump', pump()); mp3('bolt', bolt()); mp3('dryfire', dryfire()); mp3('draw', draw()); mp3('pin', pin())
 mp3('rl_rifle', reload_rifle()); mp3('rl_shotgun', reload_shotgun()); mp3('rl_sniper', reload_sniper())
+for i, s in enumerate([511, 515, 518]): mp3(f'g_pistol{i+1}', gunshot(s, PISTOL))   # v7.2 sidearm
+mp3('rl_pistol', reload_pistol()); mp3('rack', rack_pistol())
 mp3('blast1', explosion(401, 1.0, 3.2)); mp3('blast2', explosion(402, 1.05, 3.2)); mp3('blastSmall', explosion(403, .6, 1.9))
 # v7: laser1/laser2/laserBig, hum, UI and stingers are made by designed.py (original plasma bolts, no Kenney source)
 for k in (1, 2, 3): mp3(f'metal{k}', meaty_metal(load(OLD + f'metal{k}.mp3'), 600 + k))

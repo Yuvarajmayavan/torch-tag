@@ -7,7 +7,7 @@ import * as track from './track.js';
 import { detect } from './detect.js';
 import { requestAR, arWanted, arSupported, xrReady } from './xr.js';
 
-export const VERSION = '7.1.4';
+export const VERSION = '7.2.0';
 let solo = null;                         // loaded on demand (three.js is big)
 const loadSolo = async () => solo || (solo = await import('./solo.js'));
 let lastSolo = 'survival';
@@ -78,7 +78,7 @@ function howTo(kind = 'solo', then) {
   sheet(`<span class="k">${solo ? 'HOW TO PLAY · SOLO' : 'HOW TO PLAY · MULTIPLAYER'}</span><h2>${solo ? 'Robots in your room' : 'Real-world laser tag'}</h2>
    ${PRIV}
    <div class="steps">${solo
-      ? STEP(1, 'ALLOW CAMERA', 'Tap Allow when asked. Stand where you can turn around freely.') + STEP(2, 'TURN TO AIM', 'Hold the phone like a gun and turn your body. Red arrows point at robots off-screen.') + STEP(3, 'FIRE + AIM', 'Hold anywhere on the right half of the screen to fire; slide to turn. Tap the left half to aim. Prefer buttons? Settings · Controls.') + STEP(4, 'RELOAD', 'Tap the reload button or flick the phone up. Tap the gun button to swap, hold it to inspect.')
+      ? STEP(1, 'ALLOW CAMERA', 'Tap Allow when asked. Stand where you can turn around freely.') + STEP(2, 'TURN TO AIM', 'Hold the phone like a gun and turn your body. Red arrows point at robots off-screen.') + STEP(3, 'FIRE + AIM', 'Hold anywhere on the right half of the screen to fire; slide to turn. Tap the left half to aim. Prefer buttons? Settings · Controls.') + STEP(4, 'RELOAD', 'Tap the reload button or flick the phone up. Tap the gun button to cycle rifle, shotgun, sniper and the VIPER-9 pistol; hold it to inspect.')
       : STEP(1, 'ONE PHONE HOSTS', 'Create a room and share the 4-letter code. Everyone joins it.') + STEP(2, 'ARM CAMERA & FLASH', 'Each phone blinks its flash in a unique code. Screen faces you, flash points out.') + STEP(3, 'LOCK ON', 'Put a player inside the aim box. It locks to them by body and flash. Hold the right half of the screen to fire, tap the left half to aim.') + STEP(4, 'STAY SAFE', 'Play in an open space. Don\'t run, and keep the flash away from eyes up close.')}</div>
    <p class="dim">Headshots do the most damage (gold marker). ${solo ? 'Between waves you get health and grenades back.' : 'You respawn with a short shield unless lives run out.'}</p>
    <button id="htGo" class="cta" style="width:100%">${then ? 'GOT IT · START' : 'GOT IT'}</button>
@@ -284,7 +284,7 @@ async function range(kind) {
 $('#bRangeStop').onclick = () => { clearInterval(rangeT); cam.setSampling(false); cam.stop(); show('home'); location.reload(); };
 
 /* ---------- menu weapon showcase ---------- */
-const SHOW = [['rifle', 'AR-7', 'ASSAULT RIFLE · FULL AUTO', [45, 95, 90, 70]], ['shotgun', 'BREACHER', 'PUMP SHOTGUN · CLOSE RANGE', [85, 25, 25, 45]], ['sniper', 'LONGSHOT', 'SNIPER · ONE-SHOT TAG', [100, 12, 20, 35]]];
+const SHOW = [['rifle', 'AR-7', 'ASSAULT RIFLE · FULL AUTO', [45, 95, 90, 70]], ['shotgun', 'BREACHER', 'PUMP SHOTGUN · CLOSE RANGE', [85, 25, 25, 45]], ['sniper', 'LONGSHOT', 'SNIPER · ONE-SHOT TAG', [100, 12, 20, 35]], ['pistol', 'VIPER-9', 'SIDEARM · SEMI-AUTO · FAST DRAW', [55, 60, 40, 95]]];
 const statHtml = v => ['DAMAGE', 'FIRE RATE', 'MAGAZINE', 'HANDLING'].map((n, i) => `<div><span>${n}</span><i style="--v:${v[i]}%"></i></div>`).join('');
 let show3d = null, showI = 0;
 async function startShow() {
@@ -293,6 +293,16 @@ async function startShow() {
 function stopShow() { show3d && show3d.stop(); }
 function setShow(d) { showI = (showI + d + SHOW.length) % SHOW.length; const [w, n, t, v] = SHOW[showI]; $('#wName').innerHTML = `${n}<small id="wDesc">${t}</small>`; $('#wStats').innerHTML = statHtml(v); show3d && show3d.setWeapon(w); }
 $('#wPrev').onclick = () => setShow(-1); $('#wNext').onclick = () => setShow(1);
+// swipe the stats strip (or the name above the gun) left / right to change weapon; dragging the gun itself spins it
+for (const el of [$('#wStats').parentElement, $('#wName')]) {
+  let sx = null, sy = 0;
+  el.addEventListener('pointerdown', e => { sx = e.clientX; sy = e.clientY; }, { passive: true });
+  el.addEventListener('pointerup', e => {
+    if (sx == null) return; const dx = e.clientX - sx, dy = e.clientY - sy; sx = null;
+    if (Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy) * 1.3) setShow(dx < 0 ? 1 : -1);
+  }, { passive: true });
+  el.addEventListener('pointercancel', () => { sx = null; }, { passive: true });
+}
 $('#wStats').innerHTML = statHtml(SHOW[0][3]);
 
 /* ---------- splash: tap = fullscreen + landscape + sound on ---------- */

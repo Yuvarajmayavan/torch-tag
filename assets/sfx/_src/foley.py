@@ -111,6 +111,32 @@ def reload_sniper(seed=8):
     return finish(x, -1.3, 4, 1.5, 90, .7, seed)
 
 
+
+def reload_pistol(seed=9):
+    """1.5 s pistol reload: mag release + drop, new mag in and seated, slide release (empty) at 1.1 s."""
+    r = np.random.default_rng(seed); x = canvas(1.55)
+    place(x, metal_click(r, .035, 3300, 1, .008), .06, .6)             # mag release button
+    place(x, slide(r, .09, 1100, 6000, 1, 80), .08, .5)                # mag slides out
+    place(x, clack(r, .06, 1300, 1, .012, .25, 240, .5), .2, .35)      # clears the grip
+    place(x, slide(r, .09, 1100, 6000, 1, 80), .62, .5)                # new mag in
+    place(x, clack(r, .1, 950, 1, .022, .8, 170, .9), .7, 1.15)        # palm seats it
+    place(x, metal_click(r, .035, 3500, 1, .008), .72, .45)            # catch snaps
+    place(x, metal_click(r, .035, 2900, 1, .01), 1.1, .55)             # slide grabbed / release pressed
+    place(x, slide(r, .07, 1800, 9000, 1, 110), 1.12, .5)              # slide runs home
+    place(x, clack(r, .1, 1250, 1, .02, .55, 190, 1.0), 1.19, 1.2)     # slams into battery
+    return finish(x, -1.3, 4, 1.5, 90, .6, seed)
+
+
+def rack_pistol(seed=10):
+    """Slide rack on the draw: pull back, let go."""
+    r = np.random.default_rng(seed); x = canvas(.4)
+    place(x, metal_click(r, .03, 2700, 1, .01), 0, .5)
+    place(x, slide(r, .08, 1600, 8000, 1, 100), .01, .55)
+    place(x, metal_click(r, .03, 3600, 1, .008), .1, .4)
+    place(x, slide(r, .05, 1800, 9000, 1, 110), .14, .45)
+    place(x, clack(r, .09, 1200, 1, .018, .5, 200, .9), .19, 1.1)
+    return finish(x, -1.4, 3.5, 1.4, 100, .5, seed)
+
 # ---------- explosions ----------
 def explosion(seed, size=1.0, length=3.2):
     r = np.random.default_rng(seed); L = N(length); dn = N(.7)

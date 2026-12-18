@@ -113,3 +113,17 @@ SNIPER = dict(len=2.4,
     tail_bands=[(50, 250, 1.0, .6), (250, 900, .9, .42), (900, 2500, .45, .2), (2500, 7000, .15, .08)],
     echoes=[(.28, .42, 1800, .05), (.52, .30, 1300, .08), (.86, .22, 1000, .12), (1.3, .14, 800, .18), (1.75, .08, 650, .22)],
     pre_db=7.5, bass_harm=.65, lo_mid_db=3.5, pres_db=2.5, glue=1.8)
+
+# v7.2 sidearm: short, snappy 9 mm style crack; less low end and a quicker room tail than the rifle,
+# with the slide cycling (two quick clicks) inside the shot
+PISTOL = dict(RIFLE)
+PISTOL.update(len=.5, blast=(1.3, .85),
+    bands=[(70, 200, .3, .012), (200, 550, .75, .018), (550, 1500, 1.15, .016), (1500, 4200, 1.3, .01), (4200, 11000, 1.0, .005), (11000, 18000, .4, .002)],
+    modes=[(260, .5, .03), (470, .55, .022), (780, .45, .016), (1300, .3, .011)], modes_amp=.18, drop=.12,
+    thump=(175, 70, .012, .022, .1), hpf=85,
+    mech=[(.021, .09, 3900), (.047, .065, 2900)],
+    crack=(.2, .35, .3), pre_sat=2.4,
+    refl=[(.004, .38, 6500), (.03, .18, 3800), (.064, .12, 2800)],
+    tail_start=.018, tail_attack=.035, tail_amp=.07,
+    tail_bands=[(90, 300, .6, .11), (300, 1200, 1.0, .09), (1200, 3500, .55, .05), (3500, 9000, .22, .025)],
+    pre_db=7.0, bass_harm=.45, lo_mid_db=2.5, pres_db=3.0, glue=1.7)
