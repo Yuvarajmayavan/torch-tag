@@ -25,9 +25,10 @@ const LOOK = {
   rifle:   { cell: CELL.rifle, size: .1, ang: .018, rim: 1.75, heat: 1.35, hc: 0xff7a1e, spark: 6, exit: 0 },
   shotgun: { cell: CELL.pellet, size: .07, ang: .012, rim: 1.6, heat: 1.0, hc: 0xff6418, spark: 3, exit: 0 },
   sniper:  { cell: CELL.sniper, size: .2, ang: .03, rim: 1.35, heat: 1.8, hc: 0xffa040, spark: 10, exit: 14 },
+  pistol:  { cell: CELL.rifle, size: .085, ang: .016, rim: 1.7, heat: 1.2, hc: 0xff7a1e, spark: 5, exit: 0 },
   nade:    { cell: CELL.scorch, size: .55, ang: 0, rim: .8, heat: 2.5, hc: 0xff5010, spark: 0, exit: 0 }
 };
-const GROUND = { rifle: .2, shotgun: .13, sniper: .38 };          // floor chip size (m)
+const GROUND = { rifle: .2, shotgun: .13, sniper: .38, pistol: .16 };          // floor chip size (m)
 
 /* ---------- atlas drawn in code (512 x 256) ---------- */
 let ATLAS = null;

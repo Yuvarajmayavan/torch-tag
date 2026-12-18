@@ -375,7 +375,7 @@ async function warmUp(vm) {
   const jobs = [{ scene, camera }];
   if (vm) {
     jobs.push({ scene: vm.scene, camera: vm.cam });
-    try { const { buildGun } = await import('./gun3d.js'); for (const w of ['rifle', 'shotgun', 'sniper']) jobs.push({ scene: await buildGun(w), camera: vm.cam, target: vm.scene }); } catch (e) { }
+    try { const { buildGun } = await import('./gun3d.js'); for (const w of hud.ORDER) jobs.push({ scene: await buildGun(w), camera: vm.cam, target: vm.scene }); } catch (e) { }
   }
   const st = await prewarm(R, jobs, p => loadMsg(.91 + .07 * p, 'Preparing graphics'));
   // 3) draw it all once (first-draw setup: buffers, skinning textures, uniforms), then clear it away
@@ -410,7 +410,7 @@ export async function startSolo(mode, xrp = null) {
     onMed: () => { G.hp = Math.min(100, G.hp + 50); hud.setHp(G.hp); }, onScope: on => { G.zoom = on ? (arsenal.cur === 'sniper' ? 3.5 : 1.35) : 1; G.fovT = zoomFov(G.zoom); },
     onSwap: () => { G.zoom = 1; G.fovT = baseFov(); }
   });
-  const vm = await hud.viewmodelReady(); if (vm) { vm.scene.environment = scene.environment; vm.resize(); }
+  const vm = await hud.viewmodelReady(); if (vm) { vm.scene.environment = scene.environment; vm.setLight && vm.setLight(!!Q.weak || settings.gfx === 'saver'); vm.resize(); }
   if (stale()) { if (xs) xs.end().catch(() => { }); return; }
   await warmUp(vm);
   if (stale()) { if (xs) xs.end().catch(() => { }); return; }
@@ -860,7 +860,7 @@ function shoot(w) {
   const cone = (arsenal.scoped ? (w === 'sniper' ? .6 : 1.2) : XR ? 2.2 : 3.2) * Math.PI / 180, assist = findAssist(cone);
   const ax = assist ? AA.cc.x / -AA.cc.z : 0, ay = assist ? AA.cc.y / -AA.cc.z : 0;
   const mz = hud.gunMuzzle(), muzzle = MUZ.set(mz.x, mz.y, .5).unproject(camera).sub(ray.o).normalize().multiplyScalar(.7).add(ray.o);
-  G.flashL.position.copy(muzzle); G.flashL.intensity = Math.max(G.flashL.intensity, w === 'rifle' ? 3 : 5);   // muzzle flash lights up nearby robots
+  G.flashL.position.copy(muzzle); G.flashL.intensity = Math.max(G.flashL.intensity, w === 'rifle' || w === 'pistol' ? 3 : 5);   // muzzle flash lights up nearby robots
   for (let i = 0; i < n; i++) {
     const spr = Wp.spread * (arsenal.scoped ? .35 : 1);
     ray.d.set(ax + (Math.random() - .5) * 2 * spr, ay + (Math.random() - .5) * 2 * spr, -1).normalize().transformDirection(camera.matrixWorld);
