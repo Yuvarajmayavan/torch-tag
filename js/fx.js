@@ -146,9 +146,9 @@ class Sparks {
 /* ---------- metal debris: one instanced mesh, pieces bounce, shrink and are gone ---------- */
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new V(), _p = new V(), _c = new THREE.Color();
 class Debris {
-  constructor(scene, n) {
+  constructor(scene, n, lite = false) {
     const geo = new THREE.BoxGeometry(1, 1, 1);
-    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: .75, roughness: .45 });
+    const mat = lite ? new THREE.MeshLambertMaterial({ color: 0xffffff }) : new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: .75, roughness: .45 });
     this.mesh = new THREE.InstancedMesh(geo, mat, n); this.mesh.frustumCulled = false; this.mesh.visible = false; this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.n = n; this.i = 0; this.live = 0; this.p = [];
     for (let k = 0; k < n; k++) {
@@ -298,16 +298,19 @@ class Decals {
 }
 
 /* ---------- the effect system ---------- */
-export function createFX(scene, floorY) {
+// o.lite (light mode, small GPUs): smaller pools, about half the fire and smoke sprites and smaller smoke (big soft sprites
+// are the costliest pixels: every layer is blended over the ones behind it), Lambert debris, no smoke on bullet impacts
+export function createFX(scene, floorY, o = {}) {
   makeTextures();
+  const lite = !!o.lite;
   const F = {
-    floor: floorY,
-    smoke: new SpritePool(scene, TX.smoke, THREE.NormalBlending, 64, 1),
-    fire: new SpritePool(scene, TX.fire, THREE.AdditiveBlending, 72, 2),
-    glow: new SpritePool(scene, TX.glow, THREE.AdditiveBlending, 64, 3),
-    spark: new Sparks(scene, TX.glow, 480),
-    debris: new Debris(scene, 72),
-    streak: new Streaks(scene, 40),
+    floor: floorY, lite,
+    smoke: new SpritePool(scene, TX.smoke, THREE.NormalBlending, lite ? 40 : 64, 1),
+    fire: new SpritePool(scene, TX.fire, THREE.AdditiveBlending, lite ? 44 : 72, 2),
+    glow: new SpritePool(scene, TX.glow, THREE.AdditiveBlending, lite ? 44 : 64, 3),
+    spark: new Sparks(scene, TX.glow, lite ? 256 : 480),
+    debris: new Debris(scene, lite ? 40 : 72, lite),
+    streak: new Streaks(scene, lite ? 32 : 40),
     beam: new Beams(scene, 8),
     ring: new Decals(scene, TX.ring, THREE.AdditiveBlending, 6),
     scorch: new Decals(scene, TX.scorch, THREE.NormalBlending, 6),
@@ -331,20 +334,20 @@ export function createFX(scene, floorY) {
   F.clear = () => { F.fire.clear(); F.smoke.clear(); F.glow.clear(); F.spark.clear(); F.debris.clear(); F.streak.clear(); F.beam.clear(); F.ring.clear(); F.scorch.clear(); if (F.marks) F.marks.clear(); };
   // big explosion: flash, white-hot fireball cooling to red, sooty smoke column, embers, debris, floor ring + scorch
   F.explode = (p, size = 1) => {
-    const q = F.fx;
+    const q = F.fx, kf = lite ? .6 : 1, ks = lite ? .5 : 1, ss = lite ? .75 : 1;
     F.glow.emit(p, { life: .16, s0: 2.2 * size, s1: 5 * size, c: 0xfff2d0 });
     F.glow.emit(p, { life: .5, s0: 1.5 * size, s1: 3.2 * size, c: 0xff7a20, a0: .7 });
-    const nf = Math.round(6 * size * q) + 3;
+    const nf = Math.round(6 * size * q * kf) + (lite ? 2 : 3);
     for (let i = 0; i < nf; i++) {
       P.set(p.x + rnd() * .7 * size, p.y + (Math.random() - .3) * .5 * size, p.z + rnd() * .7 * size);
       VV.set(rnd() * 2.4, .8 + Math.random() * 1.6, rnd() * 2.4).multiplyScalar(size);
       F.fire.emit(P, { life: .5 + Math.random() * .45, s0: .45 * size, s1: (1.7 + Math.random() * .9) * size, v: VV, c: 0xfff0c8, c1: 0xb02808, drag: 2.5, up: 1.5, rs: rnd() * 3, delay: Math.random() * .08 });
     }
-    const ns = Math.round(5 * size * q) + 2;
+    const ns = Math.round(5 * size * q * ks) + (lite ? 1 : 2);
     for (let i = 0; i < ns; i++) {
       P.set(p.x + rnd() * size, p.y + Math.random() * .4 * size, p.z + rnd() * size);
       VV.set(rnd() * 1.4, 1 + Math.random() * 1.2, rnd() * 1.4).multiplyScalar(size * .8);
-      F.smoke.emit(P, { life: 1.5 + Math.random() * .9, s0: .7 * size, s1: (2.6 + Math.random() * 1.4) * size, v: VV, c: 0x1c1b1d, c1: 0x6d6c70, a0: .8, drag: 1.2, up: .4, rs: rnd() * .8, delay: .05 + Math.random() * .15 });
+      F.smoke.emit(P, { life: 1.5 + Math.random() * .9, s0: .7 * size * ss, s1: (2.6 + Math.random() * 1.4) * size * ss, v: VV, c: 0x1c1b1d, c1: 0x6d6c70, a0: .8, drag: 1.2, up: .4, rs: rnd() * .8, delay: .05 + Math.random() * .15 });
     }
     F.spark.emit(p, Math.round(46 * size * q), 11 * Math.sqrt(size), 7, { life: .9, color: 0xffd090 });
     F.debris.emit(p, Math.round(7 * size * q) + 2, size);
@@ -365,7 +368,7 @@ export function createFX(scene, floorY) {
     F.spark.emit(p, head ? 16 : 10, head ? 8 : 6, 2.5, { life: head ? .5 : .4, color: head ? 0xffe0a0 : 0xffc070, dir: dir ? BACK : null, cone: .55 });
     F.glow.emit(p, { life: .09, s0: head ? .7 : .45, s1: head ? 1.3 : .8, c: head ? 0xfff0b0 : 0xfff4e0 });          // glint on the plate
     F.glow.emit(p, { life: .22, s0: .2, s1: head ? .7 : .45, c: head ? 0xffb030 : 0xff8a30, a0: .6 });             // the plate glowing hot for a moment
-    if (Math.random() < .35 * F.fx) F.smoke.emit(p, { life: .55, s0: .12, s1: .55, v: VV.set(rnd() * .4, .5, rnd() * .4), c: 0x55565a, c1: 0x8a8a8e, a0: .45, drag: 2 });
+    if (!lite && Math.random() < .35 * F.fx) F.smoke.emit(p, { life: .55, s0: .12, s1: .55, v: VV.set(rnd() * .4, .5, rnd() * .4), c: 0x55565a, c1: 0x8a8a8e, a0: .45, drag: 2 });
     if (Math.random() < (head ? .4 : .18) * F.fx) F.debris.emit(p, 1, .15);
   };
   // electrical short on a damaged robot: a few blue-white sparks and a flicker (cheap; called every so often)
@@ -376,7 +379,7 @@ export function createFX(scene, floorY) {
   // dust kicked up from the floor (missed shots, footsteps)
   F.dust = (p, size = 1) => {
     P.set(p.x, F.floor + .05, p.z);
-    for (let i = 0; i < 2; i++) F.smoke.emit(P, { life: .7 + Math.random() * .4, s0: .15 * size, s1: (.7 + Math.random() * .3) * size, v: VV.set(rnd() * .8 * size, (.5 + Math.random() * .5) * size, rnd() * .8 * size), c: 0x8a7f70, c1: 0xb0a898, a0: .55, drag: 2.5 });
+    for (let i = lite ? 1 : 0; i < 2; i++) F.smoke.emit(P, { life: .7 + Math.random() * .4, s0: .15 * size, s1: (.7 + Math.random() * .3) * size, v: VV.set(rnd() * .8 * size, (.5 + Math.random() * .5) * size, rnd() * .8 * size), c: 0x8a7f70, c1: 0xb0a898, a0: .55, drag: 2.5 });
   };
   return F;
 }

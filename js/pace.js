@@ -80,3 +80,58 @@ export function createPacer(o) {
   P.ladder = ladder;
   return P;
 }
+
+// AR (WebXR room tracking). The session drives the frames (renderer.setAnimationLoop), at the camera's rate: 30 Hz with
+// ARCore on most phones. Nothing may be skipped there (a frame that isn't drawn leaves the robots behind the moving camera
+// picture), so this clock does not pace; it keeps the game step even and adapts the drawn area instead:
+// - dt = whole camera frames since the last drawn one (from the XR frame times, not from when our callback happened to run),
+//   so robots move the same distance every frame and a late callback never makes them jump;
+// - counts the camera frames we missed (shown by ?perf / the FPS counter);
+// - scale: the share of the AR view's pixels to draw (WebXR viewport scaling). Missed frames for a second -> one step smaller;
+//   steady for a while -> one step back up, with growing waits after a step that failed (no flip-flop).
+// No allocations per frame.
+export function createXrClock(o = {}) {
+  const X = {
+    hz: 30, vs: 1000 / 30, dt: 1 / 30, frames: 0, dropped: 0, worst: 0, scale: o.max || 1, max: o.max || 1, min: o.min || .6,
+    adapt: o.adapt !== false, onScale: o.onScale || null, changes: 0, ms: 1000 / 30
+  };
+  const deltas = new Float64Array(32), sorted = new Float64Array(32);
+  let di = 0, dn = 0, last = -1, wf = 0, wd = 0, okT = 0, holdUntil = 0, upAt = -1e9, upFrom = -1, hold = 6000, fails = 0;
+  const RATES = [30, 36, 45, 48, 50, 60, 72, 90, 120];
+  // camera rate = a low percentile of the frame gaps (a missed frame makes a longer gap, never a shorter one); only raised
+  function estimate() {
+    sorted.set(deltas); sorted.sort(); const m = sorted[8]; if (!(m > 5 && m < 40)) return;
+    let hz = 1000 / m; for (const r of RATES) if (Math.abs(hz - r) < r * .06) { hz = r; break; }
+    if (hz > X.hz + 2) { X.hz = hz; X.vs = 1000 / hz; }
+  }
+  function setScale(s, now) {
+    s = Math.max(X.min, Math.min(X.max, +s.toFixed(3)));
+    if (s !== X.scale) { X.scale = s; X.changes++; X.onScale && X.onScale(s); }
+    holdUntil = now + 800; wf = wd = 0;
+  }
+  X.reset = now => { last = -1; wf = wd = 0; holdUntil = (now || 0) + 1500; };
+  // ts: the XR frame time (setAnimationLoop's first argument); now: performance.now(). Returns dt in seconds.
+  X.tick = (ts, now) => {
+    if (last < 0 || !(ts > last)) { last = ts; X.dt = X.vs / 1000; return X.dt; }
+    const el = ts - last; last = ts;
+    if (el > 2 && el < 200) { deltas[di] = el; di = (di + 1) & 31; if (++dn >= 32 && (dn & 15) === 0) estimate(); }
+    const n = Math.max(1, Math.round(el / X.vs)), miss = Math.min(n - 1, 30);
+    X.frames++; X.dropped += miss; if (miss > X.worst) X.worst = miss; X.ms += (el - X.ms) * .1;
+    X.dt = Math.min(n, Math.max(1, Math.floor(67 / X.vs))) * X.vs / 1000;   // at most ~1/15 s per step (tab switch, long stall)
+    if (X.adapt && now > holdUntil) {
+      wf += n; wd += miss;
+      if (wf >= X.hz) {                              // one second of camera frames
+        const r = wd / wf; wf = wd = 0;
+        if (r > .12 && X.scale > X.min) {
+          if (upFrom >= 0 && now - upAt < 6000) { fails++; hold = fails >= 2 ? Infinity : hold * 4; }   // the step up failed: wait longer (6 s, 24 s, never)
+          upFrom = -1; okT = 0; setScale(X.scale * .87, now);
+        } else if (r <= .02) {
+          okT += 1000;
+          if (X.scale < X.max && okT >= hold) { okT = 0; upFrom = 1; upAt = now; setScale(X.scale / .87, now); }
+        } else okT = 0;
+      }
+    }
+    return X.dt;
+  };
+  return X;
+}

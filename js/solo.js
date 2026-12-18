@@ -9,7 +9,7 @@ import { $, settings, store, show, toast, loadingOn } from './ui.js';
 import { sfx, vib, humLevel, music } from './audio.js';
 import { createFX, makeTextures, TX } from './fx.js';
 import { createDecals } from './decals.js';
-import { createPacer } from './pace.js';
+import { createPacer, createXrClock } from './pace.js';
 import { createOrient } from './orient.js';
 import { prewarm } from './warm.js';
 
@@ -20,13 +20,15 @@ let D = null;   // bullet marks on robots, shields and the floor (decals.js)
 // and scorch marks stay fixed in the room when you walk. Without it the view turns with the gyro only (player at 0,0,0).
 let pausedDrawn = false;   // paused (gyro view): one frame is drawn, then nothing until resume (battery)
 let xrRef = 'local';
-let XR = null, xrHit = null, xrFloorN = 0, xrLast = 0, runId = 0, onXrEnd = null;
+let XR = null, xrHit = null, xrFloorN = 0, runId = 0, onXrEnd = null;
+// AR frame clock + adaptive share of the AR view drawn (WebXR viewport scaling, where the phone supports it): pace.js
+let XC = null, vps = '';
 const EYEP = new THREE.Vector3(), PP = new THREE.Vector3(), XM = new THREE.Matrix4(), XS = new THREE.Matrix4(), XQ = new THREE.Quaternion(), XU = new THREE.Vector3(), REL = new THREE.Vector3();
 export const xrOn = () => !!XR;
 export function setXrEndHandler(fn) { onXrEnd = fn; }
 const V = THREE.Vector3, tmp = new V(), tmp2 = new V(), tmp3 = new V(), FWD = new V(0, 0, -1), WHITE = new THREE.Color(1, 1, 1), GOLD = new THREE.Color(1, .78, .3), CYAN = new THREE.Color(0x4fd0ff), HOT = new THREE.Color(0xff5a14);
 const EYE = 1.5, FLOOR = -EYE;
-const MODELS = {}, BOX = {}, POOL = {};
+const MODELS = {}, BOX = {}, POOL = {}, BSPH = {};
 const rnd = () => Math.random() - .5;
 
 /* ---------- enemy types (models face +Z, feet at y = 0; numbers measured from the models' meshes and bones) ---------- */
@@ -131,10 +133,11 @@ const tmpC = new THREE.Color();
 const EL = {};
 async function init3d() {
   makeTextures(); makeGeo(); Q = tuneQ(quality(settings.gfx));
-  if (R) { R.setPixelRatio(Q.dpr); F.fx = Q.fx; D.setLevel(settings.gfx); resize(); newPacer(); return; }
+  if (R) { R.setPixelRatio(Q.dpr); F.fx = Q.fx; marksLevel(); resize(); newPacer(); return; }
   for (const id of ['tLeft', 'tWave', 'tScore', 'combo', 'cam', 'dmgdir', 'boss', 'bossf']) EL[id] = $('#' + id);
+  GPU = probeGpu(); Q = tuneQ(Q);   // before the context: a small GPU gets no MSAA (it would also be used by the AR layer)
   R = new THREE.WebGLRenderer({ canvas: $('#three'), alpha: true, antialias: Q.aa, powerPreference: 'default' });
-  GPU = gpuName(R); Q = tuneQ(Q);
+  GPU = gpuName(R) || GPU; Q = tuneQ(Q);
   R.setPixelRatio(Q.dpr); R.outputColorSpace = THREE.SRGBColorSpace; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.1; R.autoClear = false;
   R.xr.addEventListener('sessionend', () => { R.setPixelRatio(Q.dpr); resize(); });   // three restores the size from before AR; the phone may have rotated since
   scene = new THREE.Scene(); scene.environment = envFor(R);
@@ -145,8 +148,8 @@ async function init3d() {
   const key = LE.key = new THREE.DirectionalLight(0xfff4e6, 1.9); key.position.set(4, 10, 6); scene.add(key);
   const rim = new THREE.DirectionalLight(0x9fd4ff, 1.5); rim.position.set(-2, 5, -12); camera.add(rim); camera.add(rim.target);
   makeMats(); makeBolts();
-  F = createFX(scene, FLOOR); F.fx = Q.fx;
-  D = createDecals(scene, F, settings.gfx);   // updated, cleared and warmed with F; drawn from scene.onBeforeRender
+  F = createFX(scene, FLOOR, { lite: !!Q.weak }); F.fx = Q.fx;   // light mode: smaller pools, less smoke, cheaper debris
+  D = createDecals(scene, F, settings.gfx); marksLevel();   // updated, cleared and warmed with F; drawn from scene.onBeforeRender
   G = { flashL: new THREE.PointLight(0xffb060, 0, 40, 1.6) }; if (!Q.weak) scene.add(G.flashL);   // a point light costs every lit pixel, even when off
   if (Q.weak) LE.hemi.intensity *= 1.25;   // Lambert paint has no reflections: a little more fill light
   grid = new THREE.GridHelper(120, 60, 0x2ef2ff, 0x1d3550); grid.position.y = FLOOR; grid.material.transparent = true; grid.material.opacity = .3; scene.add(grid);
@@ -181,12 +184,23 @@ function applyOri(ts, dt) {
 // phone GPU: small Mali / older Adreno / PowerVR chips draw fewer pixels from the start (the camera picture behind
 // the robots hides the difference) instead of stuttering until the pacer catches up
 let GPU = '';
+// bullet marks: rigid (bone-anchored, no per-frame re-skinning) in light mode and in AR; light mode places them from surface
+// samples only (no CPU skinning on a shot)
+function marksLevel() { if (D) D.setLevel(settings.gfx, Q.weak ? { rigid: true, exact: 0 } : XR ? { rigid: true, exact: 1 } : null); }
+function probeGpu() {
+  try {
+    const c = document.createElement('canvas'), gl = c.getContext('webgl2') || c.getContext('webgl'); if (!gl || !gl.getParameter) return '';
+    const x = gl.getExtension('WEBGL_debug_renderer_info'), n = String((x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) || '');
+    const l = gl.getExtension('WEBGL_lose_context'); if (l) l.loseContext();
+    return n;
+  } catch (e) { return ''; }
+}
 function gpuName(r) { try { const gl = r.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); return String(x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER) || ''); } catch (e) { return ''; } }
 const weakGpu = () => /[?&]weak\b/.test(location.search) || /Mali-(T|G(31|51|52|57|68|71|72|76|77)\b)|Mali-G\d+\s*MC[1-4]\b|Adreno\D*([2-5]\d\d|6[0-3]\d)\b|PowerVR|IMG |Xclipse 5/i.test(GPU);
 function tuneQ(q) {
   const dev = devicePixelRatio || 1;
   if (settings.gfx === 'balanced') q.dpr = Math.min(q.dpr, 1.25);            // 1.25x is sharp enough over the camera picture
-  if (GPU && weakGpu()) { q.dpr = Math.min(q.dpr, settings.gfx === 'high' ? 1.25 : 1); q.dprMin = Math.min(q.dprMin, .7); q.fx = Math.min(q.fx, .6); q.weak = true; }
+  if (GPU && weakGpu()) { q.dpr = Math.min(q.dpr, settings.gfx === 'high' ? 1.25 : 1); q.dprMin = Math.min(q.dprMin, .7); q.fx = Math.min(q.fx, .6); q.weak = true; q.aa = false; }
   q.dprMin = Math.min(q.dprMin, q.dpr, dev);
   return q;
 }
@@ -240,8 +254,10 @@ function build(type) {
   }
   b.sh = new THREE.Mesh(GEO.plane, M.shadow.clone()); b.sh.renderOrder = -1;
   // skinned bounding spheres now (bind pose, with room for the animations), not on the first frame the robot is drawn
+  // (the same for every body of a type: worked out once, copied after — it skins every vertex, the slowest part of a build)
   model.updateMatrixWorld(true);
-  model.traverse(o => { if (o.isSkinnedMesh) { o.computeBoundingSphere(); o.boundingSphere.radius *= 1.2; } });
+  const bs = BSPH[type] || (BSPH[type] = []); let si = 0;
+  model.traverse(o => { if (!o.isSkinnedMesh) return; if (!bs[si]) { o.computeBoundingSphere(); o.boundingSphere.radius *= 1.2; bs[si] = o.boundingSphere.clone(); } else o.boundingSphere = bs[si].clone(); si++; });
   // play every clip once so the mixer's property bindings exist before the fight
   for (const k in b.actions) b.actions[k].play();
   b.mixer.update(1 / 60); b.mixer.stopAllAction();
@@ -249,7 +265,7 @@ function build(type) {
 }
 // shield bubble: one per body, kept with it (a disposed material frees its shader, and the next shield would compile it again)
 function shieldMesh(b) {
-  if (!b.shieldM) b.shieldM = new THREE.Mesh(GEO.sph, new THREE.MeshBasicMaterial({ map: TX.hex, color: 0x3aa8ff, transparent: true, opacity: .3, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+  if (!b.shieldM) b.shieldM = new THREE.Mesh(GEO.sph, new THREE.MeshBasicMaterial({ map: TX.hex, color: 0x3aa8ff, transparent: true, opacity: .3, blending: THREE.AdditiveBlending, depthWrite: false, side: Q.weak ? THREE.FrontSide : THREE.DoubleSide, toneMapped: false }));
   return b.shieldM;
 }
 function dropShield(e) { if (e.shield) { e.g.remove(e.shield.m); e.shield = null; } }
@@ -262,6 +278,15 @@ function topUp() {
   for (const t in G.need) if (poolOf(t).length < G.need[t]) { poolOf(t).push(build(t)); return; }
   G.need = null;
 }
+// during a wave: a body for a robot still queued (or the titan's wasps) whose pool is empty, built a few frames before its
+// spawn instead of in the spawn frame (one every 8th frame, never in a frame that spawns)
+let buildF = 0;
+function preBuild() {
+  if ((++buildF & 7) !== 0 || G.spawnT < .15) return;
+  for (let i = 0; i < G.queue.length && i < 3; i++) { const t = G.queue[i]; if (!poolOf(t).length) { poolOf(t).push(build(t)); return; } }
+  if (bossOn && poolOf('wasp').length < 2) poolOf('wasp').push(build('wasp'));
+}
+let bossOn = false;
 function needFor(list) {
   const n = {}; for (const t of list) n[t] = Math.min(10, (n[t] || 0) + 1);
   return n;
@@ -302,7 +327,7 @@ function spawn(type, yaw, dist) {
   if (T.boss) addShield(e, 600);
   else if (!T.kamikaze && G.wave >= 3 && Math.random() < .25 + G.wave * .02) addShield(e);
   scene.add(g, e.sh); G.enemies.push(e);
-  if (T.boss) { EL.boss.classList.add('on'); sfx.wave(); shake(); vib([60, 40, 120]); hud.banner('TITAN INCOMING', 'Break its shield, then aim for the head', 2400, 'warn'); }
+  if (T.boss) { bossOn = true; EL.boss.classList.add('on'); sfx.wave(); shake(); vib([60, 40, 120]); hud.banner('TITAN INCOMING', 'Break its shield, then aim for the head', 2400, 'warn'); }
   return e;
 }
 function addShield(e, hp) {
@@ -398,7 +423,7 @@ export async function startSolo(mode, xrp = null) {
   G.breakUntil = performance.now() + 2500;
   G.zoom = 1; G.fovT = baseFov(); hud.setHp(100); EL.tScore.textContent = '0'; hud.banner('', '', 1);
   cancelAnimationFrame(raf); raf = 0; hiddenStop = false;
-  if (XR) { xrLast = performance.now(); R.setAnimationLoop(frame); setTimeout(() => XR && hud.notify('ROOM TRACKING ON · AIM AT THE FLOOR ONCE', 'ok', 3500), 900); }
+  if (XR) { XC.reset(performance.now()); R.setAnimationLoop(frame); setTimeout(() => XR && hud.notify('ROOM TRACKING ON · AIM AT THE FLOOR ONCE', 'ok', 3500), 900); }
   else {
     ORI.start(); ORI.reset(); watchVideo();
     setTimeout(() => { if (ORI.ok && !stale()) recenter(); }, 600);
@@ -420,7 +445,20 @@ async function enterXR(xs) {
     const css = { saver: .9, balanced: Q.weak ? 1 : 1.25, high: Q.weak ? 1.4 : 1.75 }[settings.gfx] || 1.1;
     R.xr.setFramebufferScaleFactor(Math.max(.35, Math.min(1, css / (devicePixelRatio || 1))));
     await R.xr.setSession(xs);
-    XR = xs; xrFloorN = 0; xrHit = null;
+    XR = xs; xrFloorN = 0; xrHit = null; marksLevel();
+    // the GPU can't keep the camera's 30 Hz: draw a smaller part of the AR view's pixels (the phone scales it up), step by step
+    const fix = +(new URLSearchParams(location.search).get('xrscale') || 0);   // tuning aid: ?xrscale=0.7 (fixed)
+    XC = createXrClock({ max: fix > .2 && fix <= 1 ? fix : 1, min: Q.weak ? .6 : .72, adapt: !(fix > .2) });
+    vps = '';
+    const bl = R.xr.getBaseLayer && R.xr.getBaseLayer();
+    if (bl && typeof bl.getViewport === 'function' && !bl.ttScaled) {
+      const gv = bl.getViewport.bind(bl); bl.ttScaled = true;
+      bl.getViewport = v => {
+        if (!vps) { vps = v && typeof v.requestViewportScale === 'function' ? 'on' : 'n/a'; if (vps === 'n/a' && XC) XC.adapt = false; }
+        if (vps === 'on' && XC) v.requestViewportScale(XC.scale);
+        return gv(v);
+      };
+    }
     rig.rotation.set(0, 0, 0); rig.position.set(0, type === 'local-floor' ? FLOOR : 0, 0); rig.updateMatrixWorld(true);
     xs.addEventListener('end', onXrSessionEnd);
     if (xs.requestHitTestSource) xs.requestReferenceSpace('viewer').then(v => xs.requestHitTestSource({ space: v })).then(h => { if (XR === xs) xrHit = h; else if (h) h.cancel(); }).catch(() => { });
@@ -440,7 +478,7 @@ function onXrSessionEnd() {          // ended by the phone (back button, trackin
   if (G && !G.over && document.body.dataset.mode === 'solo') { stopSolo(); onXrEnd && onXrEnd(); }
 }
 function exitXR(end = true) {
-  const s = XR; XR = null;
+  const s = XR; XR = null; XC = null; marksLevel();
   if (R) R.setAnimationLoop(null);
   if (xrHit) { try { xrHit.cancel(); } catch (e) { } xrHit = null; }
   if (s) { s.removeEventListener('end', onXrSessionEnd); if (end) s.end().catch(() => { }).finally(() => { if (!XR && R) R.setAnimationLoop(null); }); }   // three restarts an empty loop on 'end'
@@ -498,6 +536,7 @@ export function setPaused(p) {
   if (p && G) { $('#pKind').textContent = 'SOLO'; $('#pTitle').textContent = 'PAUSED'; $('#pSub').textContent = (G.mode === 'training' ? 'TRAINING' : 'SURVIVAL') + ' · WAVE ' + Math.max(1, G.wave) + ' · SCORE ' + commas(G.score); } if (!p && PC) PC.reset(performance.now()); }
 export const isPaused = () => paused;
 function clearScene() {
+  bossOn = false;
   if (!G || !G.enemies) return;
   for (const e of G.enemies) release(e);
   for (const e of G.dying) release(e);
@@ -529,7 +568,7 @@ function frame(ts) {
   if (!XR) raf = requestAnimationFrame(frame);
   const now = performance.now(); if (!(ts > 0)) ts = now;
   let dt;
-  if (XR) { dt = Math.min(.05, Math.max(.001, (now - xrLast) / 1000)); xrLast = now; xrPose(); }   // AR: every frame the phone gives us
+  if (XR) { dt = XC.tick(ts, now); xrPose(); }   // AR: every frame the session gives us; even step in whole camera frames (pace.js)
   else { if (!PC.tick(ts)) return; dt = PC.dt; if (paused) { if (pausedDrawn) return; pausedDrawn = true; } else pausedDrawn = false; }   // steady frame rate: draw on every Nth screen refresh only; even, clamped step
   const rdt = dt;
   if (now < G.slowT) dt *= .3;                 // brief hit-stop on kills: sells the impact
@@ -561,11 +600,18 @@ function scopedNow() { if (++scopedF % 6 === 1) scopedC = document.body.classLis
 // ?perf: small live readout (fps, JS ms per frame, resolution, draw calls, triangles)
 let PH = null, phT = 0, phN = 0, phW = 0, phMax = 0;
 function perfHud() { PH = document.createElement('div'); PH.style.cssText = 'position:fixed;left:6px;top:6px;z-index:99;font:11px/1.3 monospace;color:#0f0;background:#000a;padding:3px 6px;pointer-events:none;white-space:pre'; document.body.appendChild(PH); R.info.autoReset = false; }
+let phD = 0, phF = 0;
 function perfTick(now, w) {
   phN++; phW += w; phMax = Math.max(phMax, w);
   if (now - phT < 500) return;
-  const i = R.info.render;
-  PH.textContent = `${(phN * 1000 / (now - phT)).toFixed(0)} fps (${PC.fps.toFixed(0)} target, ${PC.hz.toFixed(0)} Hz)  js ${(phW / phN).toFixed(1)}/${phMax.toFixed(1)} ms\ndpr ${R.getPixelRatio().toFixed(2)}  calls ${Math.round(i.calls / phN)}  tris ${Math.round(i.triangles / phN)}  progs ${R.info.programs ? R.info.programs.length : 0}\nori ${ORI.source} ${ORI.hz.toFixed(0)} Hz  lag ${ORI.lag.toFixed(0)} ms  ${XR ? 'AR' : 'gyro'}\n${GPU.slice(0, 40)}${Q.weak ? ' (light mode)' : ''}`;
+  const i = R.info.render, sec = (now - phT) / 1000, fps = (phN / sec).toFixed(0);
+  // AR: the camera's rate, frames we missed (since the last readout and in total), frame gap, share of the view drawn
+  const line1 = XR && XC ? `${fps} fps of ${XC.hz.toFixed(0)} Hz camera  missed ${XC.dropped - phD}/${Math.round((XC.frames - phF + XC.dropped - phD))} (total ${XC.dropped}, worst ${XC.worst})  gap ${XC.ms.toFixed(1)} ms`
+    : `${fps} fps (${PC.fps.toFixed(0)} target, ${PC.hz.toFixed(0)} Hz)`;
+  const res = XR && XC ? `AR view ${(XC.scale * 100).toFixed(0)}%${vps === 'on' ? '' : ' (fixed: ' + (vps || '?') + ')'}` : `dpr ${R.getPixelRatio().toFixed(2)}`;
+  PH.textContent = `${line1}\njs ${(phW / phN).toFixed(1)}/${phMax.toFixed(1)} ms  ${res}  calls ${Math.round(i.calls / phN)}  tris ${Math.round(i.triangles / phN)}  progs ${R.info.programs ? R.info.programs.length : 0}\n` +
+    `${XR ? 'AR room tracking' : 'gyro ' + ORI.source + ' ' + ORI.hz.toFixed(0) + ' Hz  lag ' + ORI.lag.toFixed(0) + ' ms'}  robots ${G ? G.enemies.length : 0}  marks ${D ? D.live : 0}\n${GPU.slice(0, 40)}${Q.weak ? ' (light mode)' : ''}`;
+  if (XC) { phD = XC.dropped; phF = XC.frames; }
   R.info.reset(); phT = now; phN = 0; phW = 0; phMax = 0;
 }
 // keep only the items for which keep() is true, in place (no new array each frame)
@@ -578,14 +624,15 @@ const CF = new V(); let viewCos = .3;
 function update(dt, now) {
   if (G.state === 'break') {
     if (!G.next) { G.next = waveList(G.wave + 1); G.need = needFor(G.next); }   // build the next wave's robots ahead, one per frame
-    else if (dt < .03) topUp();
+    else if ((++buildF & 1) === 0) topUp();   // every 2nd frame (was: only when dt < .03, i.e. never at AR's 30 Hz)
     if (now > G.breakUntil) nextWave();
   }
   camera.getWorldDirection(CF);
   viewCos = Math.cos(Math.min(1.45, Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)) + .35));
   if (G.state === 'fight') {
-    G.spawnT -= dt;
-    if (G.queue.length && G.spawnT <= 0 && G.enemies.length < 6 + G.wave) {
+    G.spawnT -= dt; preBuild();
+    // AR on a small GPU: at most 7 robots at once (the wave is the same size, it just keeps coming)
+    if (G.queue.length && G.spawnT <= 0 && G.enemies.length < (XR && Q.weak ? Math.min(7, 6 + G.wave) : 6 + G.wave)) {
       const t = G.queue.shift(); spawn(t, G.baseYaw + (Math.random() * 2 - 1) * G.spread, t === 'titan' ? 22 : 11 + Math.random() * 6);
       G.spawnT = Math.max(.45, 1.5 - G.wave * .06);
     }
@@ -630,7 +677,9 @@ function updateEnemy(e, dt, now) {
   // skeleton animation: every frame on screen; every 3rd frame off screen (unless it's about to shoot or reacting)
   e.animDt += dt;
   REL.subVectors(p, EYEP); const dl = REL.length() || 1, seen = (REL.x * CF.x + REL.y * CF.y + REL.z * CF.z) / dl > viewCos - (T.big ? .25 : .1);
-  if (seen || e.shots || e.once || e.spawnT < 1 || ++e.animSkip >= 3) { e.mixer.update(e.animDt); e.animDt = 0; e.animSkip = 0; }
+  // light mode / AR: robots beyond 9 m animate every 2nd frame (bones + skinning upload), close ones every frame
+  const every = e.shots || e.once ? 1 : !seen ? 3 : (Q.weak || XR) && dl > 9 ? 2 : 1;
+  if (e.spawnT < 1 || ++e.animSkip >= every) { e.mixer.update(e.animDt); e.animDt = 0; e.animSkip = 0; }
   // materialise: overshoot scale-in with a cyan glow that cools to the normal paint
   if (e.spawnT < 1) { e.spawnT = Math.min(1, e.spawnT + dt / .6); const k = e.spawnT, s = 1 + 2.2 * Math.pow(k - 1, 3) + 1.2 * Math.pow(k - 1, 2); e.model.scale.setScalar(T.scale * Math.max(.01, s)); }
   else if (e.punch > 0) { e.punch = Math.max(0, e.punch - dt * 9); e.model.scale.setScalar(T.scale * (1 + (T.big ? .02 : .045) * e.punch * e.punch)); }   // hit punch: a quick swell
@@ -739,7 +788,7 @@ function updateDying(e, dt) {
     e.sparkT = .09 + Math.random() * .12;
     tmp.set(p.x + rnd() * T.foot * .4, (T.fly ? p.y : FLOOR + T.cy * .8) + rnd() * .3 * T.scale, p.z + rnd() * T.foot * .4);
     F.spark.emit(tmp, 6, 4, 3, { life: .45, color: Math.random() < .3 ? 0x9fd8ff : 0xffc070 });
-    F.smoke.emit(tmp, { life: 1.1, s0: .2 * T.scale, s1: .9 * T.scale, v: tmp2.set(rnd() * .3, .9, rnd() * .3), c: 0x202022, c1: 0x58585c, a0: .6, drag: .8 });
+    if (!Q.weak || Math.random() < .5) F.smoke.emit(tmp, { life: 1.1, s0: .2 * T.scale, s1: .9 * T.scale, v: tmp2.set(rnd() * .3, .9, rnd() * .3), c: 0x202022, c1: 0x58585c, a0: .6, drag: .8 });   // light mode: half the smoke column
     if (T.boss && Math.random() < .5) { F.fire.emit(tmp, { life: .45, s0: .5, s1: 2.2, v: tmp2.set(0, 1, 0), c: 0xfff0c8, c1: 0xb02808 }); F.spark.emit(tmp, 20, 7, 4); sfx.boomSmall(panOf(tmp), .5); }
   }
   const fk = Math.random();
@@ -861,7 +910,7 @@ function kill(e) {
   G.combo = performance.now() < G.comboT ? Math.min(5, G.combo + 1) : 1; G.comboT = performance.now() + 3000;
   G.slowT = performance.now() + (e.T.boss ? 260 : e.T.big ? 90 : 45);
   addScore(e.T.score);
-  if (e.T.boss) { EL.boss.classList.remove('on'); hud.banner('TITAN DOWN', '+' + e.T.score * G.combo, 2400); }
+  if (e.T.boss) { bossOn = false; EL.boss.classList.remove('on'); hud.banner('TITAN DOWN', '+' + e.T.score * G.combo, 2400); }
   dropShield(e);
   if (e.T.kamikaze) { explode(tmp3.copy(e.g.position), .7, false); e.dyingSet = false; return; }   // released by the enemy sweep
   e.shots = 0; if (e.once) { e.once.a.fadeOut(.08); e.once = null; }
@@ -913,7 +962,7 @@ function explode(p, size = 1, player = false) {
 
 /* ---------- overlays: edge arrows, markers, enemy bars (DOM: written only when a value really changes) ---------- */
 const edges = [], bars = [], marks = [], wedges = [];
-function pool(arr, cls, parent, tag = 'div') { return i => { if (!arr[i]) { const d = document.createElement(tag); if (cls) d.className = cls; $(parent).appendChild(d); d._on = false; d._x = d._y = d._a = d._o = d._p = d._s = d._d = -9; d._c = ''; arr[i] = d; } return arr[i]; }; }
+function pool(arr, cls, parent, tag = 'div') { return i => { if (!arr[i]) { const d = document.createElement(tag); if (cls) d.className = cls; if (tag === 'div') d.style.willChange = 'transform'; $(parent).appendChild(d); d._on = false; d._x = d._y = d._a = d._o = d._p = d._s = d._d = -9; d._c = ''; arr[i] = d; } return arr[i]; }; }
 const edgeEl = pool(edges, 'edge', '#edges'), barEl = pool(bars, 'ebar', '#edges'), markEl = pool(marks, 'mark', '#edges'), wedgeEl = pool(wedges, '', '#dmgdir', 'i');
 const showEl = d => { if (!d._on) { d._on = true; d.style.display = 'block'; } };
 function hideRest(arr, from) { for (let i = from; i < arr.length; i++) if (arr[i]._on) { arr[i]._on = false; arr[i].style.display = 'none'; } }
