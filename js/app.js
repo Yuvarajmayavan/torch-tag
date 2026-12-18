@@ -5,8 +5,9 @@ import * as cam from './cam.js';
 import * as mp from './mp.js';
 import * as track from './track.js';
 import { detect } from './detect.js';
+import { requestAR, arWanted, arSupported, xrReady } from './xr.js';
 
-export const VERSION = '7.0';
+export const VERSION = '7.1';
 let solo = null;                         // loaded on demand (three.js is big)
 const loadSolo = async () => solo || (solo = await import('./solo.js'));
 let lastSolo = 'survival';
@@ -103,6 +104,8 @@ function settingsSheet() {
    <div class="sw" style="display:grid;gap:4px"><span>Drag-to-aim speed <small class="dim">(solo)</small></span><input type="range" id="oSens" min=".4" max="2.2" step=".1" value="${settings.sens}"></div>
    <div class="sec">GRAPHICS</div>
    <div class="sw" style="display:grid;gap:8px;border:0"><div class="seg" id="oGfx">${['saver', 'balanced', 'high'].map(g => `<button data-v="${g}" class="${settings.gfx === g ? 'sel' : ''}">${{ saver: 'Battery saver', balanced: 'Balanced', high: 'High' }[g]}</button>`).join('')}</div><small class="dim" id="oGfxNote">${gfxNote(settings.gfx)}</small></div>
+   <div class="sec">SOLO WORLD TRACKING</div>
+   <div class="sw" style="display:grid;gap:8px;border:0"><div class="seg" id="oTrack">${[['ar', 'Room (ARCore)'], ['gyro', 'Gyro only']].map(([v, t]) => `<button data-v="${v}" class="${(settings.track === 'gyro' || !arSupported() ? 'gyro' : 'ar') === v ? 'sel' : ''}" ${v === 'ar' && !arSupported() ? 'disabled' : ''}>${t}</button>`).join('')}</div><small class="dim" id="oTrackNote">${trackNote()}</small></div>
    <div class="sec">FLASH RANGE TEST · 2 PHONES</div>
    <p class="dim">Check how far your phones can tag each other before a match.</p>
    <div class="row"><button class="ghost f" id="rBlink">THIS PHONE BLINKS</button><button class="ghost f" id="rDetect">THIS PHONE AIMS</button></div>
@@ -122,6 +125,7 @@ function settingsSheet() {
   $('#oLefty').onchange = e => { settings.lefty = e.target.checked; saveSettings(); refreshMenu(); };
   $('#oFlick').onchange = e => { settings.flick = e.target.checked; saveSettings(); };
   $('#oSens').oninput = e => { settings.sens = +e.target.value; saveSettings(); };
+  $('#oTrack').onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; settings.track = b.dataset.v; saveSettings(); $('#oTrack').querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b)); $('#oTrackNote').textContent = trackNote(); };
   $('#oGfx').onclick = e => { const b = e.target.closest('button'); if (!b) return; settings.gfx = b.dataset.v; saveSettings(); refreshMenu(); $('#oGfx').querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b)); $('#oGfxNote').textContent = gfxNote(settings.gfx); };
   $('#rBlink').onclick = () => { closeSheet(); range('blink'); };
   $('#rDetect').onclick = () => { closeSheet(); range('detect'); };
@@ -137,6 +141,10 @@ function setMusic(on) {
 // Controls: 'half' = touch anywhere on a screen half to fire / aim; 'buttons' = the floating FIRE + AIM buttons
 function setCtl(v) { settings.ctl = v === 'buttons' ? 'buttons' : 'half'; saveSettings(); hud.applyLayout(); }
 function ctlNote(c) { return c === 'buttons' ? 'Floating FIRE and AIM buttons. Move them in Customise controls.' : (settings.lefty ? 'Left half fires (hold, slide to turn). Tap the right half to aim.' : 'Right half fires (hold, slide to turn). Tap the left half to aim.'); }
+function trackNote() {
+  if (!arSupported()) return 'Room tracking needs Chrome on Android with Google Play Services for AR. This phone uses the gyro: the robots turn with you, but walking moves them with you.';
+  return arWanted() ? 'Robots, bullet holes and the floor stay fixed in your room, even when you walk. Best accuracy.' : 'Gyro only: turning works, walking drags the robots along. Use if room tracking misbehaves.';
+}
 function gfxNote(g) { return { saver: '30 fps, lower resolution, fewer effects. Coolest and longest battery.', balanced: 'Smooth 60 fps with most effects. Recommended.', high: 'Full resolution and anti-aliasing. Uses more battery.' }[g] + ' Applies from the next game.'; }
 
 $('#bName').onclick = () => askName();
@@ -153,26 +161,33 @@ $('#jc').onkeydown = e => { if (e.key === 'Enter') joinCode($('#jc').value); };
 
 /* ---------- solo start with a real loading screen ---------- */
 const SOLO_MODELS = [['Enemy_EyeDrone', 'drones'], ['Enemy_QuadShell', 'walkers'], ['Enemy_Trilobite', 'heavy robots'], ['Gun_Rifle', 'weapons'], ['Gun_Shotgun', 'weapons'], ['Gun_Sniper', 'weapons']];
+let soloTok = 0;
 async function startSoloMode(g) {
-  lastSolo = g; goLandscape(); stopShow(); sfx.start();
+  lastSolo = g; const tok = ++soloTok, stale = () => tok !== soloTok;   // a quit or a newer start cancels this one
+  const xrp = requestAR();                         // inside the tap: AR room tracking (null: gyro view)
+  if (xrp) xrp.then(x => { if (!x) goLandscape(); }); else goLandscape();
+  stopShow(); sfx.start();
   const L = loading(g === 'training' ? 'TRAINING' : 'SURVIVAL', 'SOLO');
   try {
     L.step(.06, 'Loading 3D engine');
-    const s = await loadSolo(); L.step(.3, 'Loading robots');
+    const s = await loadSolo(); if (stale()) { if (xrp) xrp.then(x => x && x.end().catch(() => { })); return; } L.step(.3, 'Loading robots');
     try {               // warm the shared model cache so we can show real progress (solo.js reuses it)
       const A = await import('./assets.js'); let n = 0;
       await Promise.all(SOLO_MODELS.map(([m, lbl]) => A.loadModel(m).then(() => L.step(.3 + .5 * (++n / SOLO_MODELS.length), 'Loading ' + lbl)).catch(() => { })));
     } catch (e) { }
-    L.step(.85, cam.live() ? 'Starting' : 'Starting camera · tap Allow if asked');
+    if (stale()) { if (xrp) xrp.then(x => x && x.end().catch(() => { })); return; }
+    L.step(.85, xrp ? 'Starting room tracking · move the phone slowly' : cam.live() ? 'Starting' : 'Starting camera · tap Allow if asked');
     $('#oKind').textContent = (g === 'training' ? 'TRAINING' : 'SURVIVAL') + ' RESULTS';
-    await s.startSolo(g);
+    s.setXrEndHandler(() => { cam.stop(); show('home'); refreshMenu(); });
+    await s.startSolo(g, xrp);
+    if (stale()) return;
     L.done();
     if (document.body.classList.contains('nocam')) setTimeout(() => hud.notify('NO CAMERA · PLAYING IN A 3D ROOM', 'warn', 3500), 600);
   } catch (e) {
     console.warn(e);
     const gl = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (x) { return false; } })();
     const why = String(e && e.message || e || '').slice(0, 90);
-    L.fail(gl ? 'Could not load the game. Check your internet and try again.' + (why ? ' (' + why + ')' : '') : 'This browser cannot show 3D graphics. Open the game in Chrome with hardware acceleration on.', () => startSoloMode(g), () => { try { solo && solo.stopSolo(); } catch (x) { } cam.stop(); show('modes'); });
+    L.fail(gl ? 'Could not load the game. Check your internet and try again.' + (why ? ' (' + why + ')' : '') : 'This browser cannot show 3D graphics. Open the game in Chrome with hardware acceleration on.', () => startSoloMode(g), () => { soloTok++; try { solo && solo.stopSolo(); } catch (x) { } cam.stop(); show('modes'); });
   }
 }
 
@@ -219,7 +234,7 @@ export async function goLandscape() { try { if (!document.fullscreenElement) awa
 $('#bResume').onclick = () => { if (isSolo()) solo.setPaused(false); else $('#pause').classList.remove('on'); };
 $('#bRecenter').onclick = () => { solo && solo.recenter(); solo.setPaused(false); };
 $('#bQuit').onclick = () => {
-  const quit = () => { $('#pause').classList.remove('on'); if (isSolo()) { solo.stopSolo(); cam.stop(); show('home'); refreshMenu(); } else mp.leave(); };
+  const quit = () => { $('#pause').classList.remove('on'); if (isSolo()) { soloTok++; solo.stopSolo(); cam.stop(); show('home'); refreshMenu(); } else mp.leave(); };
   notice(isSolo() ? 'Quit this run?' : 'Leave the match?', isSolo() ? 'Your score for this run will be lost.' : 'You will leave the room. The match goes on without you.', { ok: 'QUIT', alt: 'KEEP PLAYING', onOk: quit });
 };
 $('#bRetry').onclick = () => startSoloMode(lastSolo);

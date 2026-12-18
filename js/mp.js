@@ -24,6 +24,18 @@ let pingT = 0, hostT = 0, hudT = 0, syncs = [], lastPhase = null, lock = null, l
 const LOOKS = new Map(); let looksV = 0;
 const lookList = () => ({ v: looksV, list: [...LOOKS].filter(([id]) => id !== S.me && P()[id]).map(([id, L]) => ({ id, look: L.look })) });
 const ZM = { head: 2, body: 1, legs: .55 };
+// own keys only: a message naming 'constructor' / '__proto__' must not reach Object.prototype (NaN health, ghost targets)
+const has = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
+const HOLD = 30000;
+// rate limit by token bucket (tolerates network jitter and 120 Hz frame timing; a strict minimum gap dropped real shots)
+function allow(meta, key, gap, burst = 3) {
+  const t = now(), b = meta.bk || (meta.bk = {}), x = b[key] || (b[key] = { tok: burst, t });
+  x.tok = Math.min(burst, x.tok + (t - x.t) / gap); x.t = t;
+  if (x.tok < 1) return false; x.tok -= 1; return true;
+}
+// state is batched (~16/s) during play; hit / kill events still go out at once, so feedback stays instant
+let pushT = 0;
+function pushSoon() { if (!pushT) pushT = setTimeout(() => { pushT = 0; if (S.st && S.isHost) pushState(); }, 60); }   // a player whose connection drops keeps their slot (and flash code) this long to come back
 const P = () => S.st ? S.st.players : {};
 const me = () => P()[S.me];
 cam.setClock(gnow);
@@ -31,7 +43,7 @@ if (location.search.includes('debug')) window.__tt = { track, S, P: () => S.st &
 
 /* ---------- host (referee) ---------- */
 function sendAll(m) { for (const c of S.conns.values()) if (c.open) try { c.send(m); } catch (e) { } }
-function pushState() { sendAll({ type: 'state', st: S.st }); onState(S.st); }
+function pushState() { clearTimeout(pushT); pushT = 0; sendAll({ type: 'state', st: S.st }); onState(S.st); }
 function sendEv(ev) { sendAll({ type: 'ev', ev }); onEv(ev); }
 function freeSlot() { const u = Object.values(P()).map(p => p.slot); for (let i = 0; i < MAXP; i++) if (!u.includes(i)) return i; return -1; }
 function teamCount(t) { return Object.values(P()).filter(p => p.team === t).length; }
@@ -42,19 +54,20 @@ function addPlayer(id, name) {
 }
 function balance() { Object.values(P()).sort((a, b) => a.slot - b.slot).forEach((p, i) => p.team = i % 2); }
 function hostMsg(id, m, c) {
-  const st = S.st; if (!st) return;
+  const st = S.st; if (!st || !m || typeof m !== 'object') return;
   if (m.type === 'ping') return c.send({ type: 'pong', t0: m.t0, th: now() });
   if (m.type === 'hello') {
-    if (!st.players[id]) {
-      if (st.phase !== 'lobby') return c.send({ type: 'reject', why: 'Match running · join after it ends.' });
-      if (freeSlot() < 0) return c.send({ type: 'reject', why: 'Room full (8/8).' });
-      addPlayer(id, m.name);
+    if (has(st.players, id)) { const q = st.players[id]; if (q.disc) { q.disc = 0; toast('↻ ' + q.name + ' is back'); } }
+    else {
+      const why = st.phase === 'play' ? 'Match running · join after it ends.' : freeSlot() < 0 ? 'Room full (8/8).' : '';
+      if (why) { c.send({ type: 'reject', why }); if (S.conns.get(id) === c) S.conns.delete(id); setTimeout(() => { try { c.close(); } catch (e) { } }, 400); return; }
+      addPlayer(id, typeof m.name === 'string' ? m.name : 'Player');
     }
     c.send({ type: 'welcome', id }); pushState();
     for (const [lid, L] of LOOKS) c.send({ type: 'look', id: lid, enc: L.enc, by: L.by });   // looks scanned before they joined
     return;
   }
-  const p = st.players[id]; if (!p) return;
+  const p = has(st.players, id) ? st.players[id] : null; if (!p) return;
   if (m.type === 'ready') { p.ready = true; p.torch = !!m.torch; pushState(); return; }
   if (m.type === 'team' && st.phase === 'lobby') { const t = 1 - p.team; if (teamCount(t) < 4) { p.team = t; pushState(); } return; }
   if (m.type === 'shot') return hostShot(id, m.to, m.w, m.z);
@@ -62,20 +75,20 @@ function hostMsg(id, m, c) {
   if (m.type === 'look') return hostLook(id, m);
   if (m.type === 'unlook') { if (LOOKS.delete(id)) { looksV++; sendAll({ type: 'unlook', id }); } return; }
   if (m.type === 'learn') return hostLearn(id, m);
-  if (m.type === 'scan' && st.phase === 'lobby' && typeof m.id === 'string' && st.players[m.id] && ['find', 'front', 'turn', 'back', 'ok', 'end'].includes(m.step)) { const x = { type: 'scan', by: id, id: m.id, step: m.step }; sendAll(x); clientMsg(x); return; }
+  if (m.type === 'scan' && st.phase === 'lobby' && has(st.players, m.id) && ['find', 'front', 'turn', 'back', 'ok', 'end'].includes(m.step)) { const x = { type: 'scan', by: id, id: m.id, step: m.step }; sendAll(x); clientMsg(x); return; }
   if (m.type === 'nade') return hostNade(id, m.to);
-  if (m.type === 'med') { if (st.phase === 'play' && p.alive && p.meds > 0) { p.meds--; p.hp = Math.min(100, p.hp + 50); sendEv({ k: 'heal', to: id }); pushState(); } }
+  if (m.type === 'med') { if (st.phase === 'play' && p.alive && p.meds > 0 && p.hp < 100) { p.meds--; p.hp = Math.min(100, p.hp + 50); sendEv({ k: 'heal', to: id }); pushState(); } }
 }
 // a scanned look for player m.id (from that player or a buddy): checked, stored, sent to everyone
 function hostLook(from, m) {
-  const st = S.st; if (!st || st.phase !== 'lobby' || typeof m.id !== 'string' || !st.players[m.id]) return;
+  const st = S.st; if (!st || st.phase !== 'lobby' || !has(st.players, m.id)) return;
   const look = decodeLook(m.enc); if (!look) return;
   const x = { type: 'look', id: m.id, enc: m.enc, by: from }; sendAll(x); clientMsg(x);
 }
 // a look seen in play (body named by its flash, standing clear): joins that player's look, at most every 4 s per sender
 function hostLearn(from, m) {
   const st = S.st, meta = S.meta[from] || (S.meta[from] = { last: {} }), t = now();
-  if (!st || st.phase !== 'play' || typeof m.id !== 'string' || m.id === from || !st.players[m.id] || t - (meta.last.learn || 0) < 4000) return;
+  if (!st || st.phase !== 'play' || typeof m.id !== 'string' || m.id === from || !has(st.players, m.id) || t - (meta.last.learn || 0) < 4000) return;
   const one = decodeLook({ v: 1, s: 100, n: 0, p: [m.p] }); if (!one) return;
   meta.last.learn = t;
   const L = LOOKS.get(m.id), look = addLive(L ? L.look : null, one.p[0]), enc = encodeLook(look);
@@ -84,9 +97,8 @@ function hostLearn(from, m) {
 // someone pulled the trigger: everyone hears it (who it was aimed at decides how loud)
 function hostFire(from, m) {
   const st = S.st, a = st && st.players[from], meta = S.meta[from] || (S.meta[from] = { last: {} }), t = now();
-  if (!a || !a.alive || st.phase !== 'play' || !W[m.w] || t - (meta.last.fire || 0) < 110) return;
-  meta.last.fire = t;
-  sendEv({ k: 'fire', from, w: m.w, to: typeof m.to === 'string' && st.players[m.to] ? m.to : null });
+  if (!a || !a.alive || st.phase !== 'play' || !has(W, m.w) || !allow(meta, 'fire', 85)) return;
+  sendEv({ k: 'fire', from, w: m.w, to: has(st.players, m.to) ? m.to : null });
 }
 function canHit(a, b, t) {
   const st = S.st;
@@ -104,24 +116,27 @@ function damage(a, b, dmg, w, t, zone = 'body') {
   return true;
 }
 function hostShot(from, to, w, z) {
-  const st = S.st, a = st.players[from], b = st.players[to], t = now(), Wp = W[w]; if (!Wp) return;
+  const st = S.st; if (!has(st.players, from) || !has(st.players, to) || !has(W, w)) return;
+  const a = st.players[from], b = st.players[to], t = now(), Wp = W[w];
   const meta = S.meta[from] || (S.meta[from] = { last: {} });
-  if (t - (meta.last[w] || 0) < Wp.rate * .7) return;          // too fast: ignore
-  meta.last[w] = t;
+  if (!allow(meta, 'w:' + w, Wp.rate * .85)) return;          // faster than the gun can fire: ignore
   if (!canHit(a, b, t)) return;
-  const zone = ZM[z] ? z : 'body';
-  damage(a, b, Math.round(Wp.mp * ZM[zone]), w, t, zone); checkWin(); pushState();
+  const zone = has(ZM, z) ? z : 'body';
+  damage(a, b, Math.round(Wp.mp * ZM[zone]), w, t, zone); checkWin(); if (st.phase === 'end') pushState(); else pushSoon();
 }
 function hostNade(from, ids) {
   const st = S.st, a = st.players[from], t = now();
   if (!a || !a.alive || a.nades <= 0 || st.phase !== 'play') return;
   a.nades--; let n = 0;
-  for (const id of [...new Set(ids || [])].slice(0, 7)) { const b = st.players[id]; if (canHit(a, b, t) && damage(a, b, NADE.mp, 'nade', t)) n++; }
-  sendEv({ k: 'boom', from, n }); checkWin(); pushState();
+  for (const id of [...new Set(Array.isArray(ids) ? ids : [])].slice(0, 7)) { if (!has(st.players, id)) continue; const b = st.players[id]; if (canHit(a, b, t) && damage(a, b, NADE.mp, 'nade', t)) n++; }
+  sendEv({ k: 'boom', from, n }); checkWin(); if (st.phase === 'end') pushState(); else pushSoon();
 }
 function checkWin() {
   const st = S.st; if (st.phase !== 'play') return;
-  const ps = Object.values(st.players); if (ps.length < 2) return;
+  const ps = Object.values(st.players);
+  // everyone else left (disconnected past the hold): the one still here wins
+  if (ps.length < 2) return end(ps[0] ? (st.mode === 'team' ? { team: ps[0].team } : { id: ps[0].id }) : null, 'Everyone else left');
+  if (st.mode === 'team' && [0, 1].some(t => !ps.some(p => p.team === t))) return end({ team: ps[0].team }, 'The other team left');
   if (st.lives > 0) {
     if (st.mode === 'royale') { const left = ps.filter(p => !p.out); if (left.length <= 1) return end(left[0] ? { id: left[0].id } : null, 'Last one standing'); }
     else { const tl = [0, 1].filter(t => ps.some(p => p.team === t && !p.out)); if (tl.length <= 1) return end(tl.length ? { team: tl[0] } : null, 'Team wiped out'); }
@@ -129,7 +144,9 @@ function checkWin() {
 }
 function end(winner, reason) { const st = S.st; st.phase = 'end'; st.winner = winner; st.reason = reason; }
 function hostTick() {
-  const st = S.st; if (!st || st.phase !== 'play') return; const t = now(); let ch = false;
+  const st = S.st; if (!st) return; const t = now(); let ch = false;
+  for (const id in st.players) { const p = st.players[id]; if (p.disc && t - p.disc > HOLD) removePlayer(id); }   // gone for good
+  if (st.phase !== 'play') return;
   for (const p of Object.values(st.players)) if (!p.alive && !p.out && t >= p.respawnAt) { p.alive = true; p.hp = 100; p.nades = 2; p.meds = 1; p.shieldUntil = t + SHIELD; ch = true; sendEv({ k: 'spawn', to: p.id }); }
   if (t >= st.endAt) { const r = ranking(st); end(st.mode === 'team' ? teamWinner(st) : (r[0] ? { id: r[0].id } : null), 'Time up'); ch = true; }
   if (ch) pushState();
@@ -149,8 +166,14 @@ function teamWinner(st) {
   if (sc[0] === sc[1]) { const k = v.map(a => a.reduce((s, p) => s + p.k, 0)); if (k[0] === k[1]) return null; return { team: k[0] > k[1] ? 0 : 1 }; }
   return { team: sc[0] > sc[1] ? 0 : 1 };
 }
+// connection lost: keep the slot for HOLD ms so a Wi-Fi blip doesn't throw them out of the match
 function dropPlayer(id) {
-  S.conns.delete(id); const st = S.st; if (!st || !st.players[id]) return;
+  S.conns.delete(id); const st = S.st; if (!st || !has(st.players, id)) return;
+  const p = st.players[id]; if (p.disc) return;
+  p.disc = now(); toast('⚠ ' + p.name + ' reconnecting…'); pushState();
+}
+function removePlayer(id) {
+  S.conns.delete(id); const st = S.st; if (!st || !has(st.players, id)) return;
   const n = st.players[id].name; delete st.players[id]; toast('👋 ' + n);
   if (LOOKS.delete(id)) { looksV++; sendAll({ type: 'unlook', id }); }
   if (st.phase === 'play') checkWin(); pushState();
@@ -170,29 +193,59 @@ export function createRoom(mode, tries = 0) {
   peer.on('connection', c => {
     c.on('open', () => S.conns.set(c.peer, c));
     c.on('data', m => { try { hostMsg(c.peer, m, c); } catch (e) { console.error(e); } });
-    c.on('close', () => dropPlayer(c.peer));
+    c.on('close', () => { if (S.conns.get(c.peer) === c || !S.conns.has(c.peer)) dropPlayer(c.peer); });
   });
   peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) { } });
   peer.on('error', e => {
     if (e.type === 'unavailable-id' && tries < 4) { peer.destroy(); createRoom(mode, tries + 1); return; }
-    netError(e.type); if (!S.st) leave();
+    if (!S.st) { netError(e.type); leave(); }
+    else if (!['network', 'socket-error', 'socket-closed', 'disconnected', 'server-error'].includes(e.type)) netError(e.type);   // signalling blips: the match keeps running over the direct links
   });
   toast('Creating room…');
 }
 export function joinRoom(code) {
   if (typeof Peer === 'undefined') return toast('⚠ Network library missing · check internet');
-  S.isHost = false; S.code = code; syncs = [];
+  S.isHost = false; S.code = code; syncs = []; S.retry = 0; S.retryT0 = 0; clearTimeout(S.retryT); S.retryT = 0;
   const peer = new Peer({ debug: 0 }); S.peer = peer;
-  const to = setTimeout(() => { if (!S.st) { notice('No answer from ' + code, 'Check the code, or use the same Wi-Fi / hotspot.', { kind: 'err' }); leave(); } }, 15000);
-  peer.on('open', () => {
-    const c = peer.connect(PREFIX + code, { reliable: true, serialization: 'json' }); S.host = c;
-    c.on('open', () => { c.send({ type: 'hello', name: settings.name }); clearInterval(pingT); pingT = setInterval(ping, 700); ping(); });
-    c.on('data', m => { if (m.type === 'state') clearTimeout(to); try { clientMsg(m); } catch (e) { console.error(e); } });
-    c.on('close', () => { if (S.peer) { notice('Disconnected', 'Lost the host (left, or internet dropped).', { kind: 'err' }); leave(); } });
+  clearTimeout(S.joinTo); S.joinTo = setTimeout(() => { if (!S.st && S.peer === peer) { notice('No answer from ' + code, 'Check the code, or use the same Wi-Fi / hotspot.', { kind: 'err' }); leave(); } }, 15000);
+  peer.on('open', () => { if (!S.host) connectHost(code, peer); });
+  peer.on('disconnected', () => { try { if (!peer.destroyed) peer.reconnect(); } catch (e) { } });
+  peer.on('error', e => {
+    if (S.peer !== peer) return;
+    if (S.st && e.type !== 'browser-incompatible') { if (!(S.host && S.host.open)) retryHost(code); return; }   // signalling server blip with a live host link: nothing to do          // in a room already: keep trying to get back
+    clearTimeout(S.joinTo);
+    if (e.type === 'peer-unavailable') notice('Room ' + code + ' not found', 'Check the 4 letters. The host must keep the lobby open.', { kind: 'err' }); else netError(e.type);
+    leave();
   });
-  peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) { } });
-  peer.on('error', e => { clearTimeout(to); if (e.type === 'peer-unavailable') notice('Room ' + code + ' not found', 'Check the 4 letters. The host must keep the lobby open.', { kind: 'err' }); else netError(e.type); leave(); });
   toast('Joining ' + code + '…');
+}
+// one data connection to the host; the same peer id is reused on reconnect, so the host gives back the same slot
+function connectHost(code, peer) {
+  if (S.peer !== peer || peer.destroyed) return;
+  const c = peer.connect(PREFIX + code, { reliable: true, serialization: 'json' }); S.host = c;
+  const back = S.retry > 0, guard = setTimeout(() => { if (S.host === c && !c.open) retryHost(code); }, 7000);
+  c.on('open', () => {
+    clearTimeout(guard); if (S.host !== c) return;
+    S.retry = 0; S.retryT0 = 0; c.send({ type: 'hello', name: settings.name }); clearInterval(pingT); pingT = setInterval(ping, 700); ping();
+    if (back) hud.notify('RECONNECTED', 'ok', 2000);
+  });
+  c.on('data', m => { if (S.host !== c) return; if (m.type === 'state') clearTimeout(S.joinTo); try { clientMsg(m); } catch (e) { console.error(e); } });
+  c.on('close', () => { clearTimeout(guard); if (S.host !== c || !S.peer) return; clearInterval(pingT); if (S.st) retryHost(code); else { notice('Disconnected', 'Lost the host (left, or internet dropped).', { kind: 'err' }); leave(); } });
+  c.on('error', () => { });
+}
+function retryHost(code) {
+  if (!S.peer || S.retryT) return;
+  S.retry = (S.retry || 0) + 1;
+  if (!S.retryT0) S.retryT0 = performance.now();
+  if (S.retry > 12 || performance.now() - S.retryT0 > 32000) { notice('Disconnected', 'Could not reach the host for 30 s (host left, or internet dropped).', { kind: 'err' }); leave(); return; }
+  if (S.retry === 1 && S.st) hud.notify('CONNECTION LOST · RECONNECTING…', 'warn', 4000);
+  const peer = S.peer;
+  S.retryT = setTimeout(() => {
+    S.retryT = 0; if (S.peer !== peer || peer.destroyed) return;
+    if (S.host) { const h = S.host; S.host = null; try { h.close(); } catch (e) { } }
+    if (peer.disconnected) { try { peer.reconnect(); } catch (e) { } }
+    connectHost(code, peer);
+  }, Math.min(2500, 800 + S.retry * 250));
 }
 function netError(type) {
   const msg = { network: 'No internet / server unreachable.', 'server-error': 'Server busy. Try again in a minute.', 'socket-error': 'Connection dropped. Check internet.', 'socket-closed': 'Connection dropped. Check internet.', 'browser-incompatible': 'Use Chrome on Android.', 'ssl-unavailable': 'Open the game over https.' }[type];
@@ -200,6 +253,7 @@ function netError(type) {
 }
 function ping() { if (S.host && S.host.open) S.host.send({ type: 'ping', t0: now() }); }
 function clientMsg(m) {
+  if (!m || typeof m !== 'object') return;
   if (m.type === 'welcome') S.me = m.id;
   else if (m.type === 'state') onState(m.st);
   else if (m.type === 'ev') onEv(m.ev);
@@ -211,7 +265,7 @@ function clientMsg(m) {
 }
 function send(m) { if (S.isHost) hostMsg(S.me, m, { send: x => clientMsg(x) }); else if (S.host && S.host.open) S.host.send(m); }
 export function leave() {
-  const p = S.peer; S.peer = null; clearInterval(pingT); clearInterval(hostT); clearInterval(hudT);
+  const p = S.peer; S.peer = null; clearInterval(pingT); clearTimeout(S.retryT); S.retryT = 0; S.retry = 0; S.retryT0 = 0; clearTimeout(S.joinTo); clearTimeout(pushT); pushT = 0; clearInterval(hostT); clearInterval(hudT);
   try { p && p.destroy(); } catch (e) { }
   S.conns.clear(); S.host = null; S.st = null; S.me = null; S.isHost = false; lastPhase = null; offset = 0;
   enrol.cancel(); scanUi(null); LOOKS.clear(); looksV++; cancelAnimationFrame(drawRaf);
@@ -351,7 +405,7 @@ async function startPlay() {
       if (hit) { send({ type: 'shot', to: lock, w, z: lockZone }); const u = track.under(innerWidth / 2, innerHeight / 2); if (u && u.t.pid === lock) mpMarks.add(u.t, innerWidth / 2, innerHeight / 2, w, u.zone); }
       else if (!lp && unknownTarget && Date.now() - unknownHintT > 3000) { unknownHintT = Date.now(); hud.feed('? · 🔦'); }
       // let the others hear it (the one aimed at hears it loud); at most ~9 a second
-      const t = performance.now(); if (t - fireT > 110) { fireT = t; send({ type: 'fire', w, to: lp ? lock : null }); }
+      const t = performance.now(); if (t - fireT > 88) { fireT = t; send({ type: 'fire', w, to: lp ? lock : null }); }
     },
     onCook: () => { nadeSet = new Set(); $('#play').classList.add('nadegrid'); },
     onNade: () => { $('#play').classList.remove('nadegrid'); scanNade(); send({ type: 'nade', to: [...nadeSet] }); sfx.boom(); vib(HAPTIC.nade); nadeSet = null; },
@@ -428,11 +482,15 @@ function setOv(html, cls) {
   if (cls !== ovCls) { ovCls = cls; ov.className = cls; }
 }
 // boxes + name tags on every tracked person
+let trkDrew = true;
 function drawTracks(u) {
   const c = $('#trk'), dpr = Math.min(devicePixelRatio, 2); if (!c) return;
   if (c.width !== Math.round(innerWidth * dpr)) { c.width = Math.round(innerWidth * dpr); c.height = Math.round(innerHeight * dpr); }
-  const x = c.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, innerWidth, innerHeight);
   const now = performance.now();
+  // nothing on screen now and nothing drawn last frame: leave the canvas alone (battery)
+  let busy = mpMarks.count ? mpMarks.count() > 0 : true; if (!busy) for (const t of track.tracks) if (now - t.seen <= 300 && t.box) { busy = true; break; }
+  if (!busy && !trkDrew) return; trkDrew = busy;
+  const x = c.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, innerWidth, innerHeight);
   for (const t of track.tracks) {
     if (now - t.seen > 300 || !t.box) continue;
     const p = t.pid && P()[t.pid], col = p ? (friendly(p) ? '#3aa0ff' : colorOf(p)) : 'rgba(255,255,255,.7)', b = track.drawBox(t, now);   // eased, display only

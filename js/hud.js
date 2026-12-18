@@ -471,11 +471,13 @@ export function notify(text, kind = '', ms = 2200, icon = '') {
 const pool = [];
 export function floatText(x, y, text, cls = '') {
   let d = pool.find(p => !p._busy);
-  if (!d) { if (pool.length >= 12) return; d = document.createElement('div'); els().floats.appendChild(d); pool.push(d); }
-  d._busy = true; d.textContent = text; d.className = 'ft ' + cls;
-  const T = `translate(${x | 0}px,${y | 0}px) translate(-50%,-50%)`;
+  if (!d) { if (pool.length >= 12) return null; d = document.createElement('div'); els().floats.appendChild(d); pool.push(d); }
+  d._busy = true; d._tok = 0; d.textContent = text; d.className = 'ft ' + cls; d.style.visibility = '';
+  d.style.translate = `${x | 0}px ${y | 0}px`;                 // position (solo moves it to follow the robot); the animation only scales and lifts
+  const T = 'translate(-50%,-50%)';
   const a = fx(d, [{ opacity: 1, transform: T + ' scale(1.4)' }, { opacity: 1, transform: T + ' translateY(-20%) scale(1)', offset: .2 }, { opacity: 0, transform: T + ' translateY(-120%) scale(.95)' }], { duration: 800, easing: 'ease-out', fill: 'forwards' });
-  if (a) a.onfinish = () => { d._busy = false; }; else d._busy = false;
+  if (a) a.onfinish = () => { d._busy = false; d._tok = -1; }; else d._busy = false;
+  return d;
 }
 export function setFlick(on) { settings.flick = on; saveSettings(); }
 

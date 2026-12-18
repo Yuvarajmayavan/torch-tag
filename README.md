@@ -3,6 +3,7 @@
 Real-world AR combat game in the browser.
 
 - **Survival / Training (solo):** robots and drones attack in waves around you, drawn over the camera. Turn your phone to aim. Works on Android and iPhone.
+- **Room tracking (solo, Android with ARCore):** the game runs as a WebXR AR session, so robots, bullet holes and the floor stay fixed in your real room even when you walk. Phones without ARCore use the gyro (turning works; walking drags the world along). Switch in Settings → Solo world tracking.
 - **Battle Royale (2–8) and Team Battle (up to 4v4):** each phone's back flash blinks a unique code. Put an enemy's flash in the aim box, it locks to that exact player, and fire. Needs Chrome on Android.
 
 Weapons: AR-7 rifle, Breacher shotgun, Longshot sniper, grenades, medkits.

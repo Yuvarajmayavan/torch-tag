@@ -16,6 +16,13 @@ import { prewarm } from './warm.js';
 let R, scene, camera, rig, raf = 0, G = null, F = null, paused = false, grid = null, Q = quality('balanced'), PC = null, warmed = false, hiddenStop = false;
 const ORI = createOrient();
 let D = null;   // bullet marks on robots, shields and the floor (decals.js)
+// WebXR room tracking (ARCore): the phone's position and the real floor come from the AR session, so robots, holes
+// and scorch marks stay fixed in the room when you walk. Without it the view turns with the gyro only (player at 0,0,0).
+let pausedDrawn = false;   // paused (gyro view): one frame is drawn, then nothing until resume (battery)
+let XR = null, xrHit = null, xrFloorN = 0, xrLast = 0, runId = 0, onXrEnd = null;
+const EYEP = new THREE.Vector3(), PP = new THREE.Vector3(), XM = new THREE.Matrix4(), XS = new THREE.Matrix4(), XQ = new THREE.Quaternion(), XU = new THREE.Vector3(), REL = new THREE.Vector3();
+export const xrOn = () => !!XR;
+export function setXrEndHandler(fn) { onXrEnd = fn; }
 const V = THREE.Vector3, tmp = new V(), tmp2 = new V(), tmp3 = new V(), FWD = new V(0, 0, -1), WHITE = new THREE.Color(1, 1, 1), GOLD = new THREE.Color(1, .78, .3), CYAN = new THREE.Color(0x4fd0ff), HOT = new THREE.Color(0xff5a14);
 const EYE = 1.5, FLOOR = -EYE;
 const MODELS = {}, BOX = {}, POOL = {};
@@ -155,12 +162,12 @@ async function init3d() {
   hud.onPad(pan);
 }
 function pan(dx, dy) {
-  if (document.body.dataset.mode !== 'solo' || !camera) return;
+  if (document.body.dataset.mode !== 'solo' || !camera || XR) return;
   const k = .0045 * settings.sens * (camera.fov / baseFov());
   if (ORI.ok) rig.rotation.y += dx * k;
   else { look.yaw += dx * k; look.pitch = Math.max(-1.3, Math.min(1.3, look.pitch + dy * k)); }
 }
-function resize() { if (!R) return; R.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; if (G) G.fovT = zoomFov(G.zoom || 1); camera.updateProjectionMatrix(); const vm = hud.viewmodel(); vm && vm.resize(); }
+function resize() { pausedDrawn = false; if (!R || (R.xr && R.xr.isPresenting)) return; R.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; if (G) G.fovT = zoomFov(G.zoom || 1); camera.updateProjectionMatrix(); const vm = hud.viewmodel(); vm && vm.resize(); }
 const look = { yaw: 0, pitch: 0 };
 const screenDeg = () => (screen.orientation && screen.orientation.angle) || +window.orientation || 0;
 // phone pose -> camera (see orient.js: timestamped readings, interpolation, camera-delay matching, light filtering)
@@ -173,6 +180,7 @@ function newPacer() {
 }
 // stop drawing while the tab is hidden (the browser also stops rAF, but this frees the sensors and the camera-frame hook)
 function onVisibility() {
+  if (XR) return;                              // the AR session pauses and resumes itself
   if (document.hidden) { if (raf) { cancelAnimationFrame(raf); raf = 0; hiddenStop = true; } ORI.stop(); }
   else if (hiddenStop) { hiddenStop = false; if (G && !G.over && document.body.dataset.mode === 'solo') { ORI.start(); ORI.reset(); PC.reset(performance.now()); raf = requestAnimationFrame(frame); } }
 }
@@ -186,9 +194,9 @@ function watchVideo() {
   };
   v.requestVideoFrameCallback(cb);
 }
-export function recenter() { applyOri(performance.now(), 1); tmp.copy(FWD).applyQuaternion(camera.quaternion); rig.rotation.y = -Math.atan2(-tmp.x, -tmp.z); toast('View centred'); }
+export function recenter() { if (XR) { toast('Room tracking on · walk around freely'); return; } applyOri(performance.now(), 1); tmp.copy(FWD).applyQuaternion(camera.quaternion); rig.rotation.y = -Math.atan2(-tmp.x, -tmp.z); toast('View centred'); }
 const camYaw = () => { camera.getWorldDirection(tmp); return Math.atan2(-tmp.x, -tmp.z); };
-function panOf(p) { camera.getWorldDirection(tmp2); const rx = -tmp2.z, rz = tmp2.x, l = Math.hypot(rx, rz) || 1, pl = p.length() || 1; return (p.x * rx + p.z * rz) / l / pl; }
+function panOf(p) { camera.getWorldDirection(tmp2); const x = p.x - EYEP.x, z = p.z - EYEP.z, rx = -tmp2.z, rz = tmp2.x, l = Math.hypot(rx, rz) || 1, pl = Math.hypot(x, p.y - EYEP.y, z) || 1; return (x * rx + z * rz) / l / pl; }
 function shake() { document.body.classList.remove('shake'); void document.body.offsetWidth; document.body.classList.add('shake'); }
 
 /* ---------- enemy bodies: built once per type, reused after death (no model cloning mid-fight) ---------- */
@@ -263,9 +271,9 @@ function spawn(type, yaw, dist) {
   e.max = e.hp; e.t0 = e.ph; e.hpShow = e.hpLag = e.hp;
   baseAnim(e, 'idle');
   const y = T.fly ? -.4 + Math.random() * 2.4 : FLOOR;
-  const g = e.g; g.position.set(-Math.sin(yaw) * dist, y, -Math.cos(yaw) * dist); e.baseY = y; e.dir = Math.random() < .5 ? 1 : -1; e.px = g.position.x; e.pz = g.position.z;
+  const g = e.g; g.position.set(PP.x - Math.sin(yaw) * dist, y, PP.z - Math.cos(yaw) * dist); e.baseY = y; e.dir = Math.random() < .5 ? 1 : -1; e.px = g.position.x; e.pz = g.position.z;
   e.sh.scale.setScalar(.01); e.sh.position.set(g.position.x, FLOOR + .012, g.position.z);
-  e.spawnT = 0; dummy.position.copy(g.position); dummy.lookAt(0, T.fly ? 0 : y, 0); g.quaternion.copy(dummy.quaternion);
+  e.spawnT = 0; dummy.position.copy(g.position); dummy.lookAt(PP.x, T.fly ? EYEP.y : y, PP.z); g.quaternion.copy(dummy.quaternion);
   // warp-in: light column from the floor, ground ring, flash and sparks while the robot materialises
   const cy = T.fly ? y : FLOOR + T.cy;
   tmp.set(g.position.x, FLOOR, g.position.z);
@@ -338,10 +346,14 @@ async function warmUp(vm) {
 }
 
 /* ---------- game ---------- */
-export async function startSolo(mode) {
+export async function startSolo(mode, xrp = null) {
+  const run = ++runId, stale = () => run !== runId;    // leaving during loading cancels this start (no hidden game left running)
   document.body.dataset.mode = 'solo'; show('play'); music.play('calm');
-  if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) { try { await DeviceOrientationEvent.requestPermission(); } catch (e) { } }
-  const [ok] = await Promise.all([cam.start(false), ...['Enemy_EyeDrone', 'Enemy_QuadShell', 'Enemy_Trilobite'].map(async n => { MODELS[n] = await loadModel(n); BOX[n] = BOX[n] || new THREE.Box3().setFromObject(MODELS[n].scene); })]);
+  let xs = xrp ? await xrp : null;
+  if (stale()) { if (xs) xs.end().catch(() => { }); return; }
+  if (!xs && typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) { try { await DeviceOrientationEvent.requestPermission(); } catch (e) { } }
+  let [ok] = await Promise.all([xs ? true : cam.start(false), ...['Enemy_EyeDrone', 'Enemy_QuadShell', 'Enemy_Trilobite'].map(async n => { MODELS[n] = await loadModel(n); BOX[n] = BOX[n] || new THREE.Box3().setFromObject(MODELS[n].scene); })]);
+  if (stale()) { if (xs) xs.end().catch(() => { }); return; }
   for (const T of Object.values(TYPES)) { const b = BOX[T.model]; T.top = b.max.y * T.scale; T.cy = (b.min.y + b.max.y) / 2 * T.scale; T.cz = (b.min.z + b.max.z) / 2 * T.scale; T.foot = Math.max(b.max.x - b.min.x, b.max.z - b.min.z) * T.scale; }
   document.body.classList.toggle('nocam', !ok);
   await init3d(); grid.visible = !ok;
@@ -357,15 +369,99 @@ export async function startSolo(mode) {
     onSwap: () => { G.zoom = 1; G.fovT = baseFov(); }
   });
   const vm = await hud.viewmodelReady(); if (vm) { vm.scene.environment = scene.environment; vm.resize(); }
+  if (stale()) { if (xs) xs.end().catch(() => { }); return; }
   await warmUp(vm);
+  if (stale()) { if (xs) xs.end().catch(() => { }); return; }
+  // room tracking: hand the renderer to the AR session (after warm-up: drawing outside an XR frame is not allowed)
+  if (xs && !(await enterXR(xs))) {
+    xs = null; if (stale()) return;
+    ok = await cam.start(false); if (stale()) return;              // AR refused: play with the gyro and the camera instead
+    document.body.classList.toggle('nocam', !ok); grid.visible = !ok;
+  }
   G.breakUntil = performance.now() + 2500;
   G.zoom = 1; G.fovT = baseFov(); hud.setHp(100); EL.tScore.textContent = '0'; hud.banner('', '', 1);
-  ORI.start(); ORI.reset(); watchVideo();
-  setTimeout(() => { if (ORI.ok) recenter(); }, 600);
-  cancelAnimationFrame(raf); hiddenStop = false; PC.reset(performance.now()); raf = requestAnimationFrame(frame);
+  cancelAnimationFrame(raf); raf = 0; hiddenStop = false;
+  if (XR) { xrLast = performance.now(); R.setAnimationLoop(frame); setTimeout(() => XR && hud.notify('ROOM TRACKING ON · AIM AT THE FLOOR ONCE', 'ok', 3500), 900); }
+  else {
+    ORI.start(); ORI.reset(); watchVideo();
+    setTimeout(() => { if (ORI.ok && !stale()) recenter(); }, 600);
+    PC.reset(performance.now()); raf = requestAnimationFrame(frame);
+  }
   hud.zoneHint();
 }
-export function stopSolo() { hud.stopGun(); humLevel(0); sfx.heartbeat(false); cancelAnimationFrame(raf); raf = 0; ORI.stop(); vfcOn = false; if (G) { clearScene(); G.over = true; } hud.cancelActions(); EL.boss && EL.boss.classList.remove('on'); }
+// AR session -> renderer. Floor: 'local-floor' when the phone knows it, refined by hit tests on the real floor.
+async function enterXR(xs) {
+  try {
+    let type = 'local-floor';
+    try { await xs.requestReferenceSpace('local-floor'); } catch (e) { type = 'local'; }
+    R.xr.enabled = true; R.xr.setReferenceSpaceType(type);
+    R.xr.setFramebufferScaleFactor({ saver: .6, balanced: .8, high: 1 }[settings.gfx] || .8);   // battery: fewer pixels in AR
+    await R.xr.setSession(xs);
+    XR = xs; xrFloorN = 0; xrHit = null;
+    rig.rotation.set(0, 0, 0); rig.position.set(0, type === 'local-floor' ? FLOOR : 0, 0); rig.updateMatrixWorld(true);
+    xs.addEventListener('end', onXrSessionEnd);
+    if (xs.requestHitTestSource) xs.requestReferenceSpace('viewer').then(v => xs.requestHitTestSource({ space: v })).then(h => { if (XR === xs) xrHit = h; else if (h) h.cancel(); }).catch(() => { });
+    document.documentElement.classList.add('xr'); document.body.classList.add('xr');
+    return true;
+  } catch (e) {
+    console.warn('AR start failed', e);
+    try { R.xr.enabled = false; } catch (x) { }
+    XR = null; try { await xs.end(); } catch (x) { }
+    return false;
+  }
+}
+function onXrSessionEnd() {          // ended by the phone (back button, tracking lost for good): leave the game cleanly
+  if (!XR) return;
+  exitXR(false);
+  if (G && !G.over && document.body.dataset.mode === 'solo') { stopSolo(); onXrEnd && onXrEnd(); }
+}
+function exitXR(end = true) {
+  const s = XR; XR = null;
+  if (R) R.setAnimationLoop(null);
+  if (xrHit) { try { xrHit.cancel(); } catch (e) { } xrHit = null; }
+  if (s) { s.removeEventListener('end', onXrSessionEnd); if (end) s.end().catch(() => { }); }
+  if (R) R.xr.enabled = false;
+  if (rig) { rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0); }
+  if (camera) { camera.position.set(0, 0, 0); camera.quaternion.identity(); camera.scale.set(1, 1, 1); camera.fov = baseFov(); camera.updateProjectionMatrix(); }
+  EYEP.set(0, 0, 0); PP.set(0, 0, 0);
+  document.documentElement.classList.remove('xr'); document.body.classList.remove('xr');
+  const vm = hud.viewmodel(); if (vm && vm.scene) { vm.scene.matrixAutoUpdate = true; vm.scene.matrix.identity(); vm.scene.matrixWorldNeedsUpdate = true; }
+  camScale = '';
+}
+// each AR frame: phone pose -> camera, player position, and the real floor height from a hit test straight ahead
+function xrPose() {
+  rig.updateMatrixWorld();
+  R.xr.updateCamera(camera);
+  camera.getWorldPosition(EYEP); PP.set(EYEP.x, 0, EYEP.z);
+  const fr = xrHit && R.xr.getFrame(), ref = fr && R.xr.getReferenceSpace();
+  if (!fr || !ref) return;
+  const res = fr.getHitTestResults(xrHit); if (!res.length) return;
+  const pose = res[0].getPose(ref); if (!pose) return;
+  const o = pose.transform.orientation, y = pose.transform.position.y, h = camera.position.y - y;
+  XQ.set(o.x, o.y, o.z, o.w); XU.set(0, 1, 0).applyQuaternion(XQ);
+  if (XU.y < .92 || h < .95 || h > 2.4) return;                 // flat, and far enough below the phone to be the floor (not a table)
+  const want = FLOOR - y;
+  rig.position.y = xrFloorN++ ? rig.position.y + (want - rig.position.y) * .04 : want;
+}
+// damage numbers ride on the robot that was hit (stay on it while it moves or you turn), then fade
+const FT = [];
+let ftTok = 0;
+function worldText(obj, p, text, cls) {
+  const d = hud.floatText(-999, -999, text, cls); if (!d) return;
+  let f = FT.find(x => !x.on); if (!f) { if (FT.length >= 12) return; f = { on: false, p: new V(), d: null, o: null, tok: 0, until: 0 }; FT.push(f); }
+  f.on = true; f.d = d; f.o = obj; f.vis = true; f.x = f.y = -1e9; f.tok = d._tok = ++ftTok; f.until = performance.now() + 800;
+  obj.updateMatrixWorld(); f.p.copy(p); obj.worldToLocal(f.p);
+  placeText(f);
+}
+function placeText(f) {
+  const q = tmp3.copy(f.p); f.o.localToWorld(q); q.project(camera);
+  const vis = q.z <= 1; if (vis !== f.vis) { f.vis = vis; f.d.style.visibility = vis ? '' : 'hidden'; } if (!vis) return;
+  const x = ((q.x + 1) / 2 * innerWidth) | 0, y = ((1 - q.y) / 2 * innerHeight) | 0; if (x !== f.x || y !== f.y) { f.x = x; f.y = y; f.d.style.translate = `${x}px ${y}px`; }
+}
+function updateTexts(now) {
+  for (const f of FT) { if (!f.on) continue; if (now > f.until || f.d._tok !== f.tok) { f.on = false; f.d = f.o = null; continue; } placeText(f); }
+}
+export function stopSolo() { runId++; exitXR(); for (const f of FT) f.on = false; hud.stopGun(); humLevel(0); sfx.heartbeat(false); cancelAnimationFrame(raf); raf = 0; ORI.stop(); vfcOn = false; if (G) { clearScene(); G.over = true; } hud.cancelActions(); EL.boss && EL.boss.classList.remove('on'); }
 export function setPaused(p) {
   paused = p; $('#pause').classList.toggle('on', p); if (p) humLevel(0);
   if (p) music.stop(.5); else if (G && !G.over) music.play(G.state === 'fight' ? 'combat' : 'calm');
@@ -400,25 +496,35 @@ function nextWave() {
 }
 let camScale = '', leftTxt = '', waveTxt = '';
 function frame(ts) {
-  raf = requestAnimationFrame(frame);
+  if (!XR) raf = requestAnimationFrame(frame);
   const now = performance.now(); if (!(ts > 0)) ts = now;
-  if (!PC.tick(ts)) return;                    // steady frame rate: draw on every Nth screen refresh only
-  let dt = PC.dt;                              // even, clamped step (a long frame can't teleport robots)
+  let dt;
+  if (XR) { dt = Math.min(.05, Math.max(.001, (now - xrLast) / 1000)); xrLast = now; xrPose(); }   // AR: every frame the phone gives us
+  else { if (!PC.tick(ts)) return; dt = PC.dt; if (paused) { if (pausedDrawn) return; pausedDrawn = true; } else pausedDrawn = false; }   // steady frame rate: draw on every Nth screen refresh only; even, clamped step
   const rdt = dt;
   if (now < G.slowT) dt *= .3;                 // brief hit-stop on kills: sells the impact
-  applyOri(ts, rdt); sampleLight(now); applyLight(dt);
+  if (!XR) applyOri(ts, rdt); sampleLight(now); applyLight(dt);
   if (!paused && !G.over) update(dt, now);
   if (!paused) F.update(dt);
-  if (Math.abs(G.fovT - camera.fov) > .001 || camScale === '') {
+  if (!XR && (Math.abs(G.fovT - camera.fov) > .001 || camScale === '')) {
     camera.fov += (G.fovT - camera.fov) * Math.min(1, dt * 12); camera.updateProjectionMatrix();
     const cs = `scale(${(Math.tan(baseFov() * Math.PI / 360) / Math.tan(camera.fov * Math.PI / 360)).toFixed(3)})`;
     if (cs !== camScale) { camScale = cs; EL.cam.style.transform = cs; }
   }
   hud.tick();
   R.clear(); R.render(scene, camera);
-  const vm = hud.viewmodel(); if (vm && !scopedNow() && vm.update()) { R.clearDepth(); R.render(vm.scene, vm.cam); }
-  overlays(now, rdt);
+  const vm = hud.viewmodel(); if (vm && !scopedNow() && vm.update()) { R.clearDepth(); if (XR) drawGunXR(vm); else R.render(vm.scene, vm.cam); }
+  overlays(now, rdt); updateTexts(now);
   if (PH) perfTick(now, performance.now() - now);
+}
+// AR: the gun scene is placed in front of the AR camera (same spot on screen as in the normal view, scaled for the AR lens)
+function drawGunXR(vm) {
+  vm.cam.updateMatrixWorld();
+  const a = vm.cam.projectionMatrix.elements, b = camera.projectionMatrix.elements;
+  XS.makeScale(a[0] / (b[0] || 1), a[5] / (b[5] || 1), 1);
+  XM.copy(vm.cam.matrixWorld).invert().premultiply(XS).premultiply(camera.matrixWorld);
+  vm.scene.matrixAutoUpdate = false; vm.scene.matrix.copy(XM); vm.scene.matrixWorldNeedsUpdate = true;
+  R.render(vm.scene, camera);
 }
 let scopedC = false, scopedF = 0;
 function scopedNow() { if (++scopedF % 6 === 1) scopedC = document.body.classList.contains('scoped'); return scopedC; }   // class read: not every frame
@@ -473,7 +579,7 @@ function update(dt, now) {
     if (!b.on) continue;
     b.m.position.addScaledVector(b.v, dt); b.life -= dt;
     b.gl.scale.setScalar((b.big ? 1.1 : .6) * (.85 + Math.random() * .3));
-    if (b.m.position.lengthSq() < .5) { dropBolt(b); damagePlayer(b.dmg, b.from); continue; }
+    if (b.m.position.distanceToSquared(EYEP) < .5) { dropBolt(b); damagePlayer(b.dmg, b.from); continue; }
     if (b.m.position.y < FLOOR) { F.impact(b.m.position); F.dust(b.m.position, .6); dropBolt(b); continue; }
     if (b.life <= 0) dropBolt(b);
   }
@@ -493,7 +599,7 @@ function updateEnemy(e, dt, now) {
   if (e.once && e.ph >= e.once.until) endOnce(e);
   // skeleton animation: every frame on screen; every 3rd frame off screen (unless it's about to shoot or reacting)
   e.animDt += dt;
-  const dl = p.length() || 1, seen = (p.x * CF.x + p.y * CF.y + p.z * CF.z) / dl > viewCos - (T.big ? .25 : .1);
+  REL.subVectors(p, EYEP); const dl = REL.length() || 1, seen = (REL.x * CF.x + REL.y * CF.y + REL.z * CF.z) / dl > viewCos - (T.big ? .25 : .1);
   if (seen || e.shots || e.once || e.spawnT < 1 || ++e.animSkip >= 3) { e.mixer.update(e.animDt); e.animDt = 0; e.animSkip = 0; }
   // materialise: overshoot scale-in with a cyan glow that cools to the normal paint
   if (e.spawnT < 1) { e.spawnT = Math.min(1, e.spawnT + dt / .6); const k = e.spawnT, s = 1 + 2.2 * Math.pow(k - 1, 3) + 1.2 * Math.pow(k - 1, 2); e.model.scale.setScalar(T.scale * Math.max(.01, s)); }
@@ -509,8 +615,8 @@ function updateEnemy(e, dt, now) {
       e.zapT = k < .25 ? .12 + Math.random() * .35 : .35 + Math.random() * .9;
     }
   }
-  tmp.set(-p.x, 0, -p.z); const d = tmp.length(); tmp.normalize();
-  if (T.fly) nearDrone = Math.min(nearDrone, p.length());
+  tmp.set(PP.x - p.x, 0, PP.z - p.z); const d = tmp.length(); tmp.normalize();
+  if (T.fly) nearDrone = Math.min(nearDrone, p.distanceTo(EYEP));
   if (T.kamikaze) diveEnemy(e, dt, d); else walkEnemy(e, dt, d);
   dressEnemy(e, dt);
 }
@@ -518,12 +624,12 @@ function updateEnemy(e, dt, now) {
 function diveEnemy(e, dt, d) {
   const p = e.g.position, T = e.T;
   {
-    tmp2.set(-p.x, -p.y, -p.z).normalize(); p.addScaledVector(tmp2, T.speed * dt); p.x += Math.sin(e.ph * 7) * dt * 1.2;
+    tmp2.subVectors(EYEP, p).normalize(); p.addScaledVector(tmp2, T.speed * dt); p.x += Math.sin(e.ph * 7) * dt * 1.2;
     turnTo(e, 0, dt, 8); const on = Math.sin(e.ph * (d < 8 ? 30 : 12)) > 0;
     for (let iO = 0; iO < e.mats.length; iO++) { const o = e.mats[iO]; o.m.emissiveIntensity = on ? 1.6 : .4; }
     if (e.eye) e.eye.scale.setScalar(e.eyeS * (on ? 1.6 : .9));
     if (d < 8 && Math.sin(e.ph * 20) > .95) sfx.beepFast();
-    if (p.length() < 1.6) { e.alive = false; explode(tmp3.copy(p), .8, false); if (G.mode !== 'training') damagePlayer(T.dmg, p); }
+    if (p.distanceTo(EYEP) < 1.6) { e.alive = false; explode(tmp3.copy(p), .8, false); if (G.mode !== 'training') damagePlayer(T.dmg, p); }
   }
 }
 // walkers / drones: hold a firing range, sidestep, face you, telegraph and fire
@@ -555,7 +661,7 @@ function walkEnemy(e, dt, d) {
       if (e.base) e.base.timeScale = want !== 'idle' && e.base === e.actions[T.anim[want]] ? Math.max(.3, Math.min(1.8, spd / (T.scale * (run ? T.run : T.walk)))) : 1;
       e.model.rotation.x = -e.fl * .5; e.model.rotation.z = e.fl * e.flz * .5;
       // face the player, but turn partly into the direction of a sidestep so the walk reads naturally
-      let yaw = Math.atan2(-p.x, -p.z);
+      let yaw = Math.atan2(PP.x - p.x, PP.z - p.z);
       if (spd > .3 && !e.shots && !e.once) { let dy = Math.atan2(e.vx, e.vz) - yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); if (Math.abs(dy) > 2.4) dy -= Math.sign(dy) * Math.PI; yaw += Math.max(-.65, Math.min(.65, dy)) * .8; }
       dummy.rotation.set(0, yaw, 0); dummy.updateMatrix(); g.quaternion.slerp(dummy.quaternion, Math.min(1, dt * (T.big ? 2.2 : 3.5)));
       if (e.feet.length && (Q.fx >= .8 || T.boss)) footsteps(e);
@@ -589,7 +695,7 @@ function footsteps(e) {   // dust where a heavy foot comes down
   for (let iF = 0; iF < e.feet.length; iF++) { const f = e.feet[iF];
     f.bone.getWorldPosition(tmp2); const y = (tmp2.y - FLOOR) / e.T.scale;
     if (f.down && y > .055) f.down = false;
-    else if (!f.down && y < .035) { f.down = true; F.dust(tmp2, e.T.scale * .7); const d = tmp2.length(); if (d < 14) sfx.stomp(panOf(tmp2), Math.max(.2, 1 - d / 14) * (e.T.boss ? 2.2 : 1)); }
+    else if (!f.down && y < .035) { f.down = true; F.dust(tmp2, e.T.scale * .7); const d = tmp2.distanceTo(EYEP); if (d < 14) sfx.stomp(panOf(tmp2), Math.max(.2, 1 - d / 14) * (e.T.boss ? 2.2 : 1)); }
   }
 }
 function updateDying(e, dt) {
@@ -615,7 +721,7 @@ function updateDying(e, dt) {
     release(e);
   }
 }
-function turnTo(e, y, dt, rate) { dummy.position.copy(e.g.position); dummy.lookAt(0, y, 0); e.g.quaternion.slerp(dummy.quaternion, Math.min(1, dt * rate)); }
+function turnTo(e, y, dt, rate) { dummy.position.copy(e.g.position); dummy.lookAt(EYEP.x, EYEP.y + y, EYEP.z); e.g.quaternion.slerp(dummy.quaternion, Math.min(1, dt * rate)); }
 function muzzleOf(e, out) {
   if (e.guns.length) return e.guns[e.gi % e.guns.length].getWorldPosition(out);
   out.set(e.T.muzzle[0], e.T.muzzle[1], e.T.muzzle[2]); e.model.updateMatrixWorld(); return out.applyMatrix4(e.model.matrixWorld);
@@ -623,7 +729,7 @@ function muzzleOf(e, out) {
 // telegraph: the gun glows and a laser sight locks on before it fires, so you can react
 function charge(e) {
   const T = e.T, big = T.big || T.boss;
-  e.aim.set(rnd() * .5, -.15 + rnd() * .4, rnd() * .5);
+  e.aim.set(rnd() * .5, -.15 + rnd() * .4, rnd() * .5).add(EYEP);
   onceAnim(e, 'charge');
   muzzleOf(e, tmp);
   F.glow.emit(tmp, { life: .45, s0: .1, s1: (big ? 1.4 : .8) * (T.boss ? 2 : 1), c: big ? 0xffa040 : 0xff3a5a, a0: .9 });
@@ -641,12 +747,12 @@ function enemyFire(e) {
   F.glow.emit(b.m.position, { life: .12, s0: big ? 1.2 : .7, s1: big ? 2.2 : 1.2, c: big ? 0xffa040 : 0xff4060 });
   F.spark.emit(b.m.position, big ? 8 : 4, 3, 1, { life: .25, color: big ? 0xffb050 : 0xff6080, grav: 3 });
   e.flv -= big ? .6 : 1.2;                 // recoil
-  const dist = b.m.position.length(); sfx.enemyShot(panOf(b.m.position), Math.max(.25, 1 - dist / 40), big);
+  const dist = b.m.position.distanceTo(EYEP); sfx.enemyShot(panOf(b.m.position), Math.max(.25, 1 - dist / 40), big);
 }
 function damagePlayer(d, from) {
   if (G.over || G.mode === 'training') return;
   G.hp -= d; hud.setHp(G.hp); hud.hurt(d > 12);
-  if (from) { const a = Math.atan2(-from.x, -from.z) - camYaw(); G.dirs.push({ a, t: performance.now() }); }
+  if (from) { const a = Math.atan2(EYEP.x - from.x, EYEP.z - from.z) - camYaw(); G.dirs.push({ a, t: performance.now() }); }
   if (G.hp <= 0) gameOver();
 }
 
@@ -695,7 +801,7 @@ function shoot(w) {
     const heavy = w !== 'rifle' || isHead, big = hit.T.big ? 3 : 1;
     if (!hit.T.boss) { tmp.set(ray.d.x, 0, ray.d.z).normalize().multiplyScalar((w === 'shotgun' ? .1 : w === 'sniper' ? .35 : .06) / big); hit.g.position.add(tmp); hit.px += tmp.x; hit.pz += tmp.z; }   // knockback (not counted as walking)
     hit.flv += (w === 'sniper' ? 3 : w === 'shotgun' ? .5 : .6) / big; hit.flz = Math.random() < .5 ? -.6 : .6;
-    const sp = tmp.copy(end).project(camera); hud.floatText((sp.x + 1) / 2 * innerWidth, (1 - sp.y) / 2 * innerHeight, Math.round(dmg), isHead ? 'crit' : zone < 0 ? 'low' : '');
+    worldText(hit.g, end, Math.round(dmg), isHead ? 'crit' : zone < 0 ? 'low' : '');
     if (hit.hp <= 0 && hit.alive) { killed = true; kill(hit); }
     else if (heavy && !hit.once && !hit.shots && !hit.T.boss && Math.random() < .6) onceAnim(hit, 'hit');
   }
@@ -740,7 +846,7 @@ function throwNade() {
 function explode(p, size = 1, player = false) {
   F.explode(p, size);
   G.flashL.position.copy(p); G.flashL.intensity = 16 * size;
-  const dist = p.length(); sfx[size > 1.2 ? 'boom' : 'boomSmall'](panOf(p), Math.max(.3, 1 - dist / 50)); vib(player ? 120 : 40);
+  const dist = p.distanceTo(EYEP); sfx[size > 1.2 ? 'boom' : 'boomSmall'](panOf(p), Math.max(.3, 1 - dist / 50)); vib(player ? 120 : 40);
   if (player || dist < 10) shake();
   if (!player) return;
   let k = 0;
@@ -754,7 +860,7 @@ function explode(p, size = 1, player = false) {
   }
   for (const b of BOLTS) if (b.on && b.m.position.distanceTo(p) < NADE.radius) dropBolt(b);
   if (k) { hud.hitMarker('kill'); hud.kill(k > 1 ? k + ' ROBOTS' : ''); }
-  if (p.length() < 3 && G.mode !== 'training') damagePlayer(25, p);
+  if (p.distanceTo(EYEP) < 3 && G.mode !== 'training') damagePlayer(25, p);
 }
 
 /* ---------- overlays: edge arrows, markers, enemy bars (DOM: written only when a value really changes) ---------- */
@@ -776,7 +882,7 @@ function overlays(now, dt) {
     // health shown smoothly: the bar slides down fast, a pale "damage chip" behind it follows after a short hold
     e.hpShow += (Math.max(0, e.hp) - e.hpShow) * kS;
     if (now > e.lagT) e.hpLag = Math.max(e.hpShow, e.hpLag - e.max * dt * .9); if (e.hpLag < e.hpShow) e.hpLag = e.hpShow;
-    const p = e.g.position, dist = Math.hypot(p.x, p.z);
+    const p = e.g.position, dist = Math.hypot(p.x - PP.x, p.z - PP.z);
     const c = tmp.copy(p); c.y = e.T.fly ? p.y : FLOOR + e.T.cy; const s = c.project(camera);
     const on = s.z < 1 && Math.abs(s.x) < .95 && Math.abs(s.y) < .95;
     if (!on && ei < 14) {
@@ -813,5 +919,6 @@ function gameOver() {
   const acc = G.shots ? Math.round(G.hits / G.shots * 100) : 0;
   $('#oTitle').textContent = 'WAVE ' + Math.max(1, G.wave); $('#oBadge').style.display = nb ? '' : 'none';
   $('#oStats').innerHTML = [['Score', commas(G.score)], ['Kills', G.kills], ['Accuracy', acc + '%'], ['Best', commas(Math.max(best.score, G.score))]].map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('');
-  setTimeout(() => { cancelAnimationFrame(raf); hud.stopGun(); show('over'); }, 1600);
+  const run = runId;
+  setTimeout(() => { if (run !== runId || !G.over) return; cancelAnimationFrame(raf); raf = 0; exitXR(); ORI.stop(); vfcOn = false; cam.stop(); hud.stopGun(); show('over'); }, 1600);   // results: camera, sensors and AR off
 }

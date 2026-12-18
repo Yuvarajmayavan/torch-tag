@@ -13,7 +13,7 @@ const rnd = () => Math.random() - .5;
    ====================================================================================================== */
 export const MARK_CAP = { high: 64, balanced: 40, saver: 16 };     // marks alive at once per graphics level
 const REFINE = { high: 3, balanced: 2, saver: 1 };                  // exact (skinned mesh) hit tests per frame
-const MAXN = 64, LIFE = 8, FADE = 1.5;
+const MAXN = 64, LIFE = 1.4, FADE = .4;
 
 // atlas cells (4 x 2): 0 rifle hole, 1 sniper punch + dent, 2 pellet hole, 3 scorch, 4 floor chip, 5 hot rim, 6 ripple ring, 7 soft glow
 const CELL = { rifle: 0, sniper: 1, pellet: 2, scorch: 3, chip: 4, rim: 5, ring: 6, glow: 7 };
@@ -317,7 +317,7 @@ export function createDecals(scene, F = null, gfx = 'balanced') {
     const r = Math.max(.4, C.distanceTo(point));
     let s = take(); s.owner = m; s.hotOnly = true; s.hcell = CELL.ring; s.hc.set(0x5fc8ff); s.heat = .45; s.life = .45; s.grow = 1; s.hsize = 1; s.cool = false;
     place(s, m, point, N, Math.min(1.4, .55 * r) * (L === LOOK.sniper ? 1.5 : 1), .01);
-    s = take(); s.owner = m; s.hotOnly = true; s.hcell = CELL.glow; s.hc.set(0x8fe0ff); s.heat = 1.6; s.life = 1.8; s.hsize = 1; s.cool = false;
+    s = take(); s.owner = m; s.hotOnly = true; s.hcell = CELL.glow; s.hc.set(0x8fe0ff); s.heat = 1.2; s.life = 1.2; s.hsize = 1; s.cool = false;
     place(s, m, point, N, (L === LOOK.sniper ? .45 : L === LOOK.shotgun ? .16 : .24), .012);
     return true;
   }
@@ -326,7 +326,7 @@ export function createDecals(scene, F = null, gfx = 'balanced') {
     if (!point) return false;
     const y = F && F.floor != null ? F.floor : point.y; P.set(point.x, y, point.z);
     const s = take(); s.owner = null;
-    if (weapon === 'nade') { s.cell = CELL.scorch; s.a0 = .85; s.hcell = CELL.glow; s.hc.set(0xff5a10); s.heat = 2.5; s.hsize = .45; place(s, null, P, UP, 2.2 * size, .015); return true; }
+    if (weapon === 'nade') { s.life = 3; s.cell = CELL.scorch; s.a0 = .85; s.hcell = CELL.glow; s.hc.set(0xff5a10); s.heat = 2.5; s.hsize = .45; place(s, null, P, UP, 2.2 * size, .015); return true; }
     s.cell = CELL.chip; s.a0 = .8; s.hcell = CELL.rim; s.hc.set(0xff8a30); s.heat = weapon === 'sniper' ? .9 : .5; s.hsize = .45;
     place(s, null, P, UP, (GROUND[weapon] || GROUND.rifle) * (.8 + Math.random() * .4), .006);
     if (F && dir) { R.copy(dir); R.y = Math.abs(R.y); F.debris && Math.random() < .3 * (F.fx || 1) && F.debris.emit(P, 1, .1, { dir: R }); F.spark && F.spark.emit(P, 3, 4, 1.5, { dir: R, cone: .4, life: .25 }); }
@@ -377,7 +377,7 @@ export function createDecals(scene, F = null, gfx = 'balanced') {
         else CC.copy(s.hc);
         const g = s.grow ? .25 + .75 * (1 - k * k) : s.hsize * (s.cool ? .8 + .2 * k : 1);
         if (s.grow) M.scale(SC.set(g * s.hsize, g * s.hsize, 1)); else M.scale(SC.set(g, g, 1));
-        hot.m.setMatrixAt(jh, M); hot.aA[jh * 2] = Math.pow(k, s.grow ? 1 : 1.3) * Math.min(1, s.t * 40 + .3); hot.aA[jh * 2 + 1] = s.hcell;
+        hot.m.setMatrixAt(jh, M); hot.aA[jh * 2] = Math.pow(k, s.grow ? 1 : 1.3) * Math.min(1, s.t * 40 + .3, (s.life - s.t) / FADE); hot.aA[jh * 2 + 1] = s.hcell;
         hot.aC[jh * 3] = CC.r; hot.aC[jh * 3 + 1] = CC.g; hot.aC[jh * 3 + 2] = CC.b; jh++;
       }
     }
@@ -412,7 +412,7 @@ export function createDecals(scene, F = null, gfx = 'balanced') {
 // mpMarks.draw(ctx, now)               each overlay frame, after the boxes (ctx already scaled to CSS pixels)
 // Each mark is kept in the target's torso frame (shoulder middle, shoulder line, spine) so it rides on the body as they move.
 const MPN = 24, MP_CAP = { high: 24, balanced: 16, saver: 8 }, MP_SPARKS = 8, MP_CLUSTER = 5;
-const BURST = 160, SPARK_T = 420, BURN = 1500, GONE = 1900;
+const BURST = 160, SPARK_T = 420, BURN = 1000, GONE = 1400;
 function mkCanvas(w, h) {
   if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h);
   if (typeof document !== 'undefined') { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
@@ -508,7 +508,7 @@ export const mpMarks = (() => {
           if (a < 600) { const k = a / 600, r = U * (.12 + .45 * k) * big; ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 1 - k; ctx.drawImage(SP.ring, x - r, y - r, r * 2, r * 2); }
           continue;
         }
-        // the burn left on the body: dark scorch, glowing hot then cooling, gone after ~1.5 s
+        // the burn left on the body: dark scorch, glowing hot then cooling, gone after ~1.4 s
         if (a < GONE) {
           const n = s.w === 'shotgun' ? MP_CLUSTER : 1, r0 = U * (s.w === 'shotgun' ? .045 : s.w === 'sniper' ? .1 : .065) * (s.head ? 1.25 : 1);
           const fade = a < BURN ? 1 : 1 - (a - BURN) / (GONE - BURN), heat = Math.max(0, 1 - a / (BURN * .8));

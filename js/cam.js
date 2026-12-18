@@ -42,12 +42,15 @@ async function open(c) {
   video.srcObject = s; try { await video.play(); } catch (e) { }
   await sleep(350); return s;
 }
+let startGen = 0;   // bumped by stop(): a start still waiting (permission prompt) when the player leaves gives its camera back
 export async function start(needTorch = true) {
+  const g = ++startGen, gone = () => { if (g === startGen) return false; if (S.stream) S.stream.getTracks().forEach(t => t.stop()); S.stream = S.track = null; S.torchOK = false; return true; };
   if (S.track && S.track.readyState === 'live') return true;
   if (!navigator.mediaDevices?.getUserMedia) { toast('Camera not supported in this browser'); return false; }
   const base = { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } };
   try { S.stream = await open({ ...base, facingMode: { ideal: 'environment' } }); }
-  catch (e) { toast('Camera blocked. Allow camera access and try again.', 3500); return false; }
+  catch (e) { if (g === startGen) toast('Camera blocked. Allow camera access and try again.', 3500); return false; }
+  if (gone()) return false;
   S.track = S.stream.getVideoTracks()[0]; S.torchOK = hasTorch(S.track);
   if (!S.torchOK && needTorch) {          // some phones only give the flash on one back camera
     const first = S.track.getSettings().deviceId;
@@ -63,11 +66,12 @@ export async function start(needTorch = true) {
     if (cap.exposureCompensation && needTorch) await S.track.applyConstraints({ advanced: [{ exposureCompensation: Math.max(cap.exposureCompensation.min, -1.3) }] });
     S.zoomCap = cap.zoom || null;
   } catch (e) { }
+  if (gone()) return false;
   torchState = null; sizeAim(); loop(); torchTick(); awake();
   return true;
 }
 export function stop() {
-  loopGen++; clearTimeout(torchTimer); torchTimer = 0;
+  loopGen++; startGen++; clearTimeout(torchTimer); torchTimer = 0;
   if (S.stream) S.stream.getTracks().forEach(t => t.stop());
   S.stream = S.track = null; S.torchOK = false; torchState = null; video.srcObject = null;
   try { wake && wake.release(); } catch (e) { } wake = null; beacon = () => null;
@@ -85,7 +89,7 @@ export const torchOff = () => setTorch(false);
 function torchTick() {
   clearTimeout(torchTimer); if (!S.track) return;
   const b = beacon();
-  if (!b) { setTorch(false); torchTimer = setTimeout(torchTick, 100); return; }
+  if (!b) { setTorch(false); return; }          // idle until setBeacon() hands us a code (it restarts this)
   const t = b.clock(), k = Math.floor(t / b.chip);
   setTorch(chipOn(t, b.chip, b.shift) === 1);
   torchTimer = setTimeout(torchTick, Math.max(4, (k + 1) * b.chip - t + 2));

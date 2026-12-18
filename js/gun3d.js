@@ -414,6 +414,7 @@ export function createViewmodel(canvas, opts = {}) {
 }
 
 /* ---------- menu showcase ---------- */
+let SHEET = null;
 export function createShowcase(canvas) {
   const q = quality(settings.gfx);
   const R = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
@@ -428,11 +429,13 @@ export function createShowcase(canvas) {
     if (cur) holder.remove(cur); cur = g; const bb = new THREE.Box3().setFromObject(cur), s = 1.55 / (bb.max.z - bb.min.z);
     cur.scale.setScalar(s); cur.position.copy(bb.getCenter(new V()).multiplyScalar(-s)); holder.add(cur);
   }
-  canvas.addEventListener('pointerdown', e => drag = e.clientX); addEventListener('pointerup', () => drag = null);
+  let touchT = performance.now(), running = false;
+  canvas.addEventListener('pointerdown', e => { drag = e.clientX; touchT = performance.now(); if (!running) start(); }); addEventListener('pointerup', () => drag = null);
   canvas.addEventListener('pointermove', e => { if (drag != null) { spin += (e.clientX - drag) * .01; drag = e.clientX; } });
   function frame(t) {
+    if (t - touchT > 20000 && drag == null) { running = false; raf = 0; return; }   // idle 20 s: park on the last frame (battery); a touch restarts it
     raf = requestAnimationFrame(frame);
-    if (t - lastT < 32) return; lastT = t;                       // 30 fps is plenty for a turntable
+    if (t - lastT < 48 || (SHEET || (SHEET = document.getElementById('sheet'))) && SHEET.classList.contains('on')) return; lastT = t;   // ~20 fps turntable; nothing while a sheet covers it
     const W = canvas.clientWidth, H = canvas.clientHeight; if (!W || !H) return;
     if (canvas.width !== Math.round(W * R.getPixelRatio())) { R.setSize(W, H, false); cam.aspect = W / H; cam.updateProjectionMatrix(); }
     if (drag == null) spin += .012;
@@ -440,5 +443,6 @@ export function createShowcase(canvas) {
     holder.position.y = Math.sin(t / 900) * .015;
     R.render(scene, cam);
   }
-  return { setWeapon, start() { cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); }, stop() { cancelAnimationFrame(raf); } };
+  function start() { cancelAnimationFrame(raf); touchT = performance.now(); running = true; raf = requestAnimationFrame(frame); }
+  return { setWeapon, start, stop() { cancelAnimationFrame(raf); running = false; } };
 }
