@@ -130,10 +130,11 @@ const tmpC = new THREE.Color();
 /* ---------- setup ---------- */
 const EL = {};
 async function init3d() {
-  makeTextures(); makeGeo(); Q = quality(settings.gfx);
+  makeTextures(); makeGeo(); Q = tuneQ(quality(settings.gfx));
   if (R) { R.setPixelRatio(Q.dpr); F.fx = Q.fx; D.setLevel(settings.gfx); resize(); newPacer(); return; }
   for (const id of ['tLeft', 'tWave', 'tScore', 'combo', 'cam', 'dmgdir', 'boss', 'bossf']) EL[id] = $('#' + id);
   R = new THREE.WebGLRenderer({ canvas: $('#three'), alpha: true, antialias: Q.aa, powerPreference: 'default' });
+  GPU = gpuName(R); Q = tuneQ(Q);
   R.setPixelRatio(Q.dpr); R.outputColorSpace = THREE.SRGBColorSpace; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.1; R.autoClear = false;
   R.xr.addEventListener('sessionend', () => { R.setPixelRatio(Q.dpr); resize(); });   // three restores the size from before AR; the phone may have rotated since
   scene = new THREE.Scene(); scene.environment = envFor(R);
@@ -151,7 +152,6 @@ async function init3d() {
   addEventListener('resize', resize); resize(); newPacer();
   document.addEventListener('visibilitychange', onVisibility);
   const lf = +new URLSearchParams(location.search).get('lag'); if (lf >= 0 && /[?&]lag=/.test(location.search)) ORI.lagFixed = lf;   // tuning aid: ?lag=ms
-  if (/[?&]perf\b/.test(location.search)) perfHud();
   // drag to turn the view: on the empty screen in Buttons mode, and (via hud.onPad) while dragging on a FIRE button
   // or on either half of the screen in Half-screen mode, which then owns every touch (so no double turn)
   const el = $('#dragzone'); let px = null, py = null;
@@ -177,6 +177,18 @@ function applyOri(ts, dt) {
   if (!ORI.get(ts, dt, screenDeg(), camera.quaternion)) camera.rotation.set(look.pitch, look.yaw, 0, 'YXZ');
 }
 // frame pacing + dynamic resolution (pace.js); the renderer follows the pacer's pixel ratio
+// phone GPU: small Mali / older Adreno / PowerVR chips draw fewer pixels from the start (the camera picture behind
+// the robots hides the difference) instead of stuttering until the pacer catches up
+let GPU = '';
+function gpuName(r) { try { const gl = r.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); return String(x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER) || ''); } catch (e) { return ''; } }
+const weakGpu = () => /Mali-(T|G(31|51|52|57|68|71|72|76|77)\b)|Mali-G\d+\s*MC[1-4]\b|Adreno\D*([2-5]\d\d|6[0-3]\d)\b|PowerVR|IMG |Xclipse 5/i.test(GPU);
+function tuneQ(q) {
+  const dev = devicePixelRatio || 1;
+  if (settings.gfx === 'balanced') q.dpr = Math.min(q.dpr, 1.25);            // 1.25x is sharp enough over the camera picture
+  if (GPU && weakGpu()) { q.dpr = Math.min(q.dpr, settings.gfx === 'high' ? 1.25 : 1); q.dprMin = Math.min(q.dprMin, .7); q.fx = Math.min(q.fx, .6); q.weak = true; }
+  q.dprMin = Math.min(q.dprMin, q.dpr, dev);
+  return q;
+}
 function newPacer() {
   PC = createPacer({ cap: Q.fps, minFps: Q.fps >= 60 ? 30 : 24, dprMax: Q.dpr, dprMin: Math.min(Q.dpr, Q.dprMin), onChange: d => { if (R) R.setPixelRatio(d); } });
 }
@@ -389,7 +401,8 @@ export async function startSolo(mode, xrp = null) {
     setTimeout(() => { if (ORI.ok && !stale()) recenter(); }, 600);
     PC.reset(performance.now()); raf = requestAnimationFrame(frame);
   }
-  hud.zoneHint();
+  if (!PH && (settings.fps || /[?&]perf\b/.test(location.search))) perfHud();
+  hud.outerTick(); hud.zoneHint();
 }
 // AR session -> renderer. Floor: 'local-floor' when the phone knows it, refined by hit tests on the real floor.
 async function enterXR(xs) {
@@ -471,7 +484,7 @@ function placeText(f) {
 function updateTexts(now) {
   for (const f of FT) { if (!f.on) continue; if (now > f.until || f.d._tok !== f.tok) { f.on = false; f.d = f.o = null; continue; } placeText(f); }
 }
-export function stopSolo() { runId++; exitXR(); for (const f of FT) f.on = false; hud.stopGun(); humLevel(0); sfx.heartbeat(false); cancelAnimationFrame(raf); raf = 0; ORI.stop(); vfcOn = false; if (G) { clearScene(); G.over = true; } hud.cancelActions(); EL.boss && EL.boss.classList.remove('on'); }
+export function stopSolo() { if (PH) { PH.remove(); PH = null; } runId++; exitXR(); for (const f of FT) f.on = false; hud.stopGun(); humLevel(0); sfx.heartbeat(false); cancelAnimationFrame(raf); raf = 0; ORI.stop(); vfcOn = false; if (G) { clearScene(); G.over = true; } hud.cancelActions(); EL.boss && EL.boss.classList.remove('on'); }
 export function setPaused(p) {
   paused = p; $('#pause').classList.toggle('on', p); if (p) humLevel(0);
   if (p) music.stop(.5); else if (G && !G.over) music.play(G.state === 'fight' ? 'combat' : 'calm');
@@ -513,7 +526,7 @@ function frame(ts) {
   else { if (!PC.tick(ts)) return; dt = PC.dt; if (paused) { if (pausedDrawn) return; pausedDrawn = true; } else pausedDrawn = false; }   // steady frame rate: draw on every Nth screen refresh only; even, clamped step
   const rdt = dt;
   if (now < G.slowT) dt *= .3;                 // brief hit-stop on kills: sells the impact
-  if (!XR) applyOri(ts, rdt); sampleLight(now); applyLight(dt);
+  if (!XR) applyOri(ts, rdt); hud.tick(); sampleLight(now); applyLight(dt);   // HUD (auto-fire, reload, crosshair) steps with the game frame
   if (!paused && !G.over) update(dt, now);
   if (!paused) F.update(dt);
   if (!XR && (Math.abs(G.fovT - camera.fov) > .001 || camScale === '')) {
@@ -545,7 +558,7 @@ function perfTick(now, w) {
   phN++; phW += w; phMax = Math.max(phMax, w);
   if (now - phT < 500) return;
   const i = R.info.render;
-  PH.textContent = `${(phN * 1000 / (now - phT)).toFixed(0)} fps (${PC.fps.toFixed(0)} target, ${PC.hz.toFixed(0)} Hz)  js ${(phW / phN).toFixed(1)}/${phMax.toFixed(1)} ms\ndpr ${R.getPixelRatio().toFixed(2)}  calls ${Math.round(i.calls / phN)}  tris ${Math.round(i.triangles / phN)}  progs ${R.info.programs ? R.info.programs.length : 0}\nori ${ORI.source} ${ORI.hz.toFixed(0)} Hz  lag ${ORI.lag.toFixed(0)} ms`;
+  PH.textContent = `${(phN * 1000 / (now - phT)).toFixed(0)} fps (${PC.fps.toFixed(0)} target, ${PC.hz.toFixed(0)} Hz)  js ${(phW / phN).toFixed(1)}/${phMax.toFixed(1)} ms\ndpr ${R.getPixelRatio().toFixed(2)}  calls ${Math.round(i.calls / phN)}  tris ${Math.round(i.triangles / phN)}  progs ${R.info.programs ? R.info.programs.length : 0}\nori ${ORI.source} ${ORI.hz.toFixed(0)} Hz  lag ${ORI.lag.toFixed(0)} ms  ${XR ? 'AR' : 'gyro'}\n${GPU.slice(0, 40)}${Q.weak ? ' (light mode)' : ''}`;
   R.info.reset(); phT = now; phN = 0; phW = 0; phMax = 0;
 }
 // keep only the items for which keep() is true, in place (no new array each frame)

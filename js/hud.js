@@ -180,6 +180,8 @@ function stopLoop() { cancelAnimationFrame(raf); raf = 0; }
 function frame(t) { raf = requestAnimationFrame(frame); step(t); }
 // kept for solo.js / mp.js: the HUD now drives itself every frame, so an outside tick only runs when the loop is off
 export function tick() { if (!raf) step(now()); }
+// solo drives the HUD from its own frame (one loop, at the game's frame rate instead of every 120 Hz refresh)
+export function outerTick() { stopLoop(); }
 function step(t) {
   const dt = Math.max(0, Math.min(250, t - lastT)); lastT = t;
   const e = els();

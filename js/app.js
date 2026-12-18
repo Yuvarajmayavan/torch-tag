@@ -7,7 +7,7 @@ import * as track from './track.js';
 import { detect } from './detect.js';
 import { requestAR, arWanted, arSupported, xrReady } from './xr.js';
 
-export const VERSION = '7.1.1';
+export const VERSION = '7.1.2';
 let solo = null;                         // loaded on demand (three.js is big)
 const loadSolo = async () => solo || (solo = await import('./solo.js'));
 let lastSolo = 'survival';
@@ -94,6 +94,7 @@ function settingsSheet() {
    <div class="sw" style="display:grid;gap:4px"><span>Effects volume</span><input type="range" id="oSfxV" min="0" max="1" step=".05" value="${settings.sfxVol}"></div>
    <div class="sw"><span>Music</span><input type="checkbox" id="oMusic" ${settings.music > 0 ? 'checked' : ''}></div>
    <div class="sw" style="display:grid;gap:4px"><span>Music volume</span><input type="range" id="oMusicV" min="0" max="1" step=".05" value="${settings.music > 0 ? settings.music : settings.musicLast}"></div>
+   <div class="sw"><span>Show FPS counter<br><small class="dim">Solo: frame rate and load, top left (for testing smoothness)</small></span><input type="checkbox" id="oFps" ${settings.fps ? 'checked' : ''}></div>
    <div class="sw"><span>Vibration</span><input type="checkbox" id="oVib" ${settings.vib ? 'checked' : ''}></div>
    <div class="sec">CONTROLS</div>
    <div class="sw" style="display:grid;gap:8px;border:0"><div class="seg" id="oCtl">${[['half', 'Half screen'], ['buttons', 'Buttons']].map(([v, t]) => `<button data-v="${v}" class="${settings.ctl === v ? 'sel' : ''}">${t}</button>`).join('')}</div><small class="dim" id="oCtlNote">${ctlNote(settings.ctl)}</small></div>
@@ -115,6 +116,7 @@ function settingsSheet() {
    <p class="dim" style="font-size:11px;letter-spacing:.14em">TORCH TAG v${VERSION}</p>
    <button class="cta" style="width:100%" id="sDone">DONE</button>`);
   $('#oSnd').onchange = e => { settings.snd = e.target.checked; saveSettings(); };
+  $('#oFps').onchange = e => { settings.fps = e.target.checked; saveSettings(); };
   $('#oVib').onchange = e => { settings.vib = e.target.checked; saveSettings(); if (settings.vib) vib(30); };
   $('#oSfxV').onchange = e => { settings.sfxVol = +e.target.value; saveSettings(); sfx.tap(); };
   $('#oMusic').onchange = e => { setMusic(e.target.checked); $('#oMusicV').value = settings.musicLast; };
