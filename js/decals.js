@@ -207,7 +207,7 @@ function skinVert(mesh, d, i, stamp, out) {
    them the most (with their normals). Any shot that hit a robot's hit zone but missed its exact triangles (aim assist bends the
    shot to a zone, the zone is a bit wider than the armour) or came after this frame's exact-test budget still leaves a mark:
    it goes on the sample nearest the shot, riding that bone. No skinning needed: one bone matrix per sample, no allocations. */
-const SAMP = new WeakMap(), MAXS = 640, _N3 = new THREE.Matrix3(), _VV = new V(), _NV = new V();
+const SAMP = new WeakMap(), MAXS = 420, _N3 = new THREE.Matrix3(), _VV = new V(), _NV = new V();
 function samplesOf(mesh) {
   const g = mesh.geometry; let sd = SAMP.get(g); if (sd) return sd;
   const p = g.attributes.position, nrm = g.attributes.normal, n = p.count, d = geoData(g), sk = mesh.isSkinnedMesh && d.si ? mesh.skeleton : null;
@@ -232,24 +232,35 @@ function samplesOf(mesh) {
 }
 const NEAR = { anchor: null, p: new V(), n: new V() };
 // the surface sample of `root` that best fits the ray (o, dir): close to the line, facing the shooter, nearest along the ray. Fills NEAR.
+const GQ = new Float32Array(256), GI = new Int32Array(256), GM = new Int32Array(256);
 function nearestSurface(root, o, dir) {
-  const list = meshesOf(root); let best = 1e9, bestBack = 1e9, any = false;
+  const list = meshesOf(root); let best = 1e9, bestBack = 1e9, any = false, ng = 0;
   const ox = o.x, oy = o.y, oz = o.z, dx = dir.x, dy = dir.y, dz = dir.z;
   NEAR.anchor = null;
+  // bone groups, nearest to the shot line first (insertion sort, no allocations): the first ones set a tight best and
+  // most of the others are skipped whole
   for (let iM = 0; iM < list.length; iM++) {
     const mesh = list[iM]; if (!mesh.visible) continue;
-    const sd = samplesOf(mesh), D6 = sd.data, gs = sd.groups, bones = mesh.isSkinnedMesh && mesh.skeleton ? mesh.skeleton.bones : null;
-    for (let iG = 0; iG < gs.length; iG++) {
+    const gs = samplesOf(mesh).groups, bones = mesh.isSkinnedMesh && mesh.skeleton ? mesh.skeleton.bones : null;
+    for (let iG = 0; iG < gs.length && ng < 256; iG++) {
       const gr = gs[iG], bone = bones && gr.b >= 0 ? bones[gr.b] : mesh; if (!bone) continue;
       const e = bone.matrixWorld.elements, sc = Math.sqrt(e[0] * e[0] + e[1] * e[1] + e[2] * e[2]) || 1;
-      // whole group too far from the line to beat the best so far
       const cx = e[12] - ox, cy = e[13] - oy, cz = e[14] - oz, tc = cx * dx + cy * dy + cz * dz, q = Math.sqrt(Math.max(0, cx * cx + cy * cy + cz * cz - tc * tc)) - gr.r * sc;
-      if (q > 0 && q * q > Math.min(best, bestBack)) continue;
+      let k = ng++; while (k > 0 && GQ[k - 1] > q) { GQ[k] = GQ[k - 1]; GI[k] = GI[k - 1]; GM[k] = GM[k - 1]; k--; }
+      GQ[k] = q; GI[k] = iG; GM[k] = iM;
+    }
+  }
+  for (let iq = 0; iq < ng; iq++) {
+    const q = GQ[iq]; if (q > 0 && q * q > Math.min(best, bestBack)) break;     // sorted: every later group is further still
+    const mesh = list[GM[iq]], sd = samplesOf(mesh), D6 = sd.data, gr = sd.groups[GI[iq]], bones = mesh.isSkinnedMesh && mesh.skeleton ? mesh.skeleton.bones : null;
+    const bone = bones && gr.b >= 0 ? bones[gr.b] : mesh, e = bone.matrixWorld.elements, sc = Math.sqrt(e[0] * e[0] + e[1] * e[1] + e[2] * e[2]) || 1;
+    {
       for (let j = gr.from; j < gr.to; j++) {
         const k = j * 6, x = D6[k], y = D6[k + 1], z = D6[k + 2];
         const px = e[0] * x + e[4] * y + e[8] * z + e[12], py = e[1] * x + e[5] * y + e[9] * z + e[13], pz = e[2] * x + e[6] * y + e[10] * z + e[14];
         const rx = px - ox, ry = py - oy, rz = pz - oz, t = rx * dx + ry * dy + rz * dz; if (t < .05) continue;
         const score = rx * rx + ry * ry + rz * rz - t * t + .02 * t;          // off the line, and a little: further away
+        if (score >= best && (any || score >= bestBack)) continue;
         const nx = e[0] * D6[k + 3] + e[4] * D6[k + 4] + e[8] * D6[k + 5], ny = e[1] * D6[k + 3] + e[5] * D6[k + 4] + e[9] * D6[k + 5], nz = e[2] * D6[k + 3] + e[6] * D6[k + 4] + e[10] * D6[k + 5];
         const facing = (nx * dx + ny * dy + nz * dz) / sc;
         if (facing < .25) { if (score < best) { best = score; any = true; NEAR.anchor = bone; NEAR.p.set(px, py, pz); NEAR.n.set(nx, ny, nz); } }
@@ -427,7 +438,7 @@ export function createDecals(scene, F = null, gfx = 'balanced') {
   D.update = dt => {
     D.frame++; D.used = 0;
     if (!D.live) return;
-    for (const s of S) { if (!s.on) continue; s.t += dt; if (s.t >= s.life) { s.on = false; D.live--; } }
+    for (let i = 0; i < MAXN; i++) { const s = S[i]; if (!s.on) continue; s.t += dt; if (s.t >= s.life) { s.on = false; D.live--; } }
   };
   // instance matrices from the bones as they are drawn this frame (runs inside render, after the scene's matrices update)
   // the mark's matrix from its triangle as skinned this frame (position, normal, tangent; size; roll)
@@ -450,7 +461,7 @@ export function createDecals(scene, F = null, gfx = 'balanced') {
   D.matrixOf = matrixOf;
   D.sync = () => {
     let jd = 0, jh = 0; syncN++;
-    if (D.live) for (const s of S) {
+    if (D.live) for (let i = 0; i < MAXN; i++) { const s = S[i];
       if (!s.on) continue;
       if (s.anchor && !attached(s.anchor)) { s.on = false; D.live--; continue; }   // robot gone back to the pool / shield dropped
       matrixOf(s, M);
@@ -475,7 +486,10 @@ export function createDecals(scene, F = null, gfx = 'balanced') {
   const prevBR = scene.onBeforeRender;
   scene.onBeforeRender = function (...a) { prevBR.apply(this, a); D.sync(); };
   // build the skinning tables for a robot ahead of the fight (else done on its first hit)
-  D.prepare = root => { for (const m of meshesOf(root)) geoData(m.geometry); };
+  D.prepare = root => {
+    for (const m of meshesOf(root)) { geoData(m.geometry); samplesOf(m); }      // (+ surface samples for the fallback)
+    centerOf(root, C); for (let i = 0; i < 60; i++) { O.set(C.x + Math.sin(i) * 6, C.y + 1, C.z + Math.cos(i) * 6); DIR.copy(C).sub(O).normalize(); nearestSurface(root, O, DIR); }   // JIT-warm the fallback
+  };
   // loading-time warm-up: one mark of each pass in front of the camera, so both shaders compile with the rest
   D.warm = (on = true) => {
     if (!on) { D.clear(); return; }
