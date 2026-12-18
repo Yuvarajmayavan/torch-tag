@@ -7,7 +7,7 @@ import * as track from './track.js';
 import { detect } from './detect.js';
 import { requestAR, arWanted, arSupported, xrReady } from './xr.js';
 
-export const VERSION = '7.1';
+export const VERSION = '7.1.1';
 let solo = null;                         // loaded on demand (three.js is big)
 const loadSolo = async () => solo || (solo = await import('./solo.js'));
 let lastSolo = 'survival';
@@ -238,7 +238,7 @@ $('#bQuit').onclick = () => {
   notice(isSolo() ? 'Quit this run?' : 'Leave the match?', isSolo() ? 'Your score for this run will be lost.' : 'You will leave the room. The match goes on without you.', { ok: 'QUIT', alt: 'KEEP PLAYING', onOk: quit });
 };
 $('#bRetry').onclick = () => startSoloMode(lastSolo);
-$('#bOverMenu').onclick = () => { cam.stop(); show('home'); refreshMenu(); };
+$('#bOverMenu').onclick = () => { cam.stop(); goLandscape(); show('home'); refreshMenu(); };
 new MutationObserver(() => {
   const sc = document.body.dataset.screen;
   sc === 'home' ? startShow() : stopShow();

@@ -19,6 +19,7 @@ let D = null;   // bullet marks on robots, shields and the floor (decals.js)
 // WebXR room tracking (ARCore): the phone's position and the real floor come from the AR session, so robots, holes
 // and scorch marks stay fixed in the room when you walk. Without it the view turns with the gyro only (player at 0,0,0).
 let pausedDrawn = false;   // paused (gyro view): one frame is drawn, then nothing until resume (battery)
+let xrRef = 'local';
 let XR = null, xrHit = null, xrFloorN = 0, xrLast = 0, runId = 0, onXrEnd = null;
 const EYEP = new THREE.Vector3(), PP = new THREE.Vector3(), XM = new THREE.Matrix4(), XS = new THREE.Matrix4(), XQ = new THREE.Quaternion(), XU = new THREE.Vector3(), REL = new THREE.Vector3();
 export const xrOn = () => !!XR;
@@ -134,6 +135,7 @@ async function init3d() {
   for (const id of ['tLeft', 'tWave', 'tScore', 'combo', 'cam', 'dmgdir', 'boss', 'bossf']) EL[id] = $('#' + id);
   R = new THREE.WebGLRenderer({ canvas: $('#three'), alpha: true, antialias: Q.aa, powerPreference: 'default' });
   R.setPixelRatio(Q.dpr); R.outputColorSpace = THREE.SRGBColorSpace; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.1; R.autoClear = false;
+  R.xr.addEventListener('sessionend', () => { R.setPixelRatio(Q.dpr); resize(); });   // three restores the size from before AR; the phone may have rotated since
   scene = new THREE.Scene(); scene.environment = envFor(R);
   camera = new THREE.PerspectiveCamera(baseFov(), 1, .05, 300); rig = new THREE.Group(); rig.add(camera); scene.add(rig);
   // lighting: sky/ground ambient, a warm key from above and a cool rim light that always comes from behind the robots
@@ -393,8 +395,9 @@ export async function startSolo(mode, xrp = null) {
 async function enterXR(xs) {
   try {
     let type = 'local-floor';
-    try { await xs.requestReferenceSpace('local-floor'); } catch (e) { type = 'local'; }
-    R.xr.enabled = true; R.xr.setReferenceSpaceType(type);
+    try { await xs.requestReferenceSpace('local-floor'); } catch (e) { type = 'local'; await xs.requestReferenceSpace('local'); }   // probe first: a failing setSession leaves three half set up
+    R.xr.enabled = true; R.xr.setReferenceSpaceType(type); xrRef = type;
+    R.xr.cameraAutoUpdate = false;      // xrPose updates the AR camera once per frame; render must not undo the fixes below
     R.xr.setFramebufferScaleFactor({ saver: .6, balanced: .8, high: 1 }[settings.gfx] || .8);   // battery: fewer pixels in AR
     await R.xr.setSession(xs);
     XR = xs; xrFloorN = 0; xrHit = null;
@@ -405,8 +408,9 @@ async function enterXR(xs) {
     return true;
   } catch (e) {
     console.warn('AR start failed', e);
-    try { R.xr.enabled = false; } catch (x) { }
+    try { R.xr.enabled = false; R.xr.cameraAutoUpdate = true; } catch (x) { }
     XR = null; try { await xs.end(); } catch (x) { }
+    R.setPixelRatio(Q.dpr); resize(); PC.reset(performance.now());   // setSession may have left the AR framebuffer size behind
     return false;
   }
 }
@@ -419,8 +423,8 @@ function exitXR(end = true) {
   const s = XR; XR = null;
   if (R) R.setAnimationLoop(null);
   if (xrHit) { try { xrHit.cancel(); } catch (e) { } xrHit = null; }
-  if (s) { s.removeEventListener('end', onXrSessionEnd); if (end) s.end().catch(() => { }); }
-  if (R) R.xr.enabled = false;
+  if (s) { s.removeEventListener('end', onXrSessionEnd); if (end) s.end().catch(() => { }).finally(() => { if (!XR && R) R.setAnimationLoop(null); }); }   // three restarts an empty loop on 'end'
+  if (R) { R.xr.enabled = false; R.xr.cameraAutoUpdate = true; }
   if (rig) { rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0); }
   if (camera) { camera.position.set(0, 0, 0); camera.quaternion.identity(); camera.scale.set(1, 1, 1); camera.fov = baseFov(); camera.updateProjectionMatrix(); }
   EYEP.set(0, 0, 0); PP.set(0, 0, 0);
@@ -432,16 +436,22 @@ function exitXR(end = true) {
 function xrPose() {
   rig.updateMatrixWorld();
   R.xr.updateCamera(camera);
-  camera.getWorldPosition(EYEP); PP.set(EYEP.x, 0, EYEP.z);
   const fr = xrHit && R.xr.getFrame(), ref = fr && R.xr.getReferenceSpace();
-  if (!fr || !ref) return;
-  const res = fr.getHitTestResults(xrHit); if (!res.length) return;
-  const pose = res[0].getPose(ref); if (!pose) return;
-  const o = pose.transform.orientation, y = pose.transform.position.y, h = camera.position.y - y;
-  XQ.set(o.x, o.y, o.z, o.w); XU.set(0, 1, 0).applyQuaternion(XQ);
-  if (XU.y < .92 || h < .95 || h > 2.4) return;                 // flat, and far enough below the phone to be the floor (not a table)
-  const want = FLOOR - y;
-  rig.position.y = xrFloorN++ ? rig.position.y + (want - rig.position.y) * .04 : want;
+  const res = fr && ref ? fr.getHitTestResults(xrHit) : null, pose = res && res.length ? res[0].getPose(ref) : null;
+  if (pose) {
+    const o = pose.transform.orientation, y = pose.transform.position.y, h = camera.position.y - y;
+    XQ.set(o.x, o.y, o.z, o.w); XU.set(0, 1, 0).applyQuaternion(XQ);
+    const want = FLOOR - y, y0 = rig.position.y;
+    // flat, far enough below the phone to be the floor, and (when the phone already knows the floor) close to it: not a table or bed
+    if (XU.y >= .92 && h >= .95 && h <= 2.4 && !(xrRef === 'local-floor' && Math.abs(want - y0) > .35)) {
+      rig.position.y = xrFloorN++ ? y0 + (want - y0) * .04 : want;
+      if (rig.position.y !== y0) { rig.updateMatrixWorld(); R.xr.updateCamera(camera); }
+    }
+  }
+  // three r160 never updates the AR camera's projectionMatrixInverse (single-view) and copies the stale one to ours,
+  // which threw the muzzle flash and tracers ~75 px off the gun barrel
+  camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+  camera.getWorldPosition(EYEP); PP.set(EYEP.x, 0, EYEP.z);
 }
 // damage numbers ride on the robot that was hit (stay on it while it moves or you turn), then fade
 const FT = [];
@@ -521,7 +531,7 @@ function frame(ts) {
 function drawGunXR(vm) {
   vm.cam.updateMatrixWorld();
   const a = vm.cam.projectionMatrix.elements, b = camera.projectionMatrix.elements;
-  XS.makeScale(a[0] / (b[0] || 1), a[5] / (b[5] || 1), 1);
+  XS.makeScale(3 * a[0] / (b[0] || 1), 3 * a[5] / (b[5] || 1), 3);   // x3 about the eye: same picture, but past the AR near plane (5 cm)
   XM.copy(vm.cam.matrixWorld).invert().premultiply(XS).premultiply(camera.matrixWorld);
   vm.scene.matrixAutoUpdate = false; vm.scene.matrix.copy(XM); vm.scene.matrixWorldNeedsUpdate = true;
   R.render(vm.scene, camera);
