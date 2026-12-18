@@ -147,7 +147,8 @@ async function init3d() {
   makeMats(); makeBolts();
   F = createFX(scene, FLOOR); F.fx = Q.fx;
   D = createDecals(scene, F, settings.gfx);   // updated, cleared and warmed with F; drawn from scene.onBeforeRender
-  G = { flashL: new THREE.PointLight(0xffb060, 0, 40, 1.6) }; scene.add(G.flashL);
+  G = { flashL: new THREE.PointLight(0xffb060, 0, 40, 1.6) }; if (!Q.weak) scene.add(G.flashL);   // a point light costs every lit pixel, even when off
+  if (Q.weak) LE.hemi.intensity *= 1.25;   // Lambert paint has no reflections: a little more fill light
   grid = new THREE.GridHelper(120, 60, 0x2ef2ff, 0x1d3550); grid.position.y = FLOOR; grid.material.transparent = true; grid.material.opacity = .3; scene.add(grid);
   addEventListener('resize', resize); resize(); newPacer();
   document.addEventListener('visibilitychange', onVisibility);
@@ -181,7 +182,7 @@ function applyOri(ts, dt) {
 // the robots hides the difference) instead of stuttering until the pacer catches up
 let GPU = '';
 function gpuName(r) { try { const gl = r.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); return String(x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER) || ''); } catch (e) { return ''; } }
-const weakGpu = () => /Mali-(T|G(31|51|52|57|68|71|72|76|77)\b)|Mali-G\d+\s*MC[1-4]\b|Adreno\D*([2-5]\d\d|6[0-3]\d)\b|PowerVR|IMG |Xclipse 5/i.test(GPU);
+const weakGpu = () => /[?&]weak\b/.test(location.search) || /Mali-(T|G(31|51|52|57|68|71|72|76|77)\b)|Mali-G\d+\s*MC[1-4]\b|Adreno\D*([2-5]\d\d|6[0-3]\d)\b|PowerVR|IMG |Xclipse 5/i.test(GPU);
 function tuneQ(q) {
   const dev = devicePixelRatio || 1;
   if (settings.gfx === 'balanced') q.dpr = Math.min(q.dpr, 1.25);            // 1.25x is sharp enough over the camera picture
@@ -223,7 +224,9 @@ function build(type) {
   const b = { g, model, mats: [], actions: {}, mixer: new THREE.AnimationMixer(model), guns: [], feet: [], eye: null, eyeS: 0 };
   model.traverse(o => {
     if (!o.isMesh) return;
-    o.material = o.material.clone(); o.material.envMapIntensity = .9;
+    if (Q.weak && o.material.isMeshStandardMaterial) {   // small GPU: same colours and glow, much cheaper lighting per pixel
+      const m = o.material; o.material = new THREE.MeshLambertMaterial({ map: m.map, color: m.color, emissive: m.emissive, emissiveMap: m.emissiveMap, emissiveIntensity: m.emissiveIntensity, transparent: m.transparent, opacity: m.opacity, alphaTest: m.alphaTest, side: m.side, vertexColors: m.vertexColors });
+    } else { o.material = o.material.clone(); o.material.envMapIntensity = .9; }
     if (T.tint) { o.material.emissive = new THREE.Color(T.tint); o.material.emissiveIntensity = .55; }
     b.mats.push({ m: o.material, em: o.material.emissive.clone(), ei: o.material.emissiveIntensity });
   });
@@ -414,7 +417,7 @@ async function enterXR(xs) {
     // AR draws at the phone's full native resolution by default (2392x1080 on a CMF Phone 2 Pro): 4-6x the pixels of the
     // gyro view, which held a Mali-G615 at ~15 fps. Draw the 3D layer at about the same pixel density as the gyro view
     // instead (the camera picture underneath stays full resolution, ARCore draws it).
-    const css = { saver: .9, balanced: Q.weak ? 1.1 : 1.25, high: Q.weak ? 1.4 : 1.75 }[settings.gfx] || 1.1;
+    const css = { saver: .9, balanced: Q.weak ? 1 : 1.25, high: Q.weak ? 1.4 : 1.75 }[settings.gfx] || 1.1;
     R.xr.setFramebufferScaleFactor(Math.max(.35, Math.min(1, css / (devicePixelRatio || 1))));
     await R.xr.setSession(xs);
     XR = xs; xrFloorN = 0; xrHit = null;
@@ -786,14 +789,32 @@ function damagePlayer(d, from) {
 /* ---------- player weapons ---------- */
 const ray = { o: new V(), d: new V() }, rc = new V(), END = new V(), MUZ = new V();
 function raySphere(c, r) { rc.subVectors(c, ray.o); const b = rc.dot(ray.d); const q = rc.lengthSq() - b * b; if (b < 0 || q > r * r) return -1; return b - Math.sqrt(r * r - q); }
+// aim assist (bullet magnetism, like console/mobile shooters): when the crosshair is within a small cone of a robot's
+// hit zone, the shot goes to that zone. The gyro view needs the wider cone: phone shake and sensor lag move the aim.
+const AA = { e: null, c: new THREE.Vector3(), cc: new THREE.Vector3() };
+function findAssist(cone) {
+  AA.e = null; let bestA = cone; camera.getWorldDirection(tmp2);
+  for (let iE = 0; iE < G.enemies.length; iE++) { const e = G.enemies[iE]; if (!e.alive) continue;
+    for (let iH = 0; iH < e.T.hits.length; iH++) { const h = e.T.hits[iH];
+      tmp.set(h[0], h[1], h[2]).multiplyScalar(e.T.scale).applyMatrix4(e.g.matrixWorld); tmp3.subVectors(tmp, ray.o); const d = tmp3.length(); if (d < .6) continue;
+      const a = Math.acos(Math.min(1, tmp3.dot(tmp2) / d)) - Math.atan(h[3] * e.T.scale * .8 / d);
+      if (a < bestA) { bestA = a; AA.e = e; AA.c.copy(tmp); }
+    }
+  }
+  if (!AA.e) return false;
+  AA.cc.copy(AA.c).applyMatrix4(camera.matrixWorldInverse);           // target in camera space -> slope used as the aim centre
+  return AA.cc.z < -.1;
+}
 function shoot(w) {
   const Wp = W[w], n = Wp.pellets || 1; G.shots += 1; let any = false, killed = false, head = false, shieldHit = false, body = false;
   camera.getWorldPosition(ray.o);
+  const cone = (arsenal.scoped ? (w === 'sniper' ? .6 : 1.2) : XR ? 2.2 : 3.2) * Math.PI / 180, assist = findAssist(cone);
+  const ax = assist ? AA.cc.x / -AA.cc.z : 0, ay = assist ? AA.cc.y / -AA.cc.z : 0;
   const mz = hud.gunMuzzle(), muzzle = MUZ.set(mz.x, mz.y, .5).unproject(camera).sub(ray.o).normalize().multiplyScalar(.7).add(ray.o);
   G.flashL.position.copy(muzzle); G.flashL.intensity = Math.max(G.flashL.intensity, w === 'rifle' ? 3 : 5);   // muzzle flash lights up nearby robots
   for (let i = 0; i < n; i++) {
     const spr = Wp.spread * (arsenal.scoped ? .35 : 1);
-    ray.d.set((Math.random() - .5) * 2 * spr, (Math.random() - .5) * 2 * spr, -1).normalize().transformDirection(camera.matrixWorld);
+    ray.d.set(ax + (Math.random() - .5) * 2 * spr, ay + (Math.random() - .5) * 2 * spr, -1).normalize().transformDirection(camera.matrixWorld);
     let best = 1e9, hit = null, isHead = false, zone = 0, bolt = null, onShield = false;
     for (let iE = 0; iE < G.enemies.length; iE++) { const e = G.enemies[iE];
       if (!e.alive) continue;
@@ -812,7 +833,7 @@ function shoot(w) {
       if (w === 'sniper') { tmp.copy(end).sub(muzzle).normalize().add(muzzle); F.streak.trail(tmp, end, { w: .012, life: .5 }); F.streak.tracer(muzzle, end, { speed: 600, w: .012, tail: 8, c: 0xfff0c0 }); }
       else F.streak.tracer(muzzle, end, { speed: w === 'shotgun' ? 220 : 280, w: w === 'shotgun' ? .006 : .008, tail: w === 'shotgun' ? 2.5 : 3.5 });
     }
-    if (floorT < 1e9) { if (i < 3) D.ground(end, w, 1, ray.d); if (i < 4) { F.dust(end, w === 'sniper' ? 1.2 : .6); F.spark.emit(end, 3, 3, 2, { life: .3 }); } continue; }
+    if (floorT < 1e9) { if (i < 3 && XR) D.ground(end, w, 1, ray.d); if (i < 4) { F.dust(end, w === 'sniper' ? 1.2 : .6); F.spark.emit(end, 3, 3, 2, { life: .3 }); } continue; }
     if (bolt) { dropBolt(bolt); F.spark.emit(end, 10, 4, 2, { color: 0xff6080 }); F.glow.emit(end, { life: .15, s0: .5, s1: 1.2, c: 0xff6080 }); addScore(10); any = true; continue; }
     if (!hit) continue;
     any = true;

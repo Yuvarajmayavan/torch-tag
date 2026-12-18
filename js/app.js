@@ -7,7 +7,7 @@ import * as track from './track.js';
 import { detect } from './detect.js';
 import { requestAR, arWanted, arSupported, xrReady } from './xr.js';
 
-export const VERSION = '7.1.3';
+export const VERSION = '7.1.4';
 let solo = null;                         // loaded on demand (three.js is big)
 const loadSolo = async () => solo || (solo = await import('./solo.js'));
 let lastSolo = 'survival';
