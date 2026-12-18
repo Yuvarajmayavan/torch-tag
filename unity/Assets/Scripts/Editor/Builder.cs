@@ -1,0 +1,330 @@
+// Builds the whole project from scripts (so it can run on GitHub's build machines with no hand setup):
+// player settings, ARCore XR loader, materials, AR plane prefab, the scene, gun calibration, then the APK.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using TorchTag;
+using Unity.XR.CoreUtils;
+using UnityEditor;
+using UnityEditor.Build.Reporting;
+using UnityEditor.SceneManagement;
+using UnityEditor.XR.Management;
+using UnityEditor.XR.Management.Metadata;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.XR.ARFoundation;
+using UnityEngine.XR.Management;
+
+namespace TorchTag.EditorTools
+{
+    public static class Builder
+    {
+        const string Gen = "Assets/Generated";
+        const string ScenePath = "Assets/Scenes/Main.unity";
+        const string Pkg = "com.yuvaraj.torchtag";
+
+        static string Arg(string name)
+        {
+            var a = Environment.GetCommandLineArgs();
+            for (int i = 0; i < a.Length - 1; i++) if (a[i] == name) return a[i + 1];
+            return null;
+        }
+
+        [MenuItem("Torch Tag/Set up project")]
+        public static void SetupOnly() { Setup(); }
+
+        [MenuItem("Torch Tag/Build Android APK")]
+        public static void Build()
+        {
+            int code = 0;
+            try
+            {
+                Setup();
+                string path = Arg("-customBuildPath");
+                if (string.IsNullOrEmpty(path)) path = "Builds/Android/TorchTag.apk";
+                if (!path.EndsWith(".apk")) path = Path.Combine(path, "TorchTag.apk");
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));
+                var opts = new BuildPlayerOptions { scenes = new[] { ScenePath }, locationPathName = path, target = BuildTarget.Android, targetGroup = BuildTargetGroup.Android, options = BuildOptions.None };
+                var rep = BuildPipeline.BuildPlayer(opts);
+                Debug.Log($"[TorchTag] build {rep.summary.result}, {rep.summary.totalSize / (1024 * 1024)} MB, {rep.summary.totalErrors} errors -> {path}");
+                if (rep.summary.result != BuildResult.Succeeded) code = 1;
+            }
+            catch (Exception e) { Debug.LogError("[TorchTag] build failed: " + e); code = 1; }
+            if (Application.isBatchMode) EditorApplication.Exit(code);
+        }
+
+        static void Setup()
+        {
+            if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.Android)
+                EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Android, BuildTarget.Android);
+            Directory.CreateDirectory(Gen); Directory.CreateDirectory("Assets/Scenes");
+            Player();
+            XR();
+            ImportSettings();
+            AssetDatabase.Refresh();
+            var mats = Materials();
+            var plane = PlanePrefab(mats.alpha);
+            Scene(mats, plane);
+            AssetDatabase.SaveAssets();
+            Debug.Log("[TorchTag] setup done");
+        }
+
+        static void Player()
+        {
+            PlayerSettings.companyName = "Yuvaraj";
+            PlayerSettings.productName = "Torch Tag";
+            PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.Android, Pkg);
+            string ver = Arg("-buildVersion"); if (string.IsNullOrEmpty(ver) || ver == "none") ver = "0.1.0";
+            PlayerSettings.bundleVersion = ver;
+            if (int.TryParse(Arg("-androidVersionCode"), out int vc) && vc > 0) PlayerSettings.Android.bundleVersionCode = vc;
+            PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel24;
+            PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevelAuto;
+            PlayerSettings.SetScriptingBackend(BuildTargetGroup.Android, ScriptingImplementation.IL2CPP);
+            PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+            PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
+            PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.OpenGLES3 });
+            PlayerSettings.colorSpace = ColorSpace.Gamma;
+            PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
+            PlayerSettings.allowedAutorotateToLandscapeLeft = true; PlayerSettings.allowedAutorotateToLandscapeRight = true;
+            PlayerSettings.allowedAutorotateToPortrait = false; PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
+            PlayerSettings.Android.renderOutsideSafeArea = true;
+            PlayerSettings.Android.optimizedFramePacing = true;
+            PlayerSettings.SetMobileMTRendering(BuildTargetGroup.Android, true);
+            PlayerSettings.SetManagedStrippingLevel(BuildTargetGroup.Android, ManagedStrippingLevel.Minimal);
+            PlayerSettings.gpuSkinning = true;
+            PlayerSettings.Android.startInFullscreen = true;
+            PlayerSettings.SplashScreen.backgroundColor = Color.black;
+            EditorUserBuildSettings.buildAppBundle = false;
+            EditorUserBuildSettings.androidBuildSystem = AndroidBuildSystem.Gradle;
+
+            // signing key made on the build machine and kept in the build cache (not in the repo),
+            // so each new APK installs over the old one; password comes in as a masked build argument
+            string ks = Path.GetFullPath("Keystore/torchtag.keystore");
+            string pass = Arg("-ttKeyPass");
+            if (File.Exists(ks) && !string.IsNullOrEmpty(pass))
+            {
+                PlayerSettings.Android.useCustomKeystore = true;
+                PlayerSettings.Android.keystoreName = ks;
+                PlayerSettings.Android.keystorePass = pass;
+                PlayerSettings.Android.keyaliasName = "torchtag";
+                PlayerSettings.Android.keyaliasPass = pass;
+            }
+            else Debug.LogWarning("[TorchTag] keystore missing, debug signing");
+
+            QualitySettings.shadows = ShadowQuality.Disable;
+            QualitySettings.antiAliasing = 0;
+            QualitySettings.vSyncCount = 0;
+        }
+
+        static void XR()
+        {
+            const string path = Gen + "/XRGeneralSettings.asset";
+            XRGeneralSettingsPerBuildTarget perTarget = null;
+            if (EditorBuildSettings.TryGetConfigObject(XRGeneralSettings.k_SettingsKey, out XRGeneralSettingsPerBuildTarget existing) && existing) perTarget = existing;
+            if (!perTarget)
+            {
+                perTarget = AssetDatabase.LoadAssetAtPath<XRGeneralSettingsPerBuildTarget>(path);
+                if (!perTarget) { perTarget = ScriptableObject.CreateInstance<XRGeneralSettingsPerBuildTarget>(); AssetDatabase.CreateAsset(perTarget, path); }
+                EditorBuildSettings.AddConfigObject(XRGeneralSettings.k_SettingsKey, perTarget, true);
+            }
+            var settings = perTarget.SettingsForBuildTarget(BuildTargetGroup.Android);
+            if (!settings)
+            {
+                settings = ScriptableObject.CreateInstance<XRGeneralSettings>(); settings.name = "Android Settings";
+                AssetDatabase.AddObjectToAsset(settings, perTarget);
+                perTarget.SetSettingsForBuildTarget(BuildTargetGroup.Android, settings);
+            }
+            if (!settings.Manager)
+            {
+                var mgr = ScriptableObject.CreateInstance<XRManagerSettings>(); mgr.name = "Android Providers";
+                AssetDatabase.AddObjectToAsset(mgr, perTarget);
+                settings.Manager = mgr;
+            }
+            settings.InitManagerOnStart = true;
+            bool ok = XRPackageMetadataStore.AssignLoader(settings.Manager, "UnityEngine.XR.ARCore.ARCoreLoader", BuildTargetGroup.Android);
+            EditorUtility.SetDirty(settings); EditorUtility.SetDirty(settings.Manager); EditorUtility.SetDirty(perTarget);
+            AssetDatabase.SaveAssets();
+            Debug.Log("[TorchTag] ARCore loader assigned: " + ok + ", loaders: " + string.Join(",", settings.Manager.activeLoaders.Select(l => l ? l.name : "null")));
+        }
+
+        // prefer legacy animation clips for the glTF robots (both kinds work in ClipPlayer)
+        static void ImportSettings()
+        {
+            foreach (var p in Directory.GetFiles("Assets/Models", "*.glb"))
+            {
+                var imp = AssetImporter.GetAtPath(p.Replace('\\', '/'));
+                if (!imp) { Debug.LogWarning("[TorchTag] no importer for " + p); continue; }
+                var so = new SerializedObject(imp);
+                bool changed = false;
+                foreach (var name in new[] { "importSettings.animationMethod", "m_ImportSettings.animationMethod", "editorImportSettings.animationMethod" })
+                {
+                    var prop = so.FindProperty(name);
+                    if (prop == null) continue;
+                    if (prop.propertyType == SerializedPropertyType.Enum && prop.enumValueIndex != 1) { prop.enumValueIndex = 1; changed = true; }
+                    else if (prop.propertyType == SerializedPropertyType.Integer && prop.intValue != 1) { prop.intValue = 1; changed = true; }
+                }
+                if (changed) { so.ApplyModifiedPropertiesWithoutUndo(); imp.SaveAndReimport(); Debug.Log("[TorchTag] legacy animation import: " + p); }
+            }
+        }
+
+        struct Mats { public Material add, alpha, particle; }
+        static Material MatAsset(string name, string shader, string fallback)
+        {
+            string path = $"{Gen}/{name}.mat";
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            var sh = Shader.Find(shader) ?? Shader.Find(fallback);
+            if (!sh) throw new Exception("shader not found: " + shader);
+            if (!m) { m = new Material(sh); AssetDatabase.CreateAsset(m, path); }
+            else m.shader = sh;
+            return m;
+        }
+        static Mats Materials()
+        {
+            return new Mats
+            {
+                add = MatAsset("FxAdd", "Legacy Shaders/Particles/Additive", "Particles/Additive"),
+                alpha = MatAsset("FxAlpha", "Sprites/Default", "Sprites/Default"),
+                particle = MatAsset("FxSmoke", "Legacy Shaders/Particles/Alpha Blended", "Particles/Alpha Blended"),
+            };
+        }
+
+        static GameObject PlanePrefab(Material alpha)
+        {
+            const string path = Gen + "/ARPlane.prefab";
+            var go = new GameObject("ARPlane");
+            go.AddComponent<ARPlane>();
+            go.AddComponent<MeshFilter>();
+            var mr = go.AddComponent<MeshRenderer>();
+            var pm = AssetDatabase.LoadAssetAtPath<Material>(Gen + "/PlaneMat.mat");
+            if (!pm) { pm = new Material(alpha); AssetDatabase.CreateAsset(pm, Gen + "/PlaneMat.mat"); }
+            pm.color = new Color(.3f, .9f, 1f, .16f);
+            mr.sharedMaterial = pm; mr.shadowCastingMode = ShadowCastingMode.Off; mr.receiveShadows = false;
+            go.AddComponent<ARPlaneMeshVisualizer>();
+            var prefab = PrefabUtility.SaveAsPrefabAsset(go, path);
+            UnityEngine.Object.DestroyImmediate(go);
+            return prefab;
+        }
+
+        static void Scene(Mats mats, GameObject planePrefab)
+        {
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            RenderSettings.ambientMode = AmbientMode.Flat;
+            RenderSettings.ambientLight = new Color(.55f, .58f, .62f);
+            RenderSettings.fog = false;
+            RenderSettings.skybox = null;
+
+            var sessGo = new GameObject("AR Session");
+            var session = sessGo.AddComponent<ARSession>();
+            sessGo.AddComponent<ARInputManager>();
+
+            var originGo = new GameObject("XR Origin");
+            var origin = originGo.AddComponent<XROrigin>();
+            var offset = new GameObject("Camera Offset"); offset.transform.SetParent(originGo.transform, false);
+            var camGo = new GameObject("Main Camera"); camGo.tag = "MainCamera"; camGo.transform.SetParent(offset.transform, false);
+            var cam = camGo.AddComponent<Camera>();
+            cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = Color.black; cam.nearClipPlane = .05f; cam.farClipPlane = 120;
+            cam.cullingMask = ~(1 << Weapon.ViewLayer); cam.allowHDR = false; cam.allowMSAA = false; cam.depth = 0;
+            var camMgr = camGo.AddComponent<ARCameraManager>();
+            camGo.AddComponent<ARCameraBackground>();
+            var tpd = camGo.AddComponent<UnityEngine.SpatialTracking.TrackedPoseDriver>();
+            tpd.SetPoseSource(UnityEngine.SpatialTracking.TrackedPoseDriver.DeviceType.GenericXRDevice, UnityEngine.SpatialTracking.TrackedPoseDriver.TrackedPose.ColorCamera);
+            tpd.trackingType = UnityEngine.SpatialTracking.TrackedPoseDriver.TrackingType.RotationAndPosition;
+            tpd.updateType = UnityEngine.SpatialTracking.TrackedPoseDriver.UpdateType.UpdateAndBeforeRender;
+            camGo.AddComponent<AudioListener>();
+            origin.Camera = cam;
+            origin.CameraFloorOffsetObject = offset;
+            var planes = originGo.AddComponent<ARPlaneManager>(); planes.planePrefab = planePrefab;
+            originGo.AddComponent<ARRaycastManager>();
+
+            // second camera that draws only the gun, on top, so it never sinks into robots or walls
+            var viewGo = new GameObject("View Camera"); viewGo.transform.SetParent(camGo.transform, false);
+            var view = viewGo.AddComponent<Camera>();
+            view.clearFlags = CameraClearFlags.Depth; view.cullingMask = 1 << Weapon.ViewLayer; view.depth = 1;
+            view.nearClipPlane = .01f; view.farClipPlane = 4; view.allowHDR = false; view.allowMSAA = false; view.fieldOfView = 60;
+            var viewRoot = new GameObject("View Root"); viewRoot.transform.SetParent(viewGo.transform, false);
+            viewRoot.layer = Weapon.ViewLayer;
+
+            var sunGo = new GameObject("Sun"); var sun = sunGo.AddComponent<Light>();
+            sun.type = LightType.Directional; sun.intensity = 1.05f; sun.shadows = LightShadows.None; sun.cullingMask = ~0;
+            sunGo.transform.rotation = Quaternion.Euler(50, -30, 0);
+
+            var gameGo = new GameObject("Game");
+            var floor = gameGo.AddComponent<ARFloor>();
+            floor.session = session; floor.planes = planes; floor.camMgr = camMgr; floor.cam = cam; floor.sun = sun;
+            gameGo.AddComponent<ViewSync>().Set(cam, view);
+            var game = gameGo.AddComponent<Game>();
+            game.cam = cam; game.viewCam = view; game.viewRoot = viewRoot.transform; game.sun = sun; game.session = session; game.floor = floor;
+            game.matAdd = mats.add; game.matAlpha = mats.alpha; game.matParticle = mats.particle;
+            game.font = AssetDatabase.LoadAssetAtPath<Font>("Assets/Fonts/ChakraPetch-Bold.ttf");
+            game.fontSemi = AssetDatabase.LoadAssetAtPath<Font>("Assets/Fonts/ChakraPetch-SemiBold.ttf");
+            if (!game.font) Debug.LogWarning("[TorchTag] font missing");
+
+            var robots = new List<RobotAsset>();
+            foreach (var m in new[] { "Enemy_EyeDrone", "Enemy_QuadShell", "Enemy_Trilobite" })
+            {
+                string p = $"Assets/Models/{m}.glb";
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(p);
+                var clips = AssetDatabase.LoadAllAssetsAtPath(p).OfType<AnimationClip>().Where(c => !c.name.StartsWith("__preview__")).ToArray();
+                Debug.Log($"[TorchTag] {m}: prefab {(prefab ? "ok" : "MISSING")}, clips {string.Join(",", clips.Select(c => c.name + (c.legacy ? "(L)" : "")))}");
+                if (!prefab) throw new Exception("model did not import: " + p);
+                robots.Add(new RobotAsset { model = m, prefab = prefab, clips = clips });
+            }
+            game.robots = robots.ToArray();
+
+            game.guns = new[]
+            {
+                Calibrate("rifle", "Gun_Rifle", 270, .78f),
+                Calibrate("shotgun", "Gun_Shotgun", 90, .82f),
+                Calibrate("sniper", "Gun_Sniper", 270, 1.02f),
+                Calibrate("pistol", "Gun_Pistol", 180, .21f),
+            }.Where(g => g != null).ToArray();
+
+            EditorSceneManager.SaveScene(scene, ScenePath);
+            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
+        }
+
+        // measure the gun mesh: scale to a real length, sight line at y = 0, stock end behind the eye, muzzle point
+        static GunModel Calibrate(string id, string file, float rotY, float length)
+        {
+            string p = $"Assets/Models/{file}.glb";
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(p);
+            if (!prefab) { Debug.LogError("[TorchTag] gun missing: " + p); return null; }
+            var pts = new List<Vector3>();
+            var rot = Quaternion.Euler(0, rotY, 0);
+            var root = prefab.transform;
+            void AddMesh(Mesh mesh, Transform t)
+            {
+                if (!mesh) return;
+                var m = root.worldToLocalMatrix * t.localToWorldMatrix;
+                if (mesh.isReadable) foreach (var v in mesh.vertices) pts.Add(rot * m.MultiplyPoint3x4(v));
+                else
+                {
+                    var b = mesh.bounds;
+                    for (int i = 0; i < 8; i++)
+                        pts.Add(rot * m.MultiplyPoint3x4(b.center + Vector3.Scale(b.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1))));
+                }
+            }
+            foreach (var mf in prefab.GetComponentsInChildren<MeshFilter>(true)) AddMesh(mf.sharedMesh, mf.transform);
+            foreach (var sm in prefab.GetComponentsInChildren<SkinnedMeshRenderer>(true)) AddMesh(sm.sharedMesh, sm.transform);
+            if (pts.Count == 0) { Debug.LogError("[TorchTag] gun has no mesh: " + p); return null; }
+            Vector3 mn = pts[0], mx = pts[0];
+            foreach (var v in pts) { mn = Vector3.Min(mn, v); mx = Vector3.Max(mx, v); }
+            float sizeZ = Mathf.Max(.001f, mx.z - mn.z);
+            float s = length / sizeZ;
+            // muzzle height: average height of the front-most 4% of points
+            float front = mx.z - sizeZ * .04f; float ySum = 0; int n = 0; float xSum = 0;
+            foreach (var v in pts) if (v.z >= front) { ySum += v.y; xSum += v.x; n++; }
+            float muzY = n > 0 ? ySum / n : (mn.y + mx.y) * .5f, muzX = n > 0 ? xSum / n : (mn.x + mx.x) * .5f;
+            float cx = (mn.x + mx.x) * .5f;
+            var offset = new Vector3(-cx * s, -mx.y * s + .012f, -mn.z * s - length * (id == "pistol" ? .55f : .32f));
+            var muzzle = new Vector3((muzX - cx) * s, muzY * s + offset.y, mx.z * s + offset.z);
+            var mz = FindDeep(prefab.transform, "Muzzle");
+            if (mz) { var mp = rot * (root.worldToLocalMatrix.MultiplyPoint3x4(mz.position)); muzzle = mp * s + offset; }
+            var g = new GunModel { id = id, prefab = prefab, rotY = rotY, scale = s, offset = offset, muzzle = muzzle, low = mn.y * s + offset.y };
+            Debug.Log($"[TorchTag] gun {id}: size {mx - mn}, scale {s:F3}, offset {offset}, muzzle {muzzle}");
+            return g;
+        }
+        static Transform FindDeep(Transform t, string n) { foreach (var c in t.GetComponentsInChildren<Transform>(true)) if (c.name == n) return c; return null; }
+    }
+}

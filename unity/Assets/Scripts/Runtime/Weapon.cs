@@ -1,0 +1,330 @@
+// The gun in your hands: hip and aim poses, sway, recoil spring, muzzle flash, reload motion,
+// hitscan shots with spread and pellets, bullet marks, and half-screen touch (left = AIM, right = FIRE).
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.EventSystems;
+
+namespace TorchTag
+{
+    public class Weapon : MonoBehaviour
+    {
+        public const int ViewLayer = 31;
+        Game g;
+        Camera cam;
+        Transform root;                     // child of the view camera
+        class Gun
+        {
+            public GunModel m; public WeaponStats s;
+            public Transform holder, pivot, model, slide, mag, flash;
+            public Vector3 slide0, mag0; public MeshRenderer flashR;
+            public int ammo; public Vector3 hip, ads;
+        }
+        readonly List<Gun> guns = new List<Gun>();
+        public int Cur { get; private set; }
+        Gun G => guns[Cur];
+        public WeaponStats Stats => G.s;
+        public int Ammo => G.ammo;
+        public bool Reloading => reloadT > 0;
+        public float ReloadK => reloadT > 0 ? 1 - reloadT / G.s.reload : 0;
+        public float Aim { get; private set; }          // 0 hip .. 1 aiming
+        public float Spread { get; private set; }
+        public bool Firing { get; private set; }
+        float cool, reloadT, swapT, flashT, bloom;
+        Vector3 kickPos, kickVel; Vector3 kickRot, kickRotVel;
+        Quaternion lastCamRot; Vector2 sway, swayVel;
+        float bob;
+        int fireFinger = -1, aimFinger = -1;
+        bool preview; float pvYaw = 200, pvPitch = 12, pvAuto = 1; int pvFinger = -1; Vector2 pvLast;
+        static readonly int TintId = Shader.PropertyToID("_TintColor"), ColorId = Shader.PropertyToID("_Color");
+        MaterialPropertyBlock mpb;
+        public bool HalfScreen = true;               // left half aims, right half fires
+        public bool buttonFire, buttonAim;           // from on-screen buttons if half-screen is off
+
+        public void Init(Game game, Camera mainCam, Transform viewRoot, GunModel[] models, Material flashMat)
+        {
+            g = game; cam = mainCam; root = viewRoot; mpb = new MaterialPropertyBlock();
+            lastCamRot = cam.transform.rotation;
+            var flashMatI = new Material(flashMat) { mainTexture = TT.Star };
+            for (int i = 0; i < TT.Weapons.Length; i++)
+            {
+                var s = TT.Weapons[i];
+                GunModel m = null; foreach (var gm in models) if (gm != null && gm.id == s.id) m = gm;
+                if (m == null || !m.prefab) continue;
+                var gun = new Gun { m = m, s = s, ammo = s.mag };
+                gun.holder = new GameObject("gun-" + s.id).transform; gun.holder.SetParent(root, false);
+                gun.pivot = new GameObject("pivot").transform; gun.pivot.SetParent(gun.holder, false);
+                var inst = Instantiate(m.prefab, gun.pivot, false);
+                gun.model = inst.transform;
+                gun.model.localRotation = Quaternion.Euler(0, m.rotY, 0);
+                gun.model.localScale = Vector3.one * m.scale;
+                gun.model.localPosition = m.offset;
+                foreach (var r in inst.GetComponentsInChildren<Renderer>()) { r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false; }
+                foreach (var c in inst.GetComponentsInChildren<Collider>()) Destroy(c);
+                gun.slide = FindDeep(inst.transform, "Slide"); if (gun.slide) gun.slide0 = gun.slide.localPosition;
+                gun.mag = FindDeep(inst.transform, "Mag"); if (gun.mag) gun.mag0 = gun.mag.localPosition;
+                // muzzle flash quad at the muzzle, facing the camera
+                var f = GameObject.CreatePrimitive(PrimitiveType.Quad); Destroy(f.GetComponent<Collider>());
+                f.name = "flash"; f.transform.SetParent(gun.holder, false); f.transform.localPosition = m.muzzle + Vector3.forward * .03f;
+                gun.flashR = f.GetComponent<MeshRenderer>(); gun.flashR.sharedMaterial = flashMatI; gun.flashR.enabled = false;
+                gun.flashR.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                gun.flash = f.transform;
+                bool pistol = s.id == "pistol";
+                gun.hip = pistol ? new Vector3(.13f, -.12f, .30f) : new Vector3(.15f, -.135f, .30f);
+                gun.ads = pistol ? new Vector3(0, -.018f, .27f) : new Vector3(0, -.012f, .2f);
+                TT.SetLayer(gun.holder.gameObject, ViewLayer);
+                gun.holder.gameObject.SetActive(false);
+                guns.Add(gun);
+            }
+            if (guns.Count == 0) Debug.LogError("Torch Tag: no gun models");
+        }
+
+        static Transform FindDeep(Transform t, string n)
+        {
+            foreach (var c in t.GetComponentsInChildren<Transform>(true)) if (c.name == n) return c;
+            return null;
+        }
+
+        public int Count => guns.Count;
+        public string NameOf(int i) => guns[(i % guns.Count + guns.Count) % guns.Count].s.name;
+
+        public void Select(int i, bool instant)
+        {
+            if (guns.Count == 0) return;
+            i = (i % guns.Count + guns.Count) % guns.Count;
+            for (int k = 0; k < guns.Count; k++) guns[k].holder.gameObject.SetActive(k == i);
+            Cur = i; reloadT = 0; cool = .25f; swapT = instant ? 0 : 1;
+            if (!instant) Sfx.I.Play("draw", .8f);
+        }
+        public void Next() { if (!preview && guns.Count > 1) Select(Cur + 1, false); }
+        public void RefillAll() { foreach (var gun in guns) gun.ammo = gun.s.mag; reloadT = 0; }
+
+        public void Reload()
+        {
+            if (preview || reloadT > 0 || G.ammo >= G.s.mag) return;
+            reloadT = G.s.reload;
+            Sfx.I.Play("rl_" + G.s.id, .9f);
+        }
+
+        public void SetPreview(bool on)
+        {
+            preview = on;
+            if (guns.Count == 0) return;
+            G.holder.gameObject.SetActive(true);
+            if (on) { pvAuto = 1; }
+        }
+        public void PreviewStep(int d) { Select(Cur + d, true); Sfx.I.Play("draw", .6f); SetPreview(true); }
+
+        void Update()
+        {
+            if (guns.Count == 0) return;
+            float dt = Time.deltaTime;
+            if (preview) { TickPreview(dt); return; }
+        }
+
+        // the menu: big gun in the middle, slowly turning; drag to spin it all the way round
+        void TickPreview(float dt)
+        {
+            bool dragging = false;
+            for (int i = 0; i < Input.touchCount; i++)
+            {
+                var t = Input.GetTouch(i);
+                if (t.phase == TouchPhase.Began && pvFinger < 0 && !OverUI(t.fingerId)) { pvFinger = t.fingerId; pvLast = t.position; }
+                if (t.fingerId != pvFinger) continue;
+                if (t.phase == TouchPhase.Ended || t.phase == TouchPhase.Canceled) { pvFinger = -1; continue; }
+                var d = t.position - pvLast; pvLast = t.position;
+                pvYaw -= d.x * .35f; pvPitch = Mathf.Clamp(pvPitch + d.y * .25f, -60, 60); dragging = true; pvAuto = 0;
+            }
+            if (!dragging) { pvAuto = Mathf.MoveTowards(pvAuto, 1, dt * .5f); pvYaw += dt * 22 * pvAuto; }
+            var gun = G;
+            gun.holder.localPosition = Vector3.Lerp(gun.holder.localPosition, new Vector3(0, -.035f, gun.s.id == "pistol" ? .42f : .62f), Mathf.Min(1, dt * 6));
+            gun.holder.localRotation = Quaternion.Slerp(gun.holder.localRotation, Quaternion.Euler(pvPitch, pvYaw, 0), Mathf.Min(1, dt * 10));
+            gun.pivot.localPosition = new Vector3(0, 0, -gun.m.muzzle.z * .5f);     // spin around the middle of the gun
+        }
+
+        public static bool OverUI(int finger)
+        {
+            var es = EventSystem.current;
+            return es != null && es.IsPointerOverGameObject(finger);
+        }
+
+        // read half-screen touches: left half held = aim, right half held = fire
+        void ReadInput(out bool fire, out bool aim)
+        {
+            fire = buttonFire; aim = buttonAim;
+            for (int i = 0; i < Input.touchCount; i++)
+            {
+                var t = Input.GetTouch(i);
+                if (t.phase == TouchPhase.Began && !OverUI(t.fingerId) && HalfScreen)
+                {
+                    if (t.position.x >= Screen.width * .5f) { if (fireFinger < 0) fireFinger = t.fingerId; }
+                    else if (aimFinger < 0) aimFinger = t.fingerId;
+                }
+                bool end = t.phase == TouchPhase.Ended || t.phase == TouchPhase.Canceled;
+                if (t.fingerId == fireFinger) { if (end) fireFinger = -1; else fire = true; }
+                if (t.fingerId == aimFinger) { if (end) aimFinger = -1; else aim = true; }
+            }
+#if UNITY_EDITOR
+            if (Input.GetMouseButton(0)) fire = true;
+            if (Input.GetMouseButton(1)) aim = true;
+#endif
+        }
+        public void ClearInput() { fireFinger = aimFinger = -1; buttonFire = buttonAim = false; Firing = false; }
+
+        // called by Game every frame while playing
+        public void Tick(float dt, bool canShoot)
+        {
+            if (guns.Count == 0 || preview) return;
+            var gun = G; var s = gun.s;
+            ReadInput(out bool fire, out bool aim);
+            if (!canShoot) { fire = false; }
+            Firing = fire;
+
+            Aim = Mathf.MoveTowards(Aim, aim && reloadT <= 0 ? 1 : 0, dt * 6);
+            cool -= dt; swapT = Mathf.Max(0, swapT - dt * 3.5f);
+            bloom = Mathf.Max(0, bloom - dt * (fire ? 1.2f : 4));
+
+            if (reloadT > 0)
+            {
+                reloadT -= dt;
+                if (reloadT <= 0) { gun.ammo = s.mag; Sfx.I.Play("rack", .7f); }
+            }
+            else if (fire && cool <= 0 && swapT < .2f)
+            {
+                if (gun.ammo > 0) Shoot(gun);
+                else { Sfx.I.Play("dryfire", .8f); cool = .35f; Reload(); }
+            }
+
+            Spread = s.spread * (1 - Aim * .75f) + bloom * .02f + (s.pellets > 1 ? 0 : 0);
+            Pose(gun, dt);
+        }
+
+        void Shoot(Gun gun)
+        {
+            var s = gun.s;
+            gun.ammo--; cool = s.rate; bloom = Mathf.Min(1, bloom + (s.auto ? .12f : .35f));
+            int v = s.id == "rifle" ? 3 : s.id == "pistol" ? 3 : 2;
+            Sfx.I.PlayVar("g_" + s.id, v, 1, .05f);
+            TT.Vibrate(s.id == "rifle" ? 18 : s.id == "pistol" ? 22 : 45);
+            // recoil spring kick
+            float k = s.kick * (1 - Aim * .45f);
+            kickVel += new Vector3(Random.Range(-.04f, .04f), .05f, -.9f) * k;
+            kickRotVel += new Vector3(-28 * k, Random.Range(-6f, 6f) * k, Random.Range(-5f, 5f) * k);
+            flashT = .05f; gun.flash.localRotation = Quaternion.Euler(0, 0, Random.Range(0, 360f));
+            if (gun.slide) gun.slide.localPosition = gun.slide0 + new Vector3(0, 0, .03f) / Mathf.Max(.001f, gun.m.scale);
+
+            Vector3 muzzleW = gun.holder.TransformPoint(gun.m.muzzle);
+            int pellets = Mathf.Max(1, s.pellets);
+            int hits = 0, heads = 0, kills = 0;
+            for (int p = 0; p < pellets; p++)
+            {
+                Vector2 jit = Random.insideUnitCircle * (Spread + (pellets > 1 ? s.spread : 0));
+                var dir = (cam.transform.forward + cam.transform.right * jit.x + cam.transform.up * jit.y).normalized;
+                var ray = new Ray(cam.transform.position, dir);
+                int r = Hit(ray, s, muzzleW, p == 0 || pellets == 1);
+                if (r >= 1) hits++; if (r >= 2) heads++; if (r >= 3) kills++;
+            }
+            if (hits > 0) g.Hud.HitMarker(kills > 0 ? 2 : heads > 0 ? 1 : 0);
+            if (gun.ammo == 0) Reload();
+        }
+
+        // returns 0 miss, 1 body, 2 weak spot, 3 kill
+        int Hit(Ray ray, WeaponStats s, Vector3 muzzleW, bool tracer)
+        {
+            const int mask = ~(1 << ViewLayer);
+            bool got = Physics.Raycast(ray, out var hit, 90, mask, QueryTriggerInteraction.Ignore);
+            // gentle aim help: a near miss that passes very close to a robot still counts
+            if (!got || !hit.collider.GetComponent<HitBox>())
+            {
+                if (Physics.SphereCast(ray, .09f, out var h2, 45, mask, QueryTriggerInteraction.Ignore) && h2.collider.GetComponent<HitBox>())
+                { hit = h2; got = true; }
+            }
+            Vector3 end = got ? hit.point : ray.origin + ray.direction * 60;
+            if (tracer) Fx.I.Tracer(muzzleW, end, new Color(1, .82f, .5f, .9f), s.id == "sniper" ? .03f : .016f, s.id == "sniper" ? .12f : .06f);
+            if (!got) return 0;
+
+            var hb = hit.collider.GetComponent<HitBox>();
+            if (hb && hb.enemy != null && hb.enemy.alive)
+            {
+                var e = hb.enemy;
+                if (hb.zone == Zone.Shield)
+                {
+                    Fx.I.Sparks(hit.point, hit.normal, 8, new Color(.45f, .8f, 1f), 3, .04f);
+                    Fx.I.Flash(hit.point, .05f, .35f, new Color(.4f, .8f, 1f), .12f);
+                    Sfx.I.PlayAt("shield", hit.point, .45f, 1.3f);
+                    e.Damage(s.damage, Zone.Shield, hit.point, g);
+                    return 1;
+                }
+                // exact spot on the posed body for the mark; falls back to the hit sphere
+                Vector3 p = hit.point, n = hit.normal;
+                if (e.RaySurface(ray, hit.distance + 2.5f, out var sp, out var sn)) { p = sp; n = sn; }
+                float size = s.id == "shotgun" ? .07f : s.id == "sniper" ? .14f : .1f;
+                Fx.I.AddMark(p, n, e.BoneNear(p), size * Mathf.Max(.8f, e.T.scale * .9f), false);
+                Fx.I.Sparks(p, n, hb.zone == Zone.Weak ? 14 : 8, hb.zone == Zone.Weak ? new Color(1, .75f, .3f) : new Color(1, .85f, .6f), 3.5f, .04f);
+                Fx.I.Flash(p, .04f, .22f, new Color(1, .7f, .35f), .07f);
+                Sfx.I.PlayAt("metal" + Random.Range(1, 4), p, .55f, Random.Range(.92f, 1.08f));
+                bool wasAlive = e.alive;
+                e.Damage(s.damage, hb.zone, p, g);
+                if (wasAlive && !e.alive) { g.OnKill(e, hb.zone == Zone.Weak); return 3; }
+                return hb.zone == Zone.Weak ? 2 : 1;
+            }
+            // floor or anything else: dusty scar and sparks
+            bool ground = hit.collider.GetComponent<FloorTag>() != null;
+            Fx.I.AddMark(hit.point, hit.normal, null, s.id == "shotgun" ? .09f : .13f, ground);
+            Fx.I.Sparks(hit.point, hit.normal, 6, new Color(1, .8f, .55f), 2.5f, .035f);
+            Fx.I.Smoke(hit.point, 1, .25f, new Color(.5f, .48f, .45f, .35f));
+            return 0;
+        }
+
+        void Pose(Gun gun, float dt)
+        {
+            // spring recoil
+            kickVel += (-kickPos * 260 - kickVel * 22) * dt; kickPos += kickVel * dt;
+            kickRotVel += (-kickRot * 240 - kickRotVel * 20) * dt; kickRot += kickRotVel * dt;
+            if (gun.slide) gun.slide.localPosition = Vector3.Lerp(gun.slide.localPosition, gun.slide0, dt * 22);
+
+            // sway: the gun lags behind quick turns of the phone
+            var cr = cam.transform.rotation; var dq = Quaternion.Inverse(lastCamRot) * cr; lastCamRot = cr;
+            dq.ToAngleAxis(out float ang, out Vector3 ax); if (ang > 180) ang -= 360;
+            Vector3 w = ax * ang; if (float.IsNaN(w.x)) w = Vector3.zero;
+            Vector2 target = new Vector2(-w.y, w.x) * (1 - Aim * .8f) * .45f;
+            swayVel += ((target - sway) * 120 - swayVel * 14) * dt; sway += swayVel * dt;
+            sway = Vector2.ClampMagnitude(sway, 6);
+
+            // movement bob (from camera motion)
+            bob += dt * (g.CamSpeed > .25f ? 9 : 2);
+            float bobAmt = Mathf.Clamp01(g.CamSpeed) * .006f * (1 - Aim);
+
+            // reload: dip and tilt, magazine out and back
+            float rk = 0;
+            if (reloadT > 0) { float t = 1 - reloadT / gun.s.reload; rk = Mathf.Sin(Mathf.Clamp01(t) * Mathf.PI); }
+            if (gun.mag)
+            {
+                float t = reloadT > 0 ? 1 - reloadT / gun.s.reload : 1;
+                float out_ = t < .2f ? t / .2f : t < .65f ? 1 : t < .85f ? 1 - (t - .65f) / .2f : 0;
+                gun.mag.localPosition = gun.mag0 + new Vector3(0, -.14f * out_, 0) / Mathf.Max(.001f, gun.m.scale * .01f + 1) ;
+                gun.mag.gameObject.SetActive(!(t > .3f && t < .55f));
+            }
+            float sw = swapT * swapT;
+
+            Vector3 basePos = Vector3.Lerp(gun.hip, gun.ads, Aim * Aim * (3 - 2 * Aim));
+            basePos += new Vector3(Mathf.Sin(bob) * bobAmt, Mathf.Abs(Mathf.Cos(bob)) * bobAmt, 0);
+            basePos += kickPos * .03f + new Vector3(0, -.09f * rk - .25f * sw, -.02f * rk);
+            gun.holder.localPosition = basePos + new Vector3(sway.x * .0035f, sway.y * .0035f, 0);
+            gun.holder.localRotation = Quaternion.Euler(kickRot.x * .4f + rk * 18 + sw * 40, kickRot.y * .4f + sway.x * .6f, kickRot.z * .4f - rk * 28 + sway.x * 1.4f);
+            gun.pivot.localPosition = Vector3.zero;
+
+            // muzzle flash
+            if (flashT > 0)
+            {
+                flashT -= dt; gun.flashR.enabled = true;
+                float fs = (gun.s.id == "shotgun" ? .2f : gun.s.id == "sniper" ? .22f : gun.s.id == "pistol" ? .11f : .14f) * Random.Range(.8f, 1.2f);
+                gun.flash.localScale = Vector3.one * fs;
+                mpb.SetColor(TintId, new Color(1, .7f, .35f, .9f)); mpb.SetColor(ColorId, new Color(1, .7f, .35f, 1)); gun.flashR.SetPropertyBlock(mpb);
+            }
+            else gun.flashR.enabled = false;
+            gun.flash.LookAt(gun.flash.position + cam.transform.forward, cam.transform.up);
+        }
+    }
+
+    public class FloorTag : MonoBehaviour { }
+}

@@ -1,0 +1,114 @@
+name: Build Android APK (Unity)
+
+on:
+  push:
+    branches: [native-unity]
+    paths: ['unity/**', '.github/workflows/unity-android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: unity-android
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check Unity licence secrets
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          missing=""
+          [ -z "$UNITY_LICENSE" ] && missing="$missing UNITY_LICENSE"
+          [ -z "$UNITY_EMAIL" ] && missing="$missing UNITY_EMAIL"
+          [ -z "$UNITY_PASSWORD" ] && missing="$missing UNITY_PASSWORD"
+          if [ -n "$missing" ]; then echo "::error::Missing repository secrets:$missing (Settings > Secrets and variables > Actions)"; exit 1; fi
+
+      - name: Free disk space
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: false
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: false
+          docker-images: false
+          swap-storage: true
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/cache@v4
+        with:
+          path: unity/Library
+          key: Library-Android-${{ hashFiles('unity/Assets/**', 'unity/Packages/**', 'unity/ProjectSettings/**') }}
+          restore-keys: |
+            Library-Android-
+
+      - name: Signing key (kept in the build cache, never in the repo)
+        uses: actions/cache@v4
+        with:
+          path: unity/Keystore
+          key: torchtag-signing-key-v1
+
+      - name: Make signing key if missing
+        id: key
+        run: |
+          mkdir -p unity/Keystore
+          if [ ! -f unity/Keystore/torchtag.keystore ]; then
+            openssl rand -hex 16 > unity/Keystore/pass.txt
+            keytool -genkeypair -keystore unity/Keystore/torchtag.keystore -storetype PKCS12 -alias torchtag -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$(cat unity/Keystore/pass.txt)" -keypass "$(cat unity/Keystore/pass.txt)" -dname "CN=Torch Tag, O=Torch Tag, C=IN"
+          fi
+          p=$(cat unity/Keystore/pass.txt); echo "::add-mask::$p"; echo "TT_KEY_PASS=$p" >> $GITHUB_ENV
+
+      - name: Build with Unity
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: unity
+          unityVersion: 2022.3.60f1
+          targetPlatform: Android
+          buildName: TorchTag
+          buildsPath: build
+          buildMethod: TorchTag.EditorTools.Builder.Build
+          versioning: Custom
+          version: 0.1.${{ github.run_number }}
+          androidVersionCode: ${{ github.run_number }}
+          allowDirtyBuild: true
+          customParameters: -ttKeyPass ${{ env.TT_KEY_PASS }}
+
+      - name: Find APK
+        id: apk
+        run: |
+          f=$(sudo find build -name '*.apk' | head -1)
+          if [ -z "$f" ]; then echo "::error::No APK was made"; exit 1; fi
+          sudo cp "$f" TorchTag.apk && sudo chown $(id -u) TorchTag.apk
+          ls -la TorchTag.apk
+          echo "size=$(du -m TorchTag.apk | cut -f1)" >> $GITHUB_OUTPUT
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TorchTag-apk-${{ github.run_number }}
+          path: TorchTag.apk
+          retention-days: 14
+
+      - name: Publish APK as a release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-0.1.${{ github.run_number }}
+          name: Torch Tag APK 0.1.${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          body: |
+            Android test build of the native Torch Tag app (Unity + ARCore), ${{ steps.apk.outputs.size }} MB.
+            Install: download TorchTag.apk on the phone, open it, allow installs from this source.
+          files: TorchTag.apk
+          make_latest: true

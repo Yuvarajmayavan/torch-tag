@@ -1,0 +1,346 @@
+// The game: menu -> floor scan -> waves of robots -> game over. Owns enemies, bolts, score and player health.
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.XR.ARFoundation;
+
+namespace TorchTag
+{
+    [Serializable]
+    public class RobotAsset
+    {
+        public string model;
+        public GameObject prefab;
+        public AnimationClip[] clips;
+    }
+
+    public class Game : MonoBehaviour
+    {
+        // set by the editor build script
+        public Camera cam, viewCam;
+        public Transform viewRoot;
+        public Light sun;
+        public ARSession session;
+        public ARFloor floor;
+        public RobotAsset[] robots;
+        public GunModel[] guns;
+        public Material matAdd, matAlpha, matParticle;
+        public Font font, fontSemi;
+
+        public Hud Hud { get; private set; }
+        public Weapon Weapon { get; private set; }
+        public Camera Cam => cam;
+        public Material ShadowMat, GlowMat, ShieldMat;
+        Material boltMat;
+
+        enum State { Boot, Menu, Scan, Play, Paused, Over }
+        State state = State.Boot;
+        public bool Training { get; private set; }
+        public float Hp { get; private set; } = 100;
+        public float HpMax => 100;
+        public int Score { get; private set; }
+        public int Combo { get; private set; } = 1;
+        public float CamSpeed { get; private set; }
+        public readonly List<Enemy> Enemies = new List<Enemy>();
+        public int EnemyCount { get { int n = 0; foreach (var e in Enemies) if (e.alive) n++; return n; } }
+        int wave; Queue<RobotType> toSpawn = new Queue<RobotType>();
+        float spawnT, comboT, waveGap, startT, heartbeatT;
+        Vector3 lastCamPos;
+        readonly List<Bolt> bolts = new List<Bolt>();
+        int bestAtStart;
+
+        void Start()
+        {
+            Application.targetFrameRate = 60;
+            Screen.sleepTimeout = SleepTimeout.NeverSleep;
+            QualitySettings.shadows = ShadowQuality.Disable;
+            QualitySettings.vSyncCount = 0;
+            QualitySettings.antiAliasing = 0;
+
+            new GameObject("Sfx").AddComponent<Sfx>().transform.SetParent(transform);
+            var fx = new GameObject("Fx").AddComponent<Fx>();
+            fx.matAdd = matAdd; fx.matAlpha = matAlpha; fx.matParticle = matParticle; fx.Init(cam);
+
+            ShadowMat = new Material(matAlpha) { mainTexture = TT.Shadow };
+            GlowMat = new Material(matAdd) { mainTexture = TT.Glow };
+            ShieldMat = new Material(matAdd) { mainTexture = TT.Glow };
+            boltMat = new Material(matAdd) { mainTexture = TT.Glow };
+
+            Weapon = viewRoot.gameObject.AddComponent<Weapon>();
+            Weapon.Init(this, cam, viewRoot, guns, matAdd);
+            Weapon.Select(PlayerPrefs.GetInt("tt-gun", 0), true);
+            Hud = gameObject.AddComponent<Hud>();
+            Hud.Init(this, font, fontSemi);
+
+            for (int i = 0; i < 30; i++) bolts.Add(MakeBolt());
+            lastCamPos = cam.transform.position;
+            StartCoroutine(Boot());
+        }
+
+        IEnumerator Boot()
+        {
+            ToMenu();
+            if (ARSession.state == ARSessionState.None || ARSession.state == ARSessionState.CheckingAvailability)
+                yield return ARSession.CheckAvailability();
+            if (ARSession.state == ARSessionState.NeedsInstall) yield return ARSession.Install();
+            if (ARSession.state == ARSessionState.Unsupported)
+                Hud.Message("This phone does not support Google AR (ARCore). The game needs it to place robots in your room.");
+        }
+
+        Bolt MakeBolt()
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Quad); Destroy(go.GetComponent<Collider>()); go.name = "bolt";
+            go.transform.SetParent(transform);
+            var r = go.GetComponent<MeshRenderer>(); r.sharedMaterial = boltMat; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            var tr = go.AddComponent<TrailRenderer>(); tr.sharedMaterial = boltMat; tr.time = .12f; tr.minVertexDistance = .05f;
+            tr.widthCurve = AnimationCurve.Linear(0, 1, 1, 0); tr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; tr.numCapVertices = 2;
+            go.SetActive(false);
+            return new Bolt { t = go.transform, trail = tr, head = r };
+        }
+
+        /* ---------- flow ---------- */
+        public void ToMenu()
+        {
+            Time.timeScale = 1;
+            ClearArena();
+            state = State.Menu;
+            floor.EndScan();
+            Weapon.ClearInput();
+            Weapon.SetPreview(true);
+            Hud.Show("menu");
+            Sfx.I.Music("menu");
+        }
+
+        public void StartRun(bool training)
+        {
+            if (ARSession.state == ARSessionState.Unsupported) { Hud.Message("This phone does not support Google AR (ARCore)."); return; }
+            Time.timeScale = 1;
+            ClearArena();
+            Training = training;
+            PlayerPrefs.SetInt("tt-gun", Weapon.Cur);
+            Weapon.SetPreview(false);
+            Weapon.Select(Weapon.Cur, true);
+            Weapon.RefillAll(); Weapon.ClearInput();
+            Hp = HpMax; Score = 0; Combo = 1; wave = 0;
+            bestAtStart = PlayerPrefs.GetInt("tt-best", 0);
+            Hud.SetScore(0, 1);
+            if (floor.Ready && !floor.Fallback) { BeginPlay(); return; }
+            state = State.Scan;
+            floor.BeginScan();
+            Hud.Show("scan");
+            Sfx.I.Music("calm");
+        }
+
+        void BeginPlay()
+        {
+            floor.EndScan();
+            state = State.Play;
+            Hud.Show("play");
+            Sfx.I.Music("combat");
+            Sfx.I.Play("start", .9f);
+            startT = 1.2f; waveGap = 0;
+            NextWave();
+        }
+
+        void NextWave()
+        {
+            wave++;
+            toSpawn.Clear();
+            foreach (var t in TT.WaveList(wave, Training)) toSpawn.Enqueue(t);
+            spawnT = 1.6f;
+            Hud.SetWave(wave, Training);
+            if (Training) Hud.Banner("TRAINING", "LEFT HALF AIM  ·  RIGHT HALF FIRE", 3.2f);
+            else Hud.Banner("WAVE " + wave, wave % 5 == 0 ? "TITAN INBOUND" : "", 2.2f);
+            Sfx.I.Play("wave", .9f);
+        }
+
+        public void Pause(bool on)
+        {
+            if (on && state == State.Play) { state = State.Paused; Time.timeScale = 0; Weapon.ClearInput(); Hud.Show("pause"); }
+            else if (!on && state == State.Paused) { state = State.Play; Time.timeScale = 1; Hud.Show("play"); }
+        }
+
+        void GameOver(bool won)
+        {
+            state = State.Over;
+            Weapon.ClearInput();
+            bool best = !Training && Score > bestAtStart;
+            if (best) PlayerPrefs.SetInt("tt-best", Score);
+            PlayerPrefs.Save();
+            Sfx.I.Play(won ? "victory" : "defeat", 1);
+            Sfx.I.Music("calm");
+            Hud.Over(won ? "DONE" : "DOWN", Score, wave, best, Training);
+        }
+
+        void ClearArena()
+        {
+            foreach (var e in Enemies) e.Destroy();
+            Enemies.Clear();
+            foreach (var b in bolts) { b.on = false; b.t.gameObject.SetActive(false); }
+            toSpawn.Clear();
+        }
+
+        void OnApplicationPause(bool p) { if (p) Pause(true); }
+
+        /* ---------- per frame ---------- */
+        void Update()
+        {
+            float dt = Time.deltaTime;
+            var cp = cam.transform.position;
+            if (dt > 0) CamSpeed = Mathf.Lerp(CamSpeed, (cp - lastCamPos).magnitude / dt, Mathf.Min(1, dt * 5));
+            lastCamPos = cp;
+            if (Input.GetKeyDown(KeyCode.Escape)) { if (state == State.Play) Pause(true); else if (state == State.Paused) Pause(false); else if (state != State.Menu) ToMenu(); }
+
+            switch (state)
+            {
+                case State.Scan:
+                    Hud.Scan(floor.ScanProgress, floor.Hint);
+                    if (floor.Ready) { Sfx.I.Play("confirm", .8f); BeginPlay(); }
+                    break;
+                case State.Play: TickPlay(dt); break;
+                case State.Over:
+                case State.Paused:
+                    break;
+            }
+        }
+
+        void TickPlay(float dt)
+        {
+            Vector3 eye = cam.transform.position;
+            Weapon.Tick(dt, startT <= 0);
+            startT -= dt;
+            Hud.Tick(dt, this);
+
+            comboT -= dt; if (comboT <= 0 && Combo > 1) { Combo = 1; }
+
+            // spawning
+            if (waveGap > 0)
+            {
+                waveGap -= dt;
+                if (waveGap <= 0) { if (Training) { GameOver(true); return; } NextWave(); }
+            }
+            else
+            {
+                spawnT -= dt;
+                int maxAlive = 6 + wave;
+                if (toSpawn.Count > 0 && spawnT <= 0 && EnemyCount < maxAlive)
+                {
+                    Spawn(toSpawn.Dequeue());
+                    spawnT = Mathf.Max(.45f, 1.5f - wave * .06f);
+                }
+                if (toSpawn.Count == 0 && EnemyCount == 0)
+                {
+                    waveGap = 3;
+                    Hp = Mathf.Min(HpMax, Hp + 15);
+                    Weapon.RefillAll();
+                    Hud.Banner(Training ? "WELL DONE" : "WAVE CLEAR", Training ? "" : "+15 HEALTH", 2.6f);
+                    Sfx.I.Play("waveclear", .9f);
+                }
+            }
+
+            for (int i = Enemies.Count - 1; i >= 0; i--)
+            {
+                var e = Enemies[i];
+                e.Tick(dt, eye, floor.Y, this);
+                if (e.gone || (!e.alive && e.T.kamikaze))
+                {
+                    if (e.gone || e.T.kamikaze) { e.Destroy(); Enemies.RemoveAt(i); }
+                }
+            }
+
+            TickBolts(dt, eye);
+
+            // heartbeat when low
+            if (Hp < 30) { heartbeatT -= dt; if (heartbeatT <= 0) { Sfx.I.Play("heartbeat", .7f); heartbeatT = .9f; } }
+        }
+
+        void Spawn(RobotType t)
+        {
+            var a = Asset(t.model);
+            if (a == null) { Debug.LogError("Torch Tag: missing model " + t.model); return; }
+            var f = cam.transform.forward; f.y = 0; if (f.sqrMagnitude < .01f) f = Vector3.forward; f.Normalize();
+            float ang = UnityEngine.Random.Range(-70f, 70f) * (t.boss ? .3f : 1);
+            float dist = t.boss ? UnityEngine.Random.Range(12f, 15f) : UnityEngine.Random.Range(t.rMax - 1, t.rMax + 3);
+            var dir = Quaternion.Euler(0, ang, 0) * f;
+            var p = cam.transform.position + dir * dist;
+            p.y = t.fly ? floor.Y + UnityEngine.Random.Range(1.1f, 2.1f) : floor.Y;
+            SpawnAt(t, p, a);
+        }
+        public void SpawnNear(RobotType t, Vector3 near)
+        {
+            var a = Asset(t.model); if (a == null) return;
+            var p = near + new Vector3(UnityEngine.Random.Range(-1.5f, 1.5f), 0, UnityEngine.Random.Range(-1.5f, 1.5f));
+            p.y = floor.Y + UnityEngine.Random.Range(1.2f, 2f);
+            SpawnAt(t, p, a);
+        }
+        void SpawnAt(RobotType t, Vector3 p, RobotAsset a)
+        {
+            float yaw = Mathf.Atan2(cam.transform.position.x - p.x, cam.transform.position.z - p.z) * Mathf.Rad2Deg;
+            var e = new Enemy(t, a.prefab, a.clips, p, yaw, wave, this);
+            Enemies.Add(e);
+            Fx.I.Flash(p + Vector3.up * (t.fly ? 0 : .6f * t.scale), .2f, 1.6f * Mathf.Max(1, t.scale * .7f), new Color(.3f, .9f, 1f), .5f);
+            Sfx.I.PlayAt("warp", p, t.boss ? 1 : .7f, t.boss ? .7f : 1);
+            if (t.boss) { Hud.Banner("TITAN", "AIM FOR THE GLOWING EYE", 2.6f); }
+        }
+        RobotAsset Asset(string model) { foreach (var r in robots) if (r != null && r.model == model) return r; return null; }
+
+        /* ---------- combat ---------- */
+        public void OnKill(Enemy e, bool weak)
+        {
+            if (comboT > 0) Combo = Mathf.Min(5, Combo + 1); else Combo = 1;
+            comboT = 3;
+            int pts = Mathf.RoundToInt(e.T.score * Combo * (weak ? 1.5f : 1));
+            Score += pts;
+            Hud.SetScore(Score, Combo);
+            Sfx.I.Play(weak ? "hm_head" : "hm_kill", .9f);
+            TT.Vibrate(e.T.big ? 60 : 30);
+        }
+
+        public void DamagePlayer(float dmg, Vector3 from)
+        {
+            if (state != State.Play) return;
+            Hp -= dmg;
+            Hud.Hurt();
+            Sfx.I.Play("hurt", .9f);
+            TT.Vibrate(70);
+            if (Hp <= 0) { Hp = 0; Sfx.I.Play("die", 1); GameOver(false); }
+        }
+
+        public void FireBolt(Vector3 from, Vector3 at, float speed, float dmg, bool big)
+        {
+            Bolt b = null; foreach (var x in bolts) if (!x.on) { b = x; break; }
+            if (b == null) return;
+            b.on = true; b.big = big; b.dmg = dmg; b.life = 3.5f; b.whoosh = false;
+            b.v = (at - from).normalized * speed;
+            b.t.position = from; b.t.localScale = Vector3.one * (big ? .32f : .2f);
+            b.trail.Clear(); b.trail.widthMultiplier = big ? .12f : .07f;
+            var c = big ? new Color(1f, .35f, .2f) : new Color(1f, .2f, .35f);
+            b.trail.startColor = c; b.trail.endColor = new Color(c.r, c.g, c.b, 0);
+            var mpb = new MaterialPropertyBlock(); mpb.SetColor("_TintColor", c); b.head.SetPropertyBlock(mpb);
+            b.t.gameObject.SetActive(true);
+            Sfx.I.PlayAt(big ? "laserBig" : (UnityEngine.Random.value < .5f ? "laser1" : "laser2"), from, .55f, UnityEngine.Random.Range(.95f, 1.05f));
+            Fx.I.Flash(from, .1f, .5f, c, .1f);
+        }
+
+        void TickBolts(float dt, Vector3 eye)
+        {
+            var cq = cam.transform.rotation;
+            foreach (var b in bolts)
+            {
+                if (!b.on) continue;
+                var p0 = b.t.position; var p1 = p0 + b.v * dt;
+                b.t.position = p1; b.t.rotation = cq;
+                b.life -= dt;
+                // closest approach to the player's head this frame
+                var seg = p1 - p0; float tt = Mathf.Clamp01(Vector3.Dot(eye - p0, seg) / Mathf.Max(1e-5f, seg.sqrMagnitude));
+                float d = (p0 + seg * tt - eye).magnitude;
+                if (d < (b.big ? .4f : .3f)) { DamagePlayer(b.dmg, p0); Off(b); continue; }
+                if (!b.whoosh && d < 1.3f) { b.whoosh = true; Sfx.I.Play("bolt", .6f, UnityEngine.Random.Range(.9f, 1.1f)); }
+                if (p1.y < floor.Y) { Fx.I.Sparks(new Vector3(p1.x, floor.Y + .01f, p1.z), Vector3.up, 8, new Color(1, .3f, .3f), 2.5f, .04f); Off(b); continue; }
+                if (b.life <= 0) Off(b);
+            }
+        }
+        void Off(Bolt b) { b.on = false; b.t.gameObject.SetActive(false); }
+    }
+}
