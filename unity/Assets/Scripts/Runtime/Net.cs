@@ -119,14 +119,22 @@ namespace TorchTag.Net
         }
 
         // short join code: the last two numbers of the host's address, e.g. "43-12" for 192.168.43.12
+        // join number: digits only, so any phone keypad can type it (last two parts of the host's Wi-Fi address as one
+        // number, 3rd x 256 + 4th: 192.168.59.67 -> 15171). Old "59-67" codes still work.
         public static string CodeFor(string ip)
         {
-            var p = ip.Split('.'); return p.Length == 4 ? p[2] + "-" + p[3] : "";
+            var p = ip.Split('.'); if (p.Length != 4) return "";
+            return int.TryParse(p[2], out var a) && int.TryParse(p[3], out var b) ? (a * 256 + b).ToString() : "";
         }
         public static string IpFromCode(string code)
         {
-            var c = code.Replace(' ', '-').Replace('.', '-').Split(new[] { '-' }, StringSplitOptions.RemoveEmptyEntries);
+            code = (code ?? "").Trim();
             var me = LocalIPv4().Split('.');
+            var digits = new System.Text.StringBuilder(); foreach (var ch in code) if (char.IsDigit(ch)) digits.Append(ch);
+            bool onlyDigits = digits.Length > 0 && digits.Length == code.Replace(" ", "").Length;
+            if (onlyDigits && me.Length == 4 && int.TryParse(digits.ToString(), out var n) && n > 0 && n < 65536)
+                return me[0] + "." + me[1] + "." + (n / 256) + "." + (n % 256);
+            var c = code.Replace(' ', '-').Replace('.', '-').Split(new[] { '-' }, StringSplitOptions.RemoveEmptyEntries);
             if (c.Length == 2 && me.Length == 4) return me[0] + "." + me[1] + "." + c[0] + "." + c[1];
             if (c.Length == 4) return string.Join(".", c);
             return "";

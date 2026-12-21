@@ -10,6 +10,7 @@ namespace TorchTag
     public partial class Hud
     {
         GameObject mpBrowse, mpLobby, mpOver, mpFight, mpDeath;
+        Text hostHint;
         Text mpStatus, nameBtn, lobbyTitle, lobbyList, lobbyCode, alignText, modeBtn, startBtn, realignBtn, overMpTitle, overMpList, overMpWait;
         Text mpTop, mpTime, mpFeed, deathText;
         GameObject startGo, modeGo, realignGo, againGo, lobbyGo, markerGo, alignGo;
@@ -38,7 +39,18 @@ namespace TorchTag
                 var t = Btn(mpBrowse.transform, "", c, new Vector2(330, 120 - i * 120), new Vector2(700, 104), () => { if (k < shownRooms.Count) g.Mp.Join(shownRooms[k].ip, shownRooms[k].port); });
                 t.fontSize = 30; t.transform.parent.gameObject.SetActive(false); roomBtns.Add(t);
             }
-            mpStatus = Label(mpBrowse.transform, "", 30, Gold, new Vector2(.5f, 0), new Vector2(0, 150), new Vector2(1600, 90), TextAnchor.MiddleCenter, true);
+            // how to play, in 4 short steps along the bottom
+            string[] steps = {
+                "<b>1</b>  ALL PHONES ON THE SAME WI-FI\n<size=22>(or turn on one phone's hotspot and join it)</size>",
+                "<b>2</b>  ONE PLAYER TAPS\nHOST GAME",
+                "<b>3</b>  OTHERS TAP THE GAME ON THE RIGHT,\nOR TAP JOIN BY CODE AND TYPE ITS NUMBER",
+                "<b>4</b>  POINT YOUR CAMERA AT THE SQUARE\nON THE HOST'S PHONE, THEN HOST TAPS START" };
+            for (int i = 0; i < 4; i++)
+            {
+                var st = Label(mpBrowse.transform, steps[i], 24, Color.white, new Vector2(.125f + i * .25f, 0), new Vector2(0, 190), new Vector2(470, 110), TextAnchor.MiddleCenter, true);
+                st.supportRichText = true;
+            }
+            mpStatus = Label(mpBrowse.transform, "", 30, Gold, new Vector2(.5f, 0), new Vector2(0, 85), new Vector2(1600, 70), TextAnchor.MiddleCenter, true);
             Btn(mpBrowse.transform, "BACK", new Vector2(0, 1), new Vector2(150, -70), new Vector2(220, 80), () => g.ToMenu()).fontSize = 28;
 
             /* lobby */
@@ -57,7 +69,10 @@ namespace TorchTag
             var white = markerGo.AddComponent<Image>(); white.sprite = TT.SWhite; white.color = Color.white; white.raycastTarget = false;
             var tex = Resources.Load<Texture2D>("tt_marker");
             markerImg = Img(markerGo.transform, "m", tex ? TT.Spr(tex) : TT.SWhite, Color.white, c, c, Vector2.zero, Vector2.one * 480);
-            lobbyCode = Label(mpLobby.transform, "", 34, Gold, new Vector2(.75f, 0), new Vector2(0, 90), new Vector2(900, 50), TextAnchor.MiddleCenter, true);
+            lobbyCode = Label(mpLobby.transform, "", 30, Gold, new Vector2(.75f, 0), new Vector2(0, 95), new Vector2(1000, 110), TextAnchor.MiddleCenter, true);
+            lobbyCode.supportRichText = true;
+            hostHint = Label(mpLobby.transform, "WHEN EVERY FRIEND SHOWS <color=#7dffb0>READY</color>, TAP START", 24, Dim, new Vector2(0, 0), new Vector2(300, 400), new Vector2(560, 60), TextAnchor.MiddleCenter, true);
+            hostHint.supportRichText = true;
             // friends: line-up progress
             alignGo = new GameObject("align", typeof(RectTransform)); alignGo.transform.SetParent(mpLobby.transform, false);
             var art = alignGo.GetComponent<RectTransform>(); art.anchorMin = art.anchorMax = new Vector2(.75f, .55f); art.sizeDelta = Vector2.one * 300;
@@ -121,7 +136,7 @@ namespace TorchTag
         void OpenKb(string what, string text)
         {
             kbFor = what;
-            try { kb = TouchScreenKeyboard.Open(text, what == "code" ? TouchScreenKeyboardType.NumbersAndPunctuation : TouchScreenKeyboardType.Default, false, false, false, false, what == "code" ? "HOST CODE, e.g. 43-12" : "YOUR NAME"); }
+            try { kb = TouchScreenKeyboard.Open(text, what == "code" ? TouchScreenKeyboardType.NumberPad : TouchScreenKeyboardType.Default, false, false, false, false, what == "code" ? "NUMBER ON THE HOST'S SCREEN" : "YOUR NAME"); }
             catch { kb = null; }
         }
 
@@ -147,7 +162,7 @@ namespace TorchTag
                     roomBtns[i].transform.parent.gameObject.SetActive(on);
                     if (on) { var r = shownRooms[i]; roomBtns[i].text = r.name + "  ·  " + r.players + (r.players == 1 ? " PLAYER" : " PLAYERS") + "  ·  " + (r.mode == 1 ? "TEAMS" : "FREE FOR ALL"); }
                 }
-                mpStatus.text = !string.IsNullOrEmpty(mp.Status) ? mp.Status : shownRooms.Count == 0 ? "LOOKING FOR GAMES...  ASK YOUR FRIEND TO HOST, OR JOIN WITH THEIR CODE" : "";
+                mpStatus.text = !string.IsNullOrEmpty(mp.Status) ? mp.Status : shownRooms.Count == 0 ? "LOOKING FOR GAMES...  ASK YOUR FRIEND TO HOST, OR JOIN WITH THEIR NUMBER" : "";
             }
             if (mpLobby.activeSelf)
             {
@@ -163,7 +178,7 @@ namespace TorchTag
                 }
                 if (mp.players.Count == 0) sb.Append(mp.Status);
                 lobbyList.text = sb.ToString();
-                modeGo.SetActive(isHost); startGo.SetActive(isHost);
+                modeGo.SetActive(isHost); startGo.SetActive(isHost); hostHint.gameObject.SetActive(isHost && mp.players.Count > 1);
                 modeBtn.text = mp.mode == 1 ? "MODE: TEAMS" : "MODE: FREE FOR ALL";
                 bool allReady = true; foreach (var p in mp.players.Values) if (!p.aligned) allReady = false;
                 startBtn.text = mp.players.Count < 2 ? "START (SOLO TEST)" : allReady ? "START" : "START ANYWAY";
@@ -176,7 +191,8 @@ namespace TorchTag
                     float units = px / Mathf.Max(.01f, Screen.height / 1080f);
                     markerImg.rectTransform.sizeDelta = Vector2.one * units;
                     markerGo.GetComponent<RectTransform>().sizeDelta = Vector2.one * units * 1.12f;
-                    lobbyCode.text = string.IsNullOrEmpty(mp.Code) ? "FRIENDS: POINT YOUR CAMERA HERE" : "FRIENDS: POINT YOUR CAMERA HERE  ·  CODE " + mp.Code;
+                    // the square is the line-up marker: each friend's camera reads it to put everyone's game world in the same place
+                    lobbyCode.text = (string.IsNullOrEmpty(mp.Code) ? "" : "JOIN NUMBER  <size=44>" + mp.Code + "</size>\n") + "FRIENDS: POINT YOUR CAMERA AT THIS SQUARE SO EVERYONE'S GAME LINES UP";
                     alignText.text = "";
                 }
                 else lobbyCode.text = "";
@@ -186,7 +202,7 @@ namespace TorchTag
                     alignRing.fillAmount = mp.AlignProgress;
                     alignRing.rectTransform.localRotation = Quaternion.Euler(0, 0, mp.Aligned ? 0 : -Time.unscaledTime * 90);
                     alignRing.color = mp.Aligned ? new Color(.5f, 1, .7f) : Cyan;
-                    alignText.text = mp.Aligned ? "LINED UP\nWAITING FOR THE HOST TO START" : (!string.IsNullOrEmpty(mp.Status) ? mp.Status + "\n" : "") + "POINT YOUR CAMERA AT THE HOST'S SCREEN";
+                    alignText.text = mp.Aligned ? "LINED UP\nWAITING FOR THE HOST TO START" : (!string.IsNullOrEmpty(mp.Status) ? mp.Status + "\n" : "") + "POINT YOUR CAMERA AT THE SQUARE ON THE HOST'S PHONE\nHOLD STILL UNTIL THE RING FILLS";
                 }
             }
             if (mpOver.activeSelf)
