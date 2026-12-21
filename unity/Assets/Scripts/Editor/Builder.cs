@@ -332,8 +332,8 @@ namespace TorchTag.EditorTools
             }
             game.robots = robots.ToArray();
 
-            // 0.5 arsenal: every weapon uses its own model when it is in Assets/Models (or Models/Guns), otherwise the
-            // model of its family, so the build never breaks while models are being added
+            // 0.5 arsenal: every weapon uses its own Quaternius model (Models/Guns/RW_<id>.fbx); a weapon whose model
+            // is missing falls back to its family's old model, so the build never breaks
             var fam = new Dictionary<string, (string file, float rotY)>
             {
                 { "pistol", ("Gun_Pistol", 180) }, { "smg", ("Gun_Rifle", 270) }, { "rifle", ("Gun_Rifle", 270) },
@@ -341,29 +341,26 @@ namespace TorchTag.EditorTools
             };
             var len = new Dictionary<string, float>
             {
-                { "pistol", .21f }, { "magnum", .28f }, { "smg", .46f }, { "spectre", .56f }, { "rifle", .78f }, { "burst", .8f },
-                { "dmr", .96f }, { "lmg", 1.0f }, { "shotgun", .82f }, { "riot", .86f }, { "sniper", 1.02f }, { "goliath", 1.16f },
+                { "pistol", .21f }, { "magnum", .28f }, { "smg", .46f }, { "spectre", .56f }, { "rifle", .78f }, { "burst", .62f },
+                { "dmr", .96f }, { "lmg", .80f }, { "shotgun", .82f }, { "riot", .70f }, { "sniper", 1.02f }, { "goliath", 1.16f },
             };
             var gl = new List<GunModel>();
             foreach (var w in TT.Weapons)
             {
-                string file = w.model; float rotY = GunRot.TryGetValue(w.model ?? "", out var ry) ? ry : 0;
-                if (string.IsNullOrEmpty(GunPath(file)) || !GunRot.ContainsKey(file)) { file = fam[w.cls].file; rotY = fam[w.cls].rotY; }
-                var gm = Calibrate(w.id, file, rotY, len.TryGetValue(w.id, out var L) ? L : .8f);
+                GunModel gm = null;
+                if (GunPath(w.model) != null) gm = Calibrate(w.id, w.model, float.NaN, len.TryGetValue(w.id, out var L) ? L : .8f);
+                if (gm == null) gm = Calibrate(w.id, fam[w.cls].file, fam[w.cls].rotY, len.TryGetValue(w.id, out var L2) ? L2 : .8f);
                 if (gm != null) gl.Add(gm);
             }
             game.guns = gl.ToArray();
+            game.armsPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Models/Arms/arms_rig.glb");
+            if (!game.armsPrefab) Debug.LogError("[TorchTag] arms model did not import");
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
         }
 
         // measure the gun mesh: scale to a real length, sight line at y = 0, stock end behind the eye, muzzle point
-        // yaw that turns each model's muzzle to +Z (models added to the arsenal are listed here once checked)
-        static readonly Dictionary<string, float> GunRot = new Dictionary<string, float>
-        {
-            { "Gun_Pistol", 180 }, { "Gun_Rifle", 270 }, { "Gun_Shotgun", 90 }, { "Gun_Sniper", 270 },
-        };
         static string GunPath(string file)
         {
             foreach (var d in new[] { "Assets/Models/Guns/", "Assets/Models/" })
@@ -371,44 +368,64 @@ namespace TorchTag.EditorTools
                     if (File.Exists(d + file + ext)) return d + file + ext;
             return null;
         }
+        // measure the gun mesh: scale to a real length, sight line at y = 0, muzzle point.
+        // rotY NaN = a Quaternius model: its origin is the pistol grip, the muzzle is the far end of its long axis,
+        // and the grip goes to z = 0 (where the arms' right hand holds it).
         static GunModel Calibrate(string id, string file, float rotY, float length)
         {
             string p = GunPath(file) ?? $"Assets/Models/{file}.glb";
+            if (p.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase) && AssetImporter.GetAtPath(p) is ModelImporter mi && !mi.isReadable)
+            {
+                mi.isReadable = true; mi.animationType = ModelImporterAnimationType.None; mi.importAnimation = false; mi.SaveAndReimport();
+            }
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(p);
             if (!prefab) { Debug.LogError("[TorchTag] gun missing: " + p); return null; }
-            var pts = new List<Vector3>();
-            var rot = Quaternion.Euler(0, rotY, 0);
-            var root = prefab.transform;
+            var raw = new List<Vector3>();
             void AddMesh(Mesh mesh, Transform t)
             {
                 if (!mesh) return;
-                var m = root.worldToLocalMatrix * t.localToWorldMatrix;
-                if (mesh.isReadable) foreach (var v in mesh.vertices) pts.Add(rot * m.MultiplyPoint3x4(v));
+                var m = t.localToWorldMatrix;            // asset space, including the root's own rotation and scale
+                if (mesh.isReadable) foreach (var v in mesh.vertices) raw.Add(m.MultiplyPoint3x4(v));
                 else
                 {
-                    var b = mesh.bounds;
+                    var bb = mesh.bounds;
                     for (int i = 0; i < 8; i++)
-                        pts.Add(rot * m.MultiplyPoint3x4(b.center + Vector3.Scale(b.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1))));
+                        raw.Add(m.MultiplyPoint3x4(bb.center + Vector3.Scale(bb.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1))));
                 }
             }
             foreach (var mf in prefab.GetComponentsInChildren<MeshFilter>(true)) AddMesh(mf.sharedMesh, mf.transform);
             foreach (var sm in prefab.GetComponentsInChildren<SkinnedMeshRenderer>(true)) AddMesh(sm.sharedMesh, sm.transform);
-            if (pts.Count == 0) { Debug.LogError("[TorchTag] gun has no mesh: " + p); return null; }
+            if (raw.Count == 0) { Debug.LogError("[TorchTag] gun has no mesh: " + p); return null; }
+            bool grip = float.IsNaN(rotY);
+            var origin = Vector3.zero;                 // Quaternius models: the pistol grip sits at the file's origin
+            if (grip)
+            {
+                Vector3 a0 = raw[0], a1 = raw[0];
+                foreach (var v in raw) { a0 = Vector3.Min(a0, v); a1 = Vector3.Max(a1, v); }
+                bool alongX = (a1.x - a0.x) >= (a1.z - a0.z);
+                if (alongX) rotY = Mathf.Abs(a1.x - origin.x) >= Mathf.Abs(a0.x - origin.x) ? 270 : 90;     // muzzle +X or -X -> +Z
+                else rotY = Mathf.Abs(a1.z - origin.z) >= Mathf.Abs(a0.z - origin.z) ? 0 : 180;
+            }
+            var rot = Quaternion.Euler(0, rotY, 0);
+            var pts = new List<Vector3>(raw.Count);
+            foreach (var v in raw) pts.Add(rot * v);
             Vector3 mn = pts[0], mx = pts[0];
             foreach (var v in pts) { mn = Vector3.Min(mn, v); mx = Vector3.Max(mx, v); }
             float sizeZ = Mathf.Max(.001f, mx.z - mn.z);
             float s = length / sizeZ;
-            // muzzle height: average height of the front-most 4% of points
             float front = mx.z - sizeZ * .04f; float ySum = 0; int n = 0; float xSum = 0;
             foreach (var v in pts) if (v.z >= front) { ySum += v.y; xSum += v.x; n++; }
             float muzY = n > 0 ? ySum / n : (mn.y + mx.y) * .5f, muzX = n > 0 ? xSum / n : (mn.x + mx.x) * .5f;
             float cx = (mn.x + mx.x) * .5f;
-            var offset = new Vector3(-cx * s, -mx.y * s + .012f, -mn.z * s - length * (id == "pistol" ? .55f : .32f));
+            var o = rot * origin;
+            var offset = grip
+                ? new Vector3(-cx * s, -mx.y * s + .012f, -o.z * s)
+                : new Vector3(-cx * s, -mx.y * s + .012f, -mn.z * s - length * (id == "pistol" ? .55f : .32f));
             var muzzle = new Vector3((muzX - cx) * s, muzY * s + offset.y, mx.z * s + offset.z);
             var mz = FindDeep(prefab.transform, "Muzzle");
-            if (mz) { var mp = rot * (root.worldToLocalMatrix.MultiplyPoint3x4(mz.position)); muzzle = mp * s + offset; }
-            var g = new GunModel { id = id, prefab = prefab, rotY = rotY, scale = s, offset = offset, muzzle = muzzle, low = mn.y * s + offset.y };
-            Debug.Log($"[TorchTag] gun {id}: size {mx - mn}, scale {s:F3}, offset {offset}, muzzle {muzzle}");
+            if (mz) { var mp = rot * mz.position; muzzle = mp * s + offset; }
+            var g = new GunModel { id = id, prefab = prefab, rotY = rotY, scale = s, offset = offset, muzzle = muzzle, low = mn.y * s + offset.y, fbx = p.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase) };
+            Debug.Log($"[TorchTag] gun {id} ({file}): size {mx - mn}, rotY {rotY}, scale {s:F4}, offset {offset}, muzzle {muzzle}");
             return g;
         }
         static Transform FindDeep(Transform t, string n) { foreach (var c in t.GetComponentsInChildren<Transform>(true)) if (c.name == n) return c; return null; }

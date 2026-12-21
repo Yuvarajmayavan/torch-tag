@@ -19,6 +19,7 @@ namespace TorchTag
             public Vector3 slide0, mag0; public MeshRenderer flashR;
             public int ammo; public Vector3 hip, ads;
             public Hands hands;
+            public Arms arms;
             public Light light;            // muzzle flash lights the hands, the gun and the robots for a moment
         }
         readonly List<Gun> guns = new List<Gun>();
@@ -56,11 +57,14 @@ namespace TorchTag
                 var gun = new Gun { m = m, s = s, ammo = s.mag };
                 gun.holder = new GameObject("gun-" + s.id).transform; gun.holder.SetParent(root, false);
                 gun.pivot = new GameObject("pivot").transform; gun.pivot.SetParent(gun.holder, false);
-                var inst = Instantiate(m.prefab, gun.pivot, false);
-                gun.model = inst.transform;
+                // the model sits in a wrapper that turns, scales and places it; the file's own root transform is kept
+                var wrap = new GameObject("model").transform; wrap.SetParent(gun.pivot, false);
+                var inst = Instantiate(m.prefab, wrap, false);
+                gun.model = wrap;
                 gun.model.localRotation = Quaternion.Euler(0, m.rotY, 0);
                 gun.model.localScale = Vector3.one * m.scale;
                 gun.model.localPosition = m.offset;
+                if (m.fbx) FixColours(inst);
                 foreach (var r in inst.GetComponentsInChildren<Renderer>()) { r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false; }
                 foreach (var c in inst.GetComponentsInChildren<Collider>()) Destroy(c);
                 gun.slide = FindDeep(inst.transform, "Slide"); if (gun.slide) gun.slide0 = gun.slide.localPosition;
@@ -77,7 +81,16 @@ namespace TorchTag
                 bool pistol = s.cls == "pistol";
                 gun.hip = pistol ? new Vector3(.13f, -.12f, .30f) : new Vector3(.15f, -.135f, .30f);
                 gun.ads = pistol ? new Vector3(0, -.018f, .27f) : new Vector3(0, -.012f, .2f);
-                if (gloveMat)
+                var pose = m.fbx ? ArmPoses.Get(s.id) : null;
+                if (pose != null && g.armsPrefab)
+                {
+                    // 0.5: real rigged arms, posed on this gun (hip position comes with the pose)
+                    gun.hip = pose.hip;
+                    gun.ads = new Vector3(0, pistol ? -.022f : -.014f, pose.hip.z * (pistol ? .95f : 1.05f));
+                    try { gun.arms = new Arms(g.armsPrefab, gun.holder, s.id, s.cls); }
+                    catch (System.Exception e) { Debug.LogError("Room Wars: arms failed: " + e); }
+                }
+                else if (gloveMat)
                 {
                     try { gun.hands = new Hands(gun.holder, root, s.cls == "smg" ? "rifle" : s.cls, gloveMat, gun.hip); }
                     catch (System.Exception e) { Debug.LogError("Torch Tag: hands failed: " + e); }
@@ -87,6 +100,31 @@ namespace TorchTag
                 guns.Add(gun);
             }
             if (guns.Count == 0) Debug.LogError("Torch Tag: no gun models");
+        }
+
+        // Quaternius colours are linear (made for a linear renderer); this project renders in gamma space, so convert
+        // them once, and give the paint a soft satin sheen
+        static readonly Dictionary<Material, Material> fixedMats = new Dictionary<Material, Material>();
+        static void FixColours(GameObject inst)
+        {
+            foreach (var r in inst.GetComponentsInChildren<Renderer>(true))
+            {
+                var ms = r.sharedMaterials;
+                for (int i = 0; i < ms.Length; i++)
+                {
+                    var src = ms[i]; if (!src) continue;
+                    if (!fixedMats.TryGetValue(src, out var dst))
+                    {
+                        dst = new Material(src);
+                        if (dst.HasProperty("_Color")) { var c = dst.color; dst.color = new Color(Mathf.Pow(c.r, 1 / 2.2f), Mathf.Pow(c.g, 1 / 2.2f), Mathf.Pow(c.b, 1 / 2.2f), 1); }
+                        if (dst.HasProperty("_Glossiness")) dst.SetFloat("_Glossiness", .42f);
+                        if (dst.HasProperty("_Metallic")) dst.SetFloat("_Metallic", .15f);
+                        fixedMats[src] = dst;
+                    }
+                    ms[i] = dst;
+                }
+                r.sharedMaterials = ms;
+            }
         }
 
         static Transform FindDeep(Transform t, string n)
@@ -123,7 +161,7 @@ namespace TorchTag
             if (pvLight) pvLight.SetActive(on);
             if (guns.Count == 0) return;
             G.holder.gameObject.SetActive(true);
-            foreach (var gun in guns) gun.hands?.Show(!on);        // the menu shows the bare gun
+            foreach (var gun in guns) { gun.hands?.Show(!on); gun.arms?.Show(!on); }        // the menu shows the bare gun
             if (on) { pvAuto = 1; }
         }
         public void PreviewStep(int d) { Select(Cur + d, true); Sfx.I.Play("draw", .6f); SetPreview(true); }
@@ -264,7 +302,7 @@ namespace TorchTag
             kickVel += new Vector3(Random.Range(-.06f, .06f), .08f, -1.35f) * k;
             kickRotVel += new Vector3(-38 * k, Random.Range(-8f, 8f) * k, Random.Range(-9f, 9f) * k);
             climb = Mathf.Min(climb + k * (s.auto ? 1.1f : 2.2f), 9);     // the muzzle walks up under sustained fire
-            gun.hands?.Shot();
+            gun.hands?.Shot(); gun.arms?.Shot();
             flashT = .05f; gun.flash.localRotation = Quaternion.Euler(0, 0, Random.Range(0, 360f));
             if (gun.slide) gun.slide.localPosition = gun.slide0 + new Vector3(0, 0, .03f) / Mathf.Max(.001f, gun.m.scale);
 
@@ -378,6 +416,7 @@ namespace TorchTag
             if (reloadT > 0) { float t = 1 - reloadT / gun.s.reload; rk = Mathf.Sin(Mathf.Clamp01(t) * Mathf.PI); }
             float magDrop = 0;
             if (gun.hands != null) gun.hands.Tick(dt, reloadT > 0 ? Mathf.Clamp01(1 - reloadT / gun.s.reload) : -1, out magDrop);
+            gun.arms?.Tick(dt, reloadT > 0 ? Mathf.Clamp01(1 - reloadT / gun.s.reload) : -1);
             if (gun.mag && gun.hands != null)
             {
                 // the magazine follows the left hand: out, gone while the hand is at the pouch, back in

@@ -25,6 +25,7 @@ namespace TorchTag
         public ARFloor floor;
         public RobotAsset[] robots;
         public GunModel[] guns;
+        public GameObject armsPrefab;
         public Material matAdd, matAlpha, matParticle, matGlove, matPoster;
         public Font font, fontSemi;
 
@@ -68,7 +69,9 @@ namespace TorchTag
             boltMat = new Material(matAdd) { mainTexture = TT.Glow };
 
             Weapon = viewRoot.gameObject.AddComponent<Weapon>();
-            Weapon.Init(this, cam, viewRoot, guns, matAdd, matGlove);
+            var armsTex = Resources.Load<Texture2D>("rw_arms");
+            if (matGlove) Arms.Mat = new Material(matGlove) { mainTexture = armsTex, color = Color.white };
+                        Weapon.Init(this, cam, viewRoot, guns, matAdd, matGlove);
             Weapon.Select(PlayerPrefs.GetInt("tt-gun", 0), true);
             Mp = gameObject.AddComponent<Mp>();
             Mp.Init(this);
