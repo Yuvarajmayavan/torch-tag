@@ -160,10 +160,29 @@ namespace TorchTag
             Scanning = false;
             SetPlanesVisible(false);
         }
+        // the see-through patches on detected surfaces: shown only while scanning the floor. ARCore keeps finding new
+        // surfaces during play and their visualiser turns them back on, so the shared material is also made fully
+        // clear and every new surface is switched off as it appears (0.8.2: no more flickering layer)
+        bool planesShown; Color planeCol = new Color(.3f, .9f, 1f, .16f); Material planeMat; bool hooked;
         void SetPlanesVisible(bool on)
         {
             if (!planes) return;
-            foreach (var p in planes.trackables) foreach (var r in p.GetComponentsInChildren<Renderer>()) r.enabled = on;
+            planesShown = on;
+            if (!hooked) { planes.planesChanged += OnPlanesChanged; hooked = true; }
+            if (!planeMat && planes.planePrefab) { var mr = planes.planePrefab.GetComponent<MeshRenderer>(); if (mr) planeMat = mr.sharedMaterial; }
+            if (planeMat) planeMat.color = on ? planeCol : new Color(planeCol.r, planeCol.g, planeCol.b, 0);
+            foreach (var p in planes.trackables) Show(p, on);
+        }
+        static void Show(ARPlane p, bool on)
+        {
+            var vis = p.GetComponent<ARPlaneMeshVisualizer>(); if (vis) vis.enabled = on;
+            foreach (var r in p.GetComponentsInChildren<Renderer>()) r.enabled = on;
+        }
+        void OnPlanesChanged(ARPlanesChangedEventArgs e)
+        {
+            if (planesShown) return;
+            foreach (var p in e.added) Show(p, false);
+            foreach (var p in e.updated) Show(p, false);
         }
 
         void OnFrame(ARCameraFrameEventArgs a)

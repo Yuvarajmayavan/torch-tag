@@ -226,7 +226,11 @@ namespace TorchTag
             // ammo, bottom right
             ammoText = Label(play.transform, "30", 84, Color.white, new Vector2(1, 0), new Vector2(-250, 80), new Vector2(200, 100), TextAnchor.LowerRight);
             magText = Label(play.transform, "/30", 34, Dim, new Vector2(1, 0), new Vector2(-95, 70), new Vector2(110, 60), TextAnchor.LowerLeft, true);
-            gunText = Label(play.transform, "", 24, Dim, new Vector2(1, 0), new Vector2(-180, 150), new Vector2(330, 40), TextAnchor.LowerRight, true);
+            gunText = Label(play.transform, "", 30, Color.white, new Vector2(1, 0), new Vector2(-180, 165), new Vector2(420, 80), TextAnchor.LowerRight, true);
+            gunText.supportRichText = true;
+            gunPop = Label(play.transform, "", 40, Color.white, new Vector2(.5f, 0), new Vector2(0, 230), new Vector2(900, 110), TextAnchor.MiddleCenter);
+            gunPop.supportRichText = true;
+            boostText = Label(play.transform, "", 28, new Color(.55f, 1f, .3f), new Vector2(.5f, 0), new Vector2(0, 150), new Vector2(700, 44), TextAnchor.MiddleCenter, true);
             reloadRing = Img(play.transform, "rl", TT.SRing, Gold, c, c, Vector2.zero, new Vector2(90, 90));
             reloadRing.type = Image.Type.Filled; reloadRing.fillMethod = Image.FillMethod.Radial360; reloadRing.fillOrigin = 2; reloadRing.enabled = false;
 
@@ -305,7 +309,7 @@ namespace TorchTag
         public void SetScore(int s, int combo) { scoreText.text = TT.Commas(s); if (combo > 1) { comboText.text = "x" + combo; comboT = 1; } }
         public void SetWave(int w, bool training) { waveText.text = training ? "TRAINING" : "WAVE " + w; }
 
-        Text swapLbl;
+        Text swapLbl, gunPop, boostText; string shownGun; float gunPopT;
         Text GlassBtn(Transform p, string t, Vector2 pos, Action click)
         {
             var b = new Vector2(.5f, 0);
@@ -358,7 +362,16 @@ namespace TorchTag
             {
                 ammoText.text = w.Reloading ? "" : w.Ammo.ToString();
                 ammoText.color = w.Ammo <= Mathf.Max(1, w.Stats.mag / 5) ? Red : Color.white;
-                magText.text = "/" + w.Stats.mag; gunText.text = w.Stats.name;
+                magText.text = "/" + w.Stats.mag;
+                if (w.Stats.name != shownGun)
+                {
+                    bool first = shownGun == null; shownGun = w.Stats.name;
+                    gunText.text = "<b>" + w.Stats.name + "</b>\n<size=20><color=#4de6ff>" + w.Stats.type + "</color></size>";
+                    gunPop.text = "<b>" + w.Stats.name + "</b>\n<size=26><color=#4de6ff>" + w.Stats.type + "</color></size>"; gunPopT = first ? 1.6f : 1.2f;
+                }
+                gunPopT = Mathf.Max(0, gunPopT - dt);
+                gunPop.color = new Color(1, 1, 1, Mathf.Clamp01(gunPopT * 2.5f));
+                boostText.text = w.BoostLeft > 0 ? "FAST RELOAD  " + Mathf.CeilToInt(w.BoostLeft) + "s" : "";
                 reloadRing.enabled = w.Reloading; reloadRing.fillAmount = w.ReloadK;
             }
             comboT = Mathf.Max(0, comboT - dt * .5f); comboText.color = new Color(Gold.r, Gold.g, Gold.b, game.Combo > 1 ? Mathf.Clamp01(comboT * 3) : 0);

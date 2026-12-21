@@ -86,7 +86,7 @@ namespace TorchTag
         // client space -> host space: host = Q * client + T (Q turns only around the vertical)
         Quaternion Q = Quaternion.identity, Qi = Quaternion.identity; Vector3 T;
         // the host's phone pose (host space) as last received, for lining up
-        Vector3 hostCamPos; Quaternion hostCamRot = Quaternion.identity; float hostPoseAt = -9;
+        Vector3 hostCamPos; Quaternion hostCamRot = Quaternion.identity; float hostPoseAt = -9, hostMove;
         ARTrackedImageManager images;
         readonly List<Vector3> sampleT = new List<Vector3>(); Vector2 yawSum; int samples;
         Material ringMat;
@@ -508,7 +508,7 @@ namespace TorchTag
             var q = new Quaternion(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
             float fy = r.ReadSingle(); byte gun = r.ReadByte(); byte flags = r.ReadByte();
             if (id == myId) return;
-            if (id == 0) { hostCamPos = p; hostCamRot = q; hostPoseAt = Time.unscaledTime; }
+            if (id == 0) { hostMove = Quaternion.Angle(hostCamRot, q) + Vector3.Distance(hostCamPos, p) * 100; hostCamPos = p; hostCamRot = q; hostPoseAt = Time.unscaledTime; }
             if ((flags & 2) == 0) return;            // that phone hasn't lined up yet: its position means nothing here
             var rm = GetRemote(id);
             rm.Push(Time.unscaledTime, p, q, fy); rm.gun = gun; rm.aiming = (flags & 1) != 0;
@@ -595,6 +595,8 @@ namespace TorchTag
         {
             if (im.trackingState != TrackingState.Tracking) return;
             if (Time.unscaledTime - hostPoseAt > .4f) { Status = "Waiting for the host's phone..."; return; }
+            // host's phone moving (more than ~1.5 degrees or 1.5 cm between updates): its pose and the picture disagree
+            if (hostMove > 1.5f) { Status = "Host: hold your phone still"; return; }
             // the image's normal points out of the host's screen, i.e. opposite to where the host's camera looks
             var nc = im.transform.up; nc.y = 0;
             var nh = -(hostCamRot * Vector3.forward); nh.y = 0;
@@ -608,9 +610,9 @@ namespace TorchTag
             var q = Quaternion.Euler(0, yaw * Mathf.Rad2Deg, 0);
             var t = hostCamPos - q * im.transform.position;
             yawSum += new Vector2(Mathf.Cos(yaw), Mathf.Sin(yaw)); sampleT.Add(t); samples++;
-            AlignProgress = Mathf.Clamp01(samples / 24f);
+            AlignProgress = Mathf.Clamp01(samples / 36f);
             Status = "Hold still...";
-            if (samples >= 24)
+            if (samples >= 36)
             {
                 float y = Mathf.Atan2(yawSum.y, yawSum.x) * Mathf.Rad2Deg;
                 // middle of the translations, ignoring the outliers

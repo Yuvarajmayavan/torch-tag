@@ -133,6 +133,29 @@ namespace TorchTag
             if (!on) { mpFight.SetActive(false); mpDeath.SetActive(false); }
         }
 
+        // physical pixels per inch from Android's display metrics; Screen.dpi can be a rounded density bucket, which drew
+        // the line-up square at the wrong size and put every other player in the wrong place
+        static float realDpi = -1;
+        static float RealDpi()
+        {
+            if (realDpi >= 0) return realDpi;
+            realDpi = Screen.dpi > 50 ? Screen.dpi : 0;
+#if UNITY_ANDROID && !UNITY_EDITOR
+            try
+            {
+                using (var up = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
+                using (var act = up.GetStatic<AndroidJavaObject>("currentActivity"))
+                using (var res = act.Call<AndroidJavaObject>("getResources"))
+                using (var dm = res.Call<AndroidJavaObject>("getDisplayMetrics"))
+                {
+                    float x = dm.Get<float>("xdpi"), y = dm.Get<float>("ydpi");
+                    if (x > 100 && y > 100 && Mathf.Abs(x - y) < x * .15f) realDpi = (x + y) * .5f;
+                }
+            }
+            catch { }
+#endif
+            return realDpi;
+        }
         void OpenKb(string what, string text)
         {
             kbFor = what;
@@ -189,7 +212,7 @@ namespace TorchTag
                 if (isHost)
                 {
                     // 6 cm on the real screen, the size the phones expect
-                    float dpi = Screen.dpi > 50 ? Screen.dpi : 0;
+                    float dpi = RealDpi();
                     float px = dpi > 0 ? .06f / .0254f * dpi : Screen.height * .55f;
                     float units = px / Mathf.Max(.01f, Screen.height / 1080f);
                     markerImg.rectTransform.sizeDelta = Vector2.one * units;

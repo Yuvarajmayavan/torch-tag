@@ -29,6 +29,7 @@ namespace TorchTag
         public LobbyItem[] lobby;
         Lobby lobbyScene;
         public Material matAdd, matAlpha, matParticle, matGlove, matPoster, matGun;
+        EnergyDrink drink; float drinkT = 15;
         public Font font, fontSemi;
 
         public Hud Hud { get; private set; }
@@ -295,6 +296,7 @@ namespace TorchTag
             Enemies.Clear();
             foreach (var b in bolts) { b.on = false; b.t.gameObject.SetActive(false); }
             toSpawn.Clear();
+            if (drink) Destroy(drink.gameObject); drink = null; drinkT = 15; if (Weapon) Weapon.BoostLeft = 0;
         }
 
         void OnApplicationPause(bool p) { if (p) Pause(true); }
@@ -335,6 +337,16 @@ namespace TorchTag
             Hud.Tick(dt, this);
 
             comboT -= dt; if (comboT <= 0 && Combo > 1) { Combo = 1; }
+
+            // flying energy drink every 30-45 s: shoot it for fast reload
+            drinkT -= dt;
+            if (drinkT <= 0 && !drink && startT <= 0)
+            {
+                drinkT = UnityEngine.Random.Range(30f, 45f);
+                var f = cam.transform.forward; f.y = 0; if (f.sqrMagnitude < .01f) f = Vector3.forward; f.Normalize();
+                var at = eye + Quaternion.Euler(0, UnityEngine.Random.Range(-50f, 50f), 0) * f * UnityEngine.Random.Range(1.8f, 3f) + Vector3.up * UnityEngine.Random.Range(-.25f, .2f);
+                drink = EnergyDrink.Make(this, at);
+            }
 
             // spawning
             if (waveGap > 0)

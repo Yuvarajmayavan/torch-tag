@@ -45,7 +45,8 @@ namespace TorchTag
         MaterialPropertyBlock mpb;
         public bool HalfScreen = true;               // left half aims, right half fires
         public bool buttonFire, buttonAim;           // from on-screen buttons if half-screen is off
-        public bool FloatButtons;                    // BUTTONS mode: same sides as split screen, the glass button follows the thumb
+        public bool FloatButtons;
+        public float BoostLeft;                      // energy drink: seconds of fast reload left                    // BUTTONS mode: same sides as split screen, the glass button follows the thumb
         public Vector2 FirePos, AimPos;              // where the fire / aim thumbs are (screen pixels)
         public bool FireDown => fireFinger >= 0; public bool AimDown => aimFinger >= 0;
 
@@ -286,12 +287,13 @@ namespace TorchTag
             Firing = fire;
 
             Aim = Mathf.MoveTowards(Aim, aim && reloadT <= 0 ? 1 : 0, dt * 6);
+            BoostLeft = Mathf.Max(0, BoostLeft - dt);
             cool -= dt; swapT = Mathf.Max(0, swapT - dt * 3.5f);
             bloom = Mathf.Max(0, bloom - dt * (fire ? 1.2f : 4));
 
             if (reloadT > 0)
             {
-                reloadT -= dt;
+                reloadT -= dt * (BoostLeft > 0 ? 2.2f : 1);
                 if (reloadT <= 0) { gun.ammo = s.mag; Sfx.I.Play("rack", .7f); }
             }
             else if (s.burst > 0)
@@ -368,6 +370,8 @@ namespace TorchTag
             if (tracer && g.Mp && g.Mp.Active) g.Mp.LocalShot(muzzleW, end, TT.WeaponIndex(s.id));
             if (!got) return 0;
 
+            var drink = hit.collider.GetComponent<EnergyDrink>();
+            if (drink) { drink.Collect(); return 1; }
             var hb = hit.collider.GetComponent<HitBox>();
             // a real wall or door in the way stops the shot: it marks the wall instead
             if (hb && (hb.player != null || (hb.enemy != null && hb.enemy.alive)) && g.floor && g.floor.Blocked(ray, hit.distance, out var wall))
