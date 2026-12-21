@@ -25,7 +25,7 @@ namespace TorchTag
         public ARFloor floor;
         public RobotAsset[] robots;
         public GunModel[] guns;
-        public Material matAdd, matAlpha, matParticle, matGlove;
+        public Material matAdd, matAlpha, matParticle, matGlove, matPoster;
         public Font font, fontSemi;
 
         public Hud Hud { get; private set; }
@@ -78,6 +78,7 @@ namespace TorchTag
             Hud = gameObject.AddComponent<Hud>();
             Hud.Init(this, font, fontSemi);
 
+            MakePoster();
             for (int i = 0; i < 30; i++) bolts.Add(MakeBolt());
             lastCamPos = cam.transform.position;
             StartCoroutine(Boot());
@@ -85,12 +86,52 @@ namespace TorchTag
 
         IEnumerator Boot()
         {
-            ToMenu();
+            // loading screen while Google AR checks the phone (at least 1.6 s, so the art is seen)
+            state = State.Boot;
+            Weapon.SetPreview(true);
+            Hud.Show("loading");
+            Sfx.I.Music("menu");
+            float t0 = Time.unscaledTime;
             if (ARSession.state == ARSessionState.None || ARSession.state == ARSessionState.CheckingAvailability)
-                yield return ARSession.CheckAvailability();
+            {
+                var chk = ARSession.CheckAvailability();
+                while (chk.MoveNext()) { Hud.ShowLoading((Time.unscaledTime - t0) / 1.6f * .6f); yield return chk.Current; }
+            }
+            while (Time.unscaledTime - t0 < 1.6f) { Hud.ShowLoading((Time.unscaledTime - t0) / 1.6f); yield return null; }
+            Hud.ShowLoading(1);
+            yield return null;
+            ToMenu();
+            if (!Hud.HasProfile) Hud.ShowProfile();
             if (ARSession.state == ARSessionState.NeedsInstall) yield return ARSession.Install();
             if (ARSession.state == ARSessionState.Unsupported)
                 Hud.Message("This phone does not support Google AR (ARCore). The game needs it to place robots in your room.");
+        }
+
+        /* ---------- home poster: a picture behind the spinning gun, in the gun camera's view ---------- */
+        Transform poster; MeshRenderer posterR; float posterAspect = 16f / 9f;
+        void MakePoster()
+        {
+            var tex = Resources.Load<Texture2D>("rw_poster");
+            if (!tex || !matPoster || !viewCam) return;
+            var go = GameObject.CreatePrimitive(PrimitiveType.Quad); Destroy(go.GetComponent<Collider>());
+            go.name = "poster"; go.layer = Weapon.ViewLayer;
+            go.transform.SetParent(viewCam.transform, false); go.transform.localPosition = new Vector3(0, 0, 3.6f);
+            posterR = go.GetComponent<MeshRenderer>(); posterR.sharedMaterial = new Material(matPoster) { mainTexture = tex };
+            posterR.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; posterR.receiveShadows = false;
+            posterAspect = tex.width / (float)tex.height;
+            poster = go.transform; go.SetActive(false);
+        }
+        void LateUpdate()
+        {
+            if (!poster) return;
+            bool show = state == State.Menu || state == State.Boot || (state == State.MpMenu && Mp.phase == Mp.Phase.Browse);
+            if (poster.gameObject.activeSelf != show) poster.gameObject.SetActive(show);
+            if (!show) return;
+            // cover the whole screen (crop the sides or the top, never letterbox)
+            var pm = viewCam.projectionMatrix; float z = 3.6f;
+            float h = 2 * z / Mathf.Max(.01f, pm.m11), w = 2 * z / Mathf.Max(.01f, pm.m00);
+            if (w / h > posterAspect) h = w / posterAspect; else w = h * posterAspect;
+            poster.localScale = new Vector3(w * 1.02f, h * 1.02f, 1);
         }
 
         Bolt MakeBolt()

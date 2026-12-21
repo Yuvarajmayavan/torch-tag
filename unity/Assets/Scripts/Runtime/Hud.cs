@@ -47,7 +47,8 @@ namespace TorchTag
             Img(scope.transform, "dot", TT.SGlow, Red, new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(14, 14)).raycastTarget = false;
             scope.SetActive(false);
 
-            BuildPlay(); BuildMenu(); BuildScan(); BuildPause(); BuildOver(); BuildMp();
+            BuildPlay(); BuildMenu(); BuildScan(); BuildPause(); BuildOver(); BuildMp(); BuildFront();
+            profile.transform.SetAsLastSibling(); loading.transform.SetAsLastSibling();
             msg = Panel("msg", new Color(0, 0, 0, .75f)); msgText = Label(msg.transform, "", 40, Color.white, new Vector2(.5f, .5f), new Vector2(0, 40), new Vector2(1400, 300));
             Btn(msg.transform, "OK", new Vector2(.5f, .5f), new Vector2(0, -150), new Vector2(360, 110), () => msg.SetActive(false), true);
             msg.SetActive(false);
@@ -76,13 +77,17 @@ namespace TorchTag
         }
         Text Btn(Transform p, string t, Vector2 anchor, Vector2 pos, Vector2 size, Action click, bool primary = false)
         {
-            var bg = Img(p, "btn", TT.SWhite, primary ? new Color(.3f, .9f, 1f, .92f) : new Color(.06f, .1f, .14f, .72f), anchor, anchor, pos, size);
+            var bg = Img(p, "btn", TT.SWhite, primary ? new Color(1f, .55f, .18f, .96f) : new Color(.04f, .07f, .11f, .8f), anchor, anchor, pos, size);
             bg.raycastTarget = true;
-            if (!primary) { var ol = bg.gameObject.AddComponent<Outline>(); ol.effectColor = new Color(.3f, .9f, 1f, .7f); ol.effectDistance = new Vector2(2, 2); }
+            if (!primary) { var ol = bg.gameObject.AddComponent<Outline>(); ol.effectColor = new Color(.3f, .9f, 1f, .45f); ol.effectDistance = new Vector2(2, 2); }
+            // accent stripe on the left edge and a light sheen on top
+            Img(bg.transform, "stripe", TT.SWhite, primary ? new Color(1, .9f, .6f, .95f) : new Color(.3f, .9f, 1f, .95f), new Vector2(0, 0), new Vector2(0, 1), Vector2.zero, Vector2.zero).rectTransform.sizeDelta = new Vector2(8, 0);
+            var sheen = Img(bg.transform, "sheen", TT.SWhite, new Color(1, 1, 1, primary ? .16f : .05f), new Vector2(0, .5f), new Vector2(1, 1), Vector2.zero, Vector2.zero);
+            bg.gameObject.AddComponent<Pop>();
             var b = bg.gameObject.AddComponent<Button>(); b.targetGraphic = bg;
             var cb = b.colors; cb.pressedColor = new Color(.7f, .7f, .7f); cb.fadeDuration = .05f; b.colors = cb;
             b.onClick.AddListener(() => { Sfx.I.Play(primary ? "confirm" : "tap", .8f); TT.Vibrate(12); click(); });
-            var x = Label(bg.transform, t, primary ? 44 : 36, primary ? new Color(.02f, .06f, .09f) : Color.white, new Vector2(.5f, .5f), Vector2.zero, size);
+            var x = Label(bg.transform, t, primary ? 44 : 36, primary ? new Color(.08f, .04f, .02f) : Color.white, new Vector2(.5f, .5f), Vector2.zero, size);
             if (primary) Destroy(x.GetComponent<Shadow>());
             return x;
         }
@@ -97,11 +102,14 @@ namespace TorchTag
         void BuildMenu()
         {
             menu = Panel("menu", new Color(0, 0, 0, 0));
-            var top = Img(menu.transform, "fade", TT.SVignette, new Color(0, 0, 0, .75f), Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            var title = Label(menu.transform, "TORCH TAG", 120, Color.white, new Vector2(.5f, 1), new Vector2(0, -120), new Vector2(1400, 160));
-            var o = title.gameObject.AddComponent<Outline>(); o.effectColor = new Color(.3f, .9f, 1f, .5f); o.effectDistance = new Vector2(3, 3);
-            Label(menu.transform, "AR ROBOT ASSAULT", 34, Cyan, new Vector2(.5f, 1), new Vector2(0, -215), new Vector2(900, 50), TextAnchor.MiddleCenter, true);
-            menuBest = Label(menu.transform, "", 30, Dim, new Vector2(.5f, 1), new Vector2(0, -265), new Vector2(900, 40), TextAnchor.MiddleCenter, true);
+            // the poster is drawn behind the gun by the game; a soft shade keeps the text readable
+            Img(menu.transform, "shade", TT.SVignette, new Color(0, 0, 0, .55f), Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            var logoTex = Resources.Load<Texture2D>("rw_logo");
+            if (logoTex) { var lg = Img(menu.transform, "logo", TT.Spr(logoTex), Color.white, new Vector2(0, 1), new Vector2(0, 1), new Vector2(380, -110), new Vector2(660, 167)); lg.preserveAspect = true; }
+            else Label(menu.transform, "ROOM WARS", 110, Color.white, new Vector2(0, 1), new Vector2(380, -110), new Vector2(700, 150));
+            Label(menu.transform, "AR BATTLES IN YOUR OWN ROOM", 26, Cyan, new Vector2(0, 1), new Vector2(380, -205), new Vector2(660, 40), TextAnchor.MiddleCenter, true);
+            menuBest = Label(menu.transform, "", 26, Dim, new Vector2(0, 1), new Vector2(380, -330), new Vector2(660, 36), TextAnchor.MiddleCenter, true);
+            BuildProfileChip(menu.transform);
             // gun picker: the gun itself spins in the middle of the screen (drag it)
             Btn(menu.transform, "<", new Vector2(.5f, .5f), new Vector2(-520, 0), new Vector2(110, 110), () => { g.Weapon.PreviewStep(-1); RefreshMenu(); });
             Btn(menu.transform, ">", new Vector2(.5f, .5f), new Vector2(520, 0), new Vector2(110, 110), () => { g.Weapon.PreviewStep(1); RefreshMenu(); });
@@ -249,6 +257,7 @@ namespace TorchTag
             if (which != "play") { scope.SetActive(false); foreach (var a in arrows) a.gameObject.SetActive(false); }
             if (which == "menu") RefreshMenu();
             ShowMp(which);
+            ShowFront(which);
         }
         public void Message(string t) { msgText.text = t; msg.SetActive(true); msg.transform.SetAsLastSibling(); }
         public void Scan(float k, string text) { scanRing.fillAmount = Mathf.Clamp01(k); scanRing.rectTransform.localRotation = Quaternion.Euler(0, 0, -Time.unscaledTime * 90); scanText.text = text; }
@@ -334,6 +343,7 @@ namespace TorchTag
 
         void Update()
         {
+            TickFront();
             float udt = Time.unscaledDeltaTime;
             for (int i = fading.Count - 1; i >= 0; i--)
             {

@@ -75,7 +75,10 @@ namespace TorchTag.EditorTools
         static void Player()
         {
             PlayerSettings.companyName = "Yuvaraj";
-            PlayerSettings.productName = "Torch Tag";
+            PlayerSettings.productName = "Room Wars";
+            var icon = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Art/rw_icon.png");
+            if (icon) PlayerSettings.SetIconsForTargetGroup(BuildTargetGroup.Unknown, new[] { icon });
+            else Debug.LogWarning("[TorchTag] app icon missing");
             PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.Android, Pkg);
             string ver = Arg("-buildVersion"); if (string.IsNullOrEmpty(ver) || ver == "none") ver = "0.1.0";
             PlayerSettings.bundleVersion = ver;
@@ -312,6 +315,7 @@ namespace TorchTag.EditorTools
             var game = gameGo.AddComponent<Game>();
             game.cam = cam; game.viewCam = view; game.viewRoot = viewRoot.transform; game.sun = sun; game.session = session; game.floor = floor;
             game.matAdd = mats.add; game.matAlpha = mats.alpha; game.matParticle = mats.particle; game.matGlove = mats.glove;
+            game.matPoster = OptionalMat("Poster", "Unlit/Texture");
             game.font = AssetDatabase.LoadAssetAtPath<Font>("Assets/Fonts/ChakraPetch-Bold.ttf");
             game.fontSemi = AssetDatabase.LoadAssetAtPath<Font>("Assets/Fonts/ChakraPetch-SemiBold.ttf");
             if (!game.font) Debug.LogWarning("[TorchTag] font missing");

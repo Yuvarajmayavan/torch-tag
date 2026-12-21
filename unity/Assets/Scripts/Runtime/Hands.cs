@@ -47,8 +47,14 @@ namespace TorchTag
         float trigger, actionT = -1;       // pump (shotgun) or bolt (sniper) after a shot
         Pose boltPose;
         readonly Pose targetR = new Pose();
+        // reload props: the fresh magazine in the left hand, and old ones falling to the floor
+        Transform freshMag; Vector3 magSize; Material mat;
+        class Drop { public Transform t; public Vector3 v, w; public float life; }
+        readonly System.Collections.Generic.List<Drop> drops = new System.Collections.Generic.List<Drop>();
+        float lastReload = -1;
         readonly string id;
-        static Mesh capsule, cylinder;
+        static Mesh capsule, cylinder, cube;
+        static Mesh cubeMesh() { if (!cube) { var c = GameObject.CreatePrimitive(PrimitiveType.Cube); cube = c.GetComponent<MeshFilter>().sharedMesh; Object.Destroy(c); } return cube; }
 
         public Hands(Transform gunHolder, Transform root, string gunId, Material mat, Vector3 hip)
         {
@@ -56,6 +62,13 @@ namespace TorchTag
             if (!capsule) { var c = GameObject.CreatePrimitive(PrimitiveType.Capsule); capsule = c.GetComponent<MeshFilter>().sharedMesh; Object.Destroy(c); }
             if (!cylinder) { var c = GameObject.CreatePrimitive(PrimitiveType.Cylinder); cylinder = c.GetComponent<MeshFilter>().sharedMesh; Object.Destroy(c); }
             R = Build(false, mat); L = Build(true, mat);
+            this.mat = mat;
+            magSize = gunId == "pistol" ? new Vector3(.024f, .1f, .032f) : gunId == "sniper" ? new Vector3(.032f, .085f, .07f) : new Vector3(.03f, .13f, .06f);
+            if (gunId != "shotgun")
+            {
+                freshMag = Part(L.wrist, cubeMesh(), mat, new Vector3(0, -.045f, .085f), Quaternion.Euler(-15, 0, 0), magSize);
+                freshMag.gameObject.SetActive(false);
+            }
 
             // poses per weapon (gun space: sight line y = 0, muzzle +Z, grip near z = 0)
             switch (gunId)
@@ -170,6 +183,25 @@ namespace TorchTag
         }
         static float Ease(float k) { k = Mathf.Clamp01(k); return k * k * (3 - 2 * k); }
 
+        void DropMag()
+        {
+            var go = new GameObject("dropMag"); go.layer = holder.gameObject.layer;
+            go.AddComponent<MeshFilter>().sharedMesh = cubeMesh();
+            var r = go.AddComponent<MeshRenderer>(); r.sharedMaterial = mat; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            go.transform.position = holder.TransformPoint(magPose.p + new Vector3(0, -.08f, 0));
+            go.transform.rotation = holder.rotation; go.transform.localScale = magSize;
+            drops.Add(new Drop { t = go.transform, v = holder.TransformVector(new Vector3(-.15f, -.6f, .1f)), w = new Vector3(Random.Range(-300, 300), Random.Range(-200, 200), Random.Range(-400, 400)), life = 1.1f });
+        }
+        void TickDrops(float dt)
+        {
+            for (int i = drops.Count - 1; i >= 0; i--)
+            {
+                var d = drops[i]; d.life -= dt;
+                if (d.life <= 0 || !d.t) { if (d.t) Object.Destroy(d.t.gameObject); drops.RemoveAt(i); continue; }
+                d.v += Vector3.down * 9.8f * dt; d.t.position += d.v * dt; d.t.Rotate(d.w * dt, Space.Self);
+            }
+        }
+
         public void Show(bool on)
         {
             if (R.wrist.gameObject.activeSelf == on) return;
@@ -181,6 +213,16 @@ namespace TorchTag
         public void Tick(float dt, float reloadK, out float magDrop)
         {
             magDrop = 0;
+            TickDrops(dt);
+            if (freshMag) freshMag.gameObject.SetActive(reloadK >= .5f && reloadK < .78f);
+            if (reloadK >= 0)
+            {
+                // the old magazine falls out as the hand pulls it (shotguns load shells instead)
+                if (lastReload < .28f && reloadK >= .28f && id != "shotgun") DropMag();
+                if (lastReload < .8f && reloadK >= .8f) Sfx.I?.Play("pickup", .6f, 1.3f);                 // slap it home
+                if (lastReload < .88f && reloadK >= .88f && id != "shotgun") Sfx.I?.Play("rack", .75f);    // slide / charging handle
+            }
+            lastReload = reloadK;
             trigger = Mathf.Max(0, trigger - dt * 11);
             float pull = trigger > .6f ? 1 : trigger / .6f;
 

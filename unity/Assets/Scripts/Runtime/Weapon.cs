@@ -34,7 +34,7 @@ namespace TorchTag
         float cool, reloadT, swapT, flashT, bloom;
         Vector3 kickPos, kickVel; Vector3 kickRot, kickRotVel;
         Quaternion lastCamRot; Vector2 sway, swayVel;
-        float bob, breath;
+        float bob, breath, climb;
         int fireFinger = -1, aimFinger = -1;
         bool preview; float pvYaw = 200, pvPitch = 12, pvAuto = 1; int pvFinger = -1; Vector2 pvLast;
         static readonly int TintId = Shader.PropertyToID("_TintColor"), ColorId = Shader.PropertyToID("_Color");
@@ -227,8 +227,9 @@ namespace TorchTag
             TT.Vibrate(s.id == "rifle" ? 18 : s.id == "pistol" ? 22 : 45);
             // recoil spring kick
             float k = s.kick * (1 - Aim * .45f);
-            kickVel += new Vector3(Random.Range(-.04f, .04f), .05f, -.9f) * k;
-            kickRotVel += new Vector3(-28 * k, Random.Range(-6f, 6f) * k, Random.Range(-5f, 5f) * k);
+            kickVel += new Vector3(Random.Range(-.06f, .06f), .08f, -1.35f) * k;
+            kickRotVel += new Vector3(-38 * k, Random.Range(-8f, 8f) * k, Random.Range(-9f, 9f) * k);
+            climb = Mathf.Min(climb + k * (s.auto ? 1.1f : 2.2f), 9);     // the muzzle walks up under sustained fire
             gun.hands?.Shot();
             flashT = .05f; gun.flash.localRotation = Quaternion.Euler(0, 0, Random.Range(0, 360f));
             if (gun.slide) gun.slide.localPosition = gun.slide0 + new Vector3(0, 0, .03f) / Mathf.Max(.001f, gun.m.scale);
@@ -320,6 +321,11 @@ namespace TorchTag
             kickVel += (-kickPos * 260 - kickVel * 22) * dt; kickPos += kickVel * dt;
             kickRotVel += (-kickRot * 240 - kickRotVel * 20) * dt; kickRot += kickRotVel * dt;
             if (gun.slide) gun.slide.localPosition = Vector3.Lerp(gun.slide.localPosition, gun.slide0, dt * 22);
+            if (gun.slide && reloadT > 0)
+            {
+                float rt = 1 - reloadT / gun.s.reload;
+                if (rt > .86f && rt < .96f) gun.slide.localPosition = gun.slide0 + new Vector3(0, 0, -.03f) / Mathf.Max(.001f, gun.m.scale) * Mathf.Sin((rt - .86f) / .1f * Mathf.PI);
+            }
 
             // sway: the gun lags behind quick turns of the phone
             var cr = cam.transform.rotation; var dq = Quaternion.Inverse(lastCamRot) * cr; lastCamRot = cr;
@@ -362,7 +368,8 @@ namespace TorchTag
             basePos += new Vector3(Mathf.Sin(bob) * bobAmt, Mathf.Abs(Mathf.Cos(bob)) * bobAmt, 0);
             basePos += kickPos * .03f + new Vector3(0, -.09f * rk - .25f * sw, -.02f * rk);
             gun.holder.localPosition = basePos + new Vector3(sway.x * .0035f, sway.y * .0035f, 0);
-            gun.holder.localRotation = Quaternion.Euler(kickRot.x * .4f + rk * 18 + sw * 40, kickRot.y * .4f + sway.x * .6f, kickRot.z * .4f - rk * 28 + sway.x * 1.4f);
+            climb = Mathf.MoveTowards(climb, 0, dt * (Firing ? 3 : 14));
+            gun.holder.localRotation = Quaternion.Euler(kickRot.x * .4f - climb + rk * 18 + sw * 40, kickRot.y * .4f + sway.x * .6f, kickRot.z * .4f - rk * 28 + sway.x * 1.4f);
             gun.pivot.localPosition = Vector3.zero;
 
             // muzzle flash

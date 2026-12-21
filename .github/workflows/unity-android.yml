@@ -81,7 +81,7 @@ jobs:
           buildsPath: build
           buildMethod: TorchTag.EditorTools.Builder.Build
           versioning: Custom
-          version: 0.3.${{ github.run_number }}
+          version: 0.4.${{ github.run_number }}
           androidVersionCode: ${{ github.run_number }}
           allowDirtyBuild: true
           customParameters: -ttKeyPass ${{ env.TT_KEY_PASS }}
@@ -104,11 +104,11 @@ jobs:
       - name: Publish APK as a release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: apk-0.3.${{ github.run_number }}
-          name: Torch Tag APK 0.3.${{ github.run_number }}
+          tag_name: apk-0.4.${{ github.run_number }}
+          name: Room Wars APK 0.4.${{ github.run_number }}
           target_commitish: ${{ github.sha }}
           body: |
-            Android test build of the native Torch Tag app (Unity + ARCore), ${{ steps.apk.outputs.size }} MB.
+            Android test build of Room Wars (Unity + ARCore), ${{ steps.apk.outputs.size }} MB.
             Install: download TorchTag.apk on the phone, open it, allow installs from this source.
           files: TorchTag.apk
           make_latest: true
