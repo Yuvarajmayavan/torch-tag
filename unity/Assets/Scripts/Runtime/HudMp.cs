@@ -162,7 +162,10 @@ namespace TorchTag
                     roomBtns[i].transform.parent.gameObject.SetActive(on);
                     if (on) { var r = shownRooms[i]; roomBtns[i].text = r.name + "  ·  " + r.players + (r.players == 1 ? " PLAYER" : " PLAYERS") + "  ·  " + (r.mode == 1 ? "TEAMS" : "FREE FOR ALL"); }
                 }
-                mpStatus.text = !string.IsNullOrEmpty(mp.Status) ? mp.Status : shownRooms.Count == 0 ? "LOOKING FOR GAMES...  ASK YOUR FRIEND TO HOST, OR JOIN WITH THEIR NUMBER" : "";
+                { var myIp = Net.Wire.LocalIPv4();
+                  mpStatus.text = !string.IsNullOrEmpty(mp.Status) ? mp.Status
+                    : string.IsNullOrEmpty(myIp) ? "THIS PHONE IS NOT ON WI-FI. JOIN THE SAME WI-FI OR HOTSPOT AS YOUR FRIENDS."
+                    : shownRooms.Count == 0 ? "LOOKING FOR GAMES...  ASK YOUR FRIEND TO HOST, OR JOIN WITH THEIR NUMBER   <size=22>(this phone: " + myIp + ")</size>" : ""; mpStatus.supportRichText = true; }
             }
             if (mpLobby.activeSelf)
             {

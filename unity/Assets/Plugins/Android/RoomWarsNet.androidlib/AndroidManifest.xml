@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Extra permissions for local multiplayer, merged into the app's manifest:
+     read Wi-Fi state, hold a multicast lock (Android drops broadcast "game here" packets without it),
+     and look up networks so the game can talk over Wi-Fi even when that Wi-Fi has no internet. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.yuvaraj.roomwars.net">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+</manifest>

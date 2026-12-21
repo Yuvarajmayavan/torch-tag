@@ -159,6 +159,7 @@ namespace TorchTag
         public void OpenBrowser()
         {
             Leave();
+            AndroidNet.Acquire();
             RefreshAddrs();
             disc = new Discovery(); disc.Start();
             phase = Phase.Browse;
@@ -168,6 +169,7 @@ namespace TorchTag
         public void Host()
         {
             Leave();
+            AndroidNet.Acquire();
             RefreshAddrs();
             role = Role.Host; phase = Phase.Lobby; myId = 0; mode = (byte)PlayerPrefs.GetInt("tt-mpmode", 0);
             players.Clear(); connToId.Clear(); nextId = 1;
@@ -189,6 +191,7 @@ namespace TorchTag
             var keepDisc = disc; disc = null;
             Leave();
             disc = keepDisc;
+            AndroidNet.Acquire();
             role = Role.Client; phase = Phase.Lobby; myId = 255; Aligned = false; AlignProgress = 0; samples = 0; yawSum = Vector2.zero; sampleT.Clear();
             players.Clear(); helloSent = false;
             client = new LanClient(); client.Connect(ip, port);
@@ -207,7 +210,7 @@ namespace TorchTag
             if (images) images.enabled = false;
             role = Role.None; phase = Phase.Off; Status = "";
         }
-        void OnDestroy() { Leave(); }
+        void OnDestroy() { Leave(); AndroidNet.Release(); }
         void OnApplicationQuit() { Leave(); }
 
         public void SetMode(byte m)
@@ -446,7 +449,7 @@ namespace TorchTag
                 bool wasIn = myId != 255;
                 Leave(); helloSent = false;
                 g.ToMenu();
-                g.Hud.Message(wasIn ? "The host closed the game or the Wi-Fi dropped." : "Couldn't reach that game. Make sure both phones are on the same Wi-Fi or hotspot.");
+                g.Hud.Message(wasIn ? "The host closed the game or the Wi-Fi dropped." : "Couldn't reach that game.\n\nBoth phones must be on the same Wi-Fi or hotspot. On the joining phone, try turning mobile data off, then join again.");
                 return;
             }
             Packet pk;

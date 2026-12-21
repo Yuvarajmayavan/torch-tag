@@ -163,6 +163,7 @@ namespace TorchTag
         {
             Time.timeScale = 1;
             if (Mp && Mp.Active) Mp.Leave();
+            AndroidNet.Release();
             if (Hud) Hud.SetMpMode(false);
             ClearArena();
             state = State.Menu;
