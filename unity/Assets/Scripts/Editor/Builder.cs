@@ -174,7 +174,7 @@ namespace TorchTag.EditorTools
             }
         }
 
-        struct Mats { public Material add, alpha, particle, shadow, glove; }
+        struct Mats { public Material add, alpha, particle, shadow, glove, gun; }
         static Material MatAsset(string name, string shader, string fallback)
         {
             string path = $"{Gen}/{name}.mat";
@@ -194,6 +194,7 @@ namespace TorchTag.EditorTools
                 particle = MatAsset("FxSmoke", "Legacy Shaders/Particles/Alpha Blended", "Particles/Alpha Blended"),
                 shadow = OptionalMat("ShadowCatcher", "TorchTag/ShadowCatcher"),
                 glove = Glove(),
+                gun = OptionalMat("GunPaint", "RoomWars/Gun"),
             };
         }
         static Material OptionalMat(string name, string shader)
@@ -314,7 +315,7 @@ namespace TorchTag.EditorTools
             gameGo.AddComponent<ViewSync>().Set(cam, view);
             var game = gameGo.AddComponent<Game>();
             game.cam = cam; game.viewCam = view; game.viewRoot = viewRoot.transform; game.sun = sun; game.session = session; game.floor = floor;
-            game.matAdd = mats.add; game.matAlpha = mats.alpha; game.matParticle = mats.particle; game.matGlove = mats.glove;
+            game.matAdd = mats.add; game.matAlpha = mats.alpha; game.matParticle = mats.particle; game.matGlove = mats.glove; game.matGun = mats.gun;
             game.matPoster = OptionalMat("Poster", "Unlit/Texture");
             game.font = AssetDatabase.LoadAssetAtPath<Font>("Assets/Fonts/ChakraPetch-Bold.ttf");
             game.fontSemi = AssetDatabase.LoadAssetAtPath<Font>("Assets/Fonts/ChakraPetch-SemiBold.ttf");

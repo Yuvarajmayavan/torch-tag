@@ -74,6 +74,7 @@ namespace TorchTag
         public string KilledBy = "";
         public readonly List<string> feed = new List<string>(); public float feedT;
         public string Winner = "";
+        public bool IWon { get; private set; }
         public string Code = "";
 
         Game g;
@@ -562,7 +563,7 @@ namespace TorchTag
             {
                 string how = zone == (sbyte)Zone.Weak ? " HEADSHOT " : " > ";
                 AddFeed(NameOf(shooter) + how + NameOf(target));
-                if (shooter == myId) { g.Hud.Banner("ELIMINATED", NameOf(target), 1.4f); Sfx.I.Play(zone == (sbyte)Zone.Weak ? "hm_head" : "hm_kill", 1); TT.Vibrate(40); }
+                if (shooter == myId) { Missions.Add("mpkill"); Progress.Add(30, 8); g.Hud.Banner("ELIMINATED", NameOf(target), 1.4f); Sfx.I.Play(zone == (sbyte)Zone.Weak ? "hm_head" : "hm_kill", 1); TT.Vibrate(40); }
                 Remote rm; if (remotes.TryGetValue(target, out rm)) Fx.I.Sparks(rm.HeadPos, Vector3.up, 24, ColorOf(target), 4);
             }
         }
@@ -574,6 +575,7 @@ namespace TorchTag
         {
             phase = Phase.Over; Winner = winner;
             bool won = winner.StartsWith(NameOf(myId) + " ") || (mode == 1 && Me != null && winner.StartsWith(Me.team == 0 ? "BLUE" : "RED"));
+            IWon = won;
             Sfx.I.Play(won ? "victory" : "defeat", 1);
             g.MpOver();
         }

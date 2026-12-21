@@ -23,6 +23,7 @@ namespace TorchTag
             public Light light;            // muzzle flash lights the hands, the gun and the robots for a moment
         }
         readonly List<Gun> guns = new List<Gun>();
+        ViewFx vfx;
         public int Cur { get; private set; }
         Gun G => guns[Cur];
         public WeaponStats Stats => G.s;
@@ -48,6 +49,7 @@ namespace TorchTag
         {
             g = game; cam = mainCam; root = viewRoot; mpb = new MaterialPropertyBlock();
             lastCamRot = cam.transform.rotation;
+            vfx = new GameObject("viewFx").AddComponent<ViewFx>(); vfx.Init(root, g.matGun, g.matParticle);
             var flashMatI = new Material(flashMat) { mainTexture = TT.Star };
             for (int i = 0; i < TT.Weapons.Length; i++)
             {
@@ -64,7 +66,7 @@ namespace TorchTag
                 gun.model.localRotation = Quaternion.Euler(0, m.rotY, 0);
                 gun.model.localScale = Vector3.one * m.scale;
                 gun.model.localPosition = m.offset;
-                if (m.fbx) FixColours(inst);
+                if (m.fbx) FixColours(inst, s.id);
                 foreach (var r in inst.GetComponentsInChildren<Renderer>()) { r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false; }
                 foreach (var c in inst.GetComponentsInChildren<Collider>()) Destroy(c);
                 gun.slide = FindDeep(inst.transform, "Slide"); if (gun.slide) gun.slide0 = gun.slide.localPosition;
@@ -102,30 +104,47 @@ namespace TorchTag
             if (guns.Count == 0) Debug.LogError("Torch Tag: no gun models");
         }
 
-        // Quaternius colours are linear (made for a linear renderer); this project renders in gamma space, so convert
-        // them once, and give the paint a soft satin sheen
-        static readonly Dictionary<Material, Material> fixedMats = new Dictionary<Material, Material>();
-        static void FixColours(GameObject inst)
+        // 0.6: every part of a Quaternius gun gets the Room Wars gun paint (studio reflections, rim light, grain) and
+        // can take a skin. Colours in the files are linear; this project renders in gamma, so they are converted.
+        class Part { public Material m; public Color col; public bool paint; }
+        readonly Dictionary<string, List<Part>> parts = new Dictionary<string, List<Part>>();
+        void FixColours(GameObject inst, string gunId)
         {
+            var list = new List<Part>(); parts[gunId] = list;
+            var map = new Dictionary<Material, Part>();
+            float darkest = 9; Material darkM = null;
             foreach (var r in inst.GetComponentsInChildren<Renderer>(true))
             {
                 var ms = r.sharedMaterials;
                 for (int i = 0; i < ms.Length; i++)
                 {
                     var src = ms[i]; if (!src) continue;
-                    if (!fixedMats.TryGetValue(src, out var dst))
+                    if (!map.TryGetValue(src, out var p))
                     {
-                        dst = new Material(src);
-                        if (dst.HasProperty("_Color")) { var c = dst.color; dst.color = new Color(Mathf.Pow(c.r, 1 / 2.2f), Mathf.Pow(c.g, 1 / 2.2f), Mathf.Pow(c.b, 1 / 2.2f), 1); }
-                        if (dst.HasProperty("_Glossiness")) dst.SetFloat("_Glossiness", .42f);
-                        if (dst.HasProperty("_Metallic")) dst.SetFloat("_Metallic", .15f);
-                        fixedMats[src] = dst;
+                        var c = src.HasProperty("_Color") ? src.color : Color.grey;
+                        c = new Color(Mathf.Pow(c.r, 1 / 2.2f), Mathf.Pow(c.g, 1 / 2.2f), Mathf.Pow(c.b, 1 / 2.2f), 1);
+                        var dst = g.matGun ? new Material(g.matGun) : new Material(src);
+                        dst.color = c;
+                        p = new Part { m = dst, col = c, paint = !src.name.Contains("Glass") };
+                        map[src] = p; list.Add(p);
+                        float lum = c.r * .3f + c.g * .59f + c.b * .11f;
+                        if (lum < darkest && !src.name.Contains("Glass")) { darkest = lum; darkM = src; }
                     }
-                    ms[i] = dst;
+                    ms[i] = p.m;
                 }
                 r.sharedMaterials = ms;
             }
+            // the darkest part (barrel, bolt, trigger) stays bare metal; the rest takes the skin
+            if (darkM && map.Count > 1) map[darkM].paint = false;
+            ApplySkin(gunId);
         }
+        public void ApplySkin(string gunId)
+        {
+            if (!g.matGun || !parts.TryGetValue(gunId, out var list)) return;
+            int k = Skins.Of(gunId);
+            foreach (var p in list) Skins.Apply(p.m, p.col, p.paint, k);
+        }
+        public string IdOf(int i) => guns[(i % guns.Count + guns.Count) % guns.Count].s.id;
 
         static Transform FindDeep(Transform t, string n)
         {
@@ -294,7 +313,7 @@ namespace TorchTag
         void Shoot(Gun gun)
         {
             var s = gun.s;
-            gun.ammo--; cool = s.rate; bloom = Mathf.Min(1, bloom + (s.auto ? .12f : .35f));
+            gun.ammo--; cool = s.rate; Missions.Add("shots"); bloom = Mathf.Min(1, bloom + (s.auto ? .12f : .35f));
             Sfx.I.PlayVar("g_" + s.Snd, 3, 1, .05f);
             TT.Vibrate((long)Mathf.Clamp(12 + s.kick * 20, 14, 70));      // a felt thump: bigger guns kick the phone harder
             // recoil spring kick
@@ -303,6 +322,13 @@ namespace TorchTag
             kickRotVel += new Vector3(-38 * k, Random.Range(-8f, 8f) * k, Random.Range(-9f, 9f) * k);
             climb = Mathf.Min(climb + k * (s.auto ? 1.1f : 2.2f), 9);     // the muzzle walks up under sustained fire
             gun.hands?.Shot(); gun.arms?.Shot();
+            // brass out of the port (not revolvers or the shotgun, whose shell comes out on the pump), smoke at the muzzle
+            if (vfx)
+            {
+                var port = root.InverseTransformPoint(gun.holder.TransformPoint(new Vector3(.018f, -.02f, s.cls == "pistol" ? .03f : .07f)));
+                var muz = root.InverseTransformPoint(gun.holder.TransformPoint(gun.m.muzzle));
+                vfx.Shot(port, muz, s.id != "magnum" && s.cls != "shotgun", s.cls == "shotgun" || s.cls == "sniper", s.id == "spectre");
+            }
             flashT = .05f; gun.flash.localRotation = Quaternion.Euler(0, 0, Random.Range(0, 360f));
             if (gun.slide) gun.slide.localPosition = gun.slide0 + new Vector3(0, 0, .03f) / Mathf.Max(.001f, gun.m.scale);
 

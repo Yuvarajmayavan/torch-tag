@@ -125,7 +125,7 @@ namespace TorchTag
             chipBadge.color = col; chipBadgeIn.color = col; chipBadgeIn.rectTransform.localRotation = Quaternion.Euler(0, 0, 45 + Badge * 15);
             chipName.text = Mp.MyName;
             int best = PlayerPrefs.GetInt("tt-best", 0);
-            chipInfo.text = best > 0 ? "BEST SCORE " + TT.Commas(best) + "  ·  TAP TO EDIT" : "TAP TO EDIT";
+            chipInfo.text = "LEVEL " + Progress.Level + (best > 0 ? "  ·  BEST " + TT.Commas(best) : "");
         }
 
         void RefreshProfile()

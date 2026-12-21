@@ -115,9 +115,6 @@ namespace TorchTag
             top.rectTransform.anchorMin = new Vector2(0, 1); top.rectTransform.anchorMax = new Vector2(1, 1); top.rectTransform.pivot = new Vector2(.5f, 1);
             top.rectTransform.sizeDelta = new Vector2(0, 150); top.rectTransform.anchoredPosition = Vector2.zero;
             Img(top.transform, "line", TT.SWhite, new Color(1, 1, 1, .08f), new Vector2(0, 0), new Vector2(1, 0), Vector2.zero, Vector2.zero).rectTransform.sizeDelta = new Vector2(0, 2);
-            var logoTex = Resources.Load<Texture2D>("rw_logo");
-            if (logoTex) { var lg = Img(menu.transform, "logo", TT.Spr(logoTex), Color.white, new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(0, -75), new Vector2(380, 96)); lg.preserveAspect = true; }
-            else Label(menu.transform, "ROOM WARS", 60, Color.white, new Vector2(.5f, 1), new Vector2(0, -75), new Vector2(500, 90));
             BuildProfileChip(menu.transform);
             var set = Btn(menu.transform, "SETTINGS", new Vector2(1, 1), new Vector2(-170, -75), new Vector2(260, 84), () => ShowSettings(true));
             set.fontSize = 28;
@@ -126,7 +123,7 @@ namespace TorchTag
             var card = Img(menu.transform, "card", TT.SWhite, new Color(.02f, .04f, .06f, .6f), new Vector2(0, .5f), new Vector2(0, .5f), new Vector2(290, -40), new Vector2(460, 520));
             Img(card.transform, "accent", TT.SWhite, new Color(1f, .55f, .18f, .95f), new Vector2(0, 1), new Vector2(1, 1), Vector2.zero, Vector2.zero).rectTransform.sizeDelta = new Vector2(0, 5);
             Label(card.transform, "ARMORY", 22, new Color(1, 1, 1, .45f), new Vector2(.5f, 1), new Vector2(-150, -40), new Vector2(120, 30), TextAnchor.MiddleLeft, true);
-            menuCount = Label(card.transform, "", 22, new Color(1, 1, 1, .45f), new Vector2(.5f, 1), new Vector2(150, -40), new Vector2(120, 30), TextAnchor.MiddleRight, true);
+            menuCount = Label(card.transform, "", 22, new Color(1, 1, 1, .6f), new Vector2(.5f, 0), new Vector2(0, 55), new Vector2(90, 30), TextAnchor.MiddleCenter, true);
             menuType = Label(card.transform, "", 24, Cyan, new Vector2(.5f, 1), new Vector2(0, -88), new Vector2(400, 34), TextAnchor.MiddleLeft, true);
             menuGun = Label(card.transform, "", 58, Color.white, new Vector2(.5f, 1), new Vector2(0, -140), new Vector2(400, 70), TextAnchor.MiddleLeft);
             string[] names = { "DAMAGE", "FIRE RATE", "MAGAZINE", "RANGE" };
@@ -139,8 +136,8 @@ namespace TorchTag
                 fill.type = Image.Type.Filled; fill.fillMethod = Image.FillMethod.Horizontal; fill.fillAmount = 0;
                 statFill[i] = fill;
             }
-            Btn(card.transform, "<", new Vector2(.5f, 0), new Vector2(-110, 55), new Vector2(180, 74), () => { g.Weapon.PreviewStep(-1); RefreshMenu(); }).fontSize = 40;
-            Btn(card.transform, ">", new Vector2(.5f, 0), new Vector2(110, 55), new Vector2(180, 74), () => { g.Weapon.PreviewStep(1); RefreshMenu(); }).fontSize = 40;
+            Btn(card.transform, "<", new Vector2(.5f, 0), new Vector2(-125, 55), new Vector2(150, 74), () => { g.Weapon.PreviewStep(-1); RefreshMenu(); }).fontSize = 40;
+            Btn(card.transform, ">", new Vector2(.5f, 0), new Vector2(125, 55), new Vector2(150, 74), () => { g.Weapon.PreviewStep(1); RefreshMenu(); }).fontSize = 40;
 
             // mode picker and PLAY, right
             for (int i = 0; i < 3; i++)
@@ -162,6 +159,7 @@ namespace TorchTag
             playSub = Label(playT.transform.parent, "", 20, new Color(.08f, .04f, .02f, .75f), c, new Vector2(0, -42), new Vector2(520, 28), TextAnchor.MiddleCenter, true);
             Destroy(playSub.GetComponent<Shadow>());
             menuBest = Label(menu.transform, "", 24, Dim, new Vector2(0, 0), new Vector2(290, 70), new Vector2(460, 34), TextAnchor.MiddleCenter, true);
+            BuildMeta(menu.transform, card.rectTransform);
             BuildSettings();
         }
         public void RefreshMenu()
@@ -186,6 +184,7 @@ namespace TorchTag
             }
             playSub.text = ModeSubs[mode];
             RefreshChip();
+            RefreshMeta(); if (skinStrip && skinStrip.activeSelf) RefreshSkins();
         }
 
         void BuildScan()
@@ -287,6 +286,7 @@ namespace TorchTag
             if (which == "menu") RefreshMenu();
             if (which == "play") ApplyControls();
             if (settings && which != "menu") settings.SetActive(false);
+            if (missionsPanel && which != "menu") missionsPanel.SetActive(false);
             ShowMp(which);
             ShowFront(which);
         }
@@ -377,6 +377,7 @@ namespace TorchTag
         {
             TickFront();
             float udt = Time.unscaledDeltaTime;
+            TickMeta(udt);
             for (int i = fading.Count - 1; i >= 0; i--)
             {
                 var cg = fading[i]; if (!cg) { fading.RemoveAt(i); continue; }

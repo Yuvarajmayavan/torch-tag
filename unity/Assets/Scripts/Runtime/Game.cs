@@ -26,7 +26,7 @@ namespace TorchTag
         public RobotAsset[] robots;
         public GunModel[] guns;
         public GameObject armsPrefab;
-        public Material matAdd, matAlpha, matParticle, matGlove, matPoster;
+        public Material matAdd, matAlpha, matParticle, matGlove, matPoster, matGun;
         public Font font, fontSemi;
 
         public Hud Hud { get; private set; }
@@ -46,6 +46,7 @@ namespace TorchTag
         public float CamSpeed { get; private set; }
         public readonly List<Enemy> Enemies = new List<Enemy>();
         public int EnemyCount { get { int n = 0; foreach (var e in Enemies) if (e.alive) n++; return n; } }
+        int runKills, runHeads;
         int wave; Queue<RobotType> toSpawn = new Queue<RobotType>();
         float spawnT, comboT, waveGap, startT, heartbeatT;
         Vector3 lastCamPos;
@@ -172,6 +173,7 @@ namespace TorchTag
             Weapon.RefillAll(); Weapon.ClearInput();
             Hp = HpMax; Score = 0; Combo = 1; wave = 0;
             bestAtStart = PlayerPrefs.GetInt("tt-best", 0);
+            runKills = runHeads = 0;
             Hud.SetScore(0, 1);
             if (floor.Ready && !floor.Fallback) { BeginPlay(); return; }
             state = State.Scan;
@@ -230,6 +232,7 @@ namespace TorchTag
         }
         public void MpOver()
         {
+            { int lb = Progress.Level; Progress.Add(150, 40); if (Mp.IWon) Missions.Add("mpwin"); Hud.Rewards(150, 40, Progress.Level > lb); }
             state = State.MpMenu; Weapon.ClearInput(); Weapon.SetPreview(true);
             Hud.SetMpMode(false);
             Hud.MpResults(Mp);
@@ -262,6 +265,12 @@ namespace TorchTag
             bool best = !Training && Score > bestAtStart;
             if (best) PlayerPrefs.SetInt("tt-best", Score);
             PlayerPrefs.Save();
+            // rewards: XP from score and waves, coins from robots destroyed
+            int xp = (Score / 10 + wave * 40) / (Training ? 3 : 1), coins = runKills * 5 + runHeads * 3;
+            int lvlBefore = Progress.Level;
+            Progress.Add(xp, coins);
+            if (!Training) { Missions.Add("games"); Missions.Best("wave", wave); Missions.Best("score", Score); }
+            Hud.Rewards(xp, coins, Progress.Level > lvlBefore);
             Sfx.I.Play(won ? "victory" : "defeat", 1);
             Sfx.I.Music("calm");
             Hud.Over(won ? "DONE" : "DOWN", Score, wave, best, Training);
@@ -406,6 +415,8 @@ namespace TorchTag
             int pts = Mathf.RoundToInt(e.T.score * Combo * (weak ? 1.5f : 1));
             Score += pts;
             Hud.SetScore(Score, Combo);
+            runKills++; if (weak) runHeads++;
+            Missions.Add("kills"); if (weak) Missions.Add("heads");
             Sfx.I.Play(weak ? "hm_head" : "hm_kill", .9f);
             TT.Vibrate(e.T.big ? 60 : 30);
         }
