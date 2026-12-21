@@ -387,14 +387,19 @@ namespace TorchTag
                 // another player: the host checks it and keeps the score
                 if (!g.Mp.CanHit(hb.player)) return 0;
                 g.Mp.LocalHit(hb.player, hb.zone, s.damage, hit.point);
+                g.Hud.DamageNumber(hit.point, s.damage * TT.ZoneMul(hb.zone), hb.zone == Zone.Weak);
                 Sfx.I.Play("hm_hit", .55f, Random.Range(.95f, 1.05f));
                 return hb.zone == Zone.Weak ? 2 : 1;
             }
             if (hb && hb.enemy != null && hb.enemy.alive)
             {
                 var e = hb.enemy;
+                // co-op: puppets tell the host; the host remembers who hit last (for the kill credit)
+                if (e.puppet) g.Coop.LocalHit(e, hb.zone, s.damage);
+                else if (g.Coop.On) { e.lastHitBy = g.Mp.myId; e.lastWeak = hb.zone == Zone.Weak; }
                 if (hb.zone == Zone.Shield)
                 {
+                    g.Hud.DamageNumber(hit.point, s.damage, false, true);
                     Fx.I.Sparks(hit.point, hit.normal, 8, new Color(.45f, .8f, 1f), 3, .04f);
                     Fx.I.Flash(hit.point, .05f, .35f, new Color(.4f, .8f, 1f), .12f);
                     Sfx.I.PlayAt("shield", hit.point, .45f, 1.3f);
@@ -409,6 +414,7 @@ namespace TorchTag
                 Fx.I.Sparks(p, n, hb.zone == Zone.Weak ? 14 : 8, hb.zone == Zone.Weak ? new Color(1, .75f, .3f) : new Color(1, .85f, .6f), 3.5f, .04f);
                 Fx.I.Flash(p, .04f, .22f, new Color(1, .7f, .35f), .07f);
                 Sfx.I.PlayAt("metal" + Random.Range(1, 4), p, .55f, Random.Range(.92f, 1.08f));
+                g.Hud.DamageNumber(p, s.damage * TT.ZoneMul(hb.zone), hb.zone == Zone.Weak);
                 bool wasAlive = e.alive;
                 e.Damage(s.damage, hb.zone, p, g);
                 if (wasAlive && !e.alive) { g.OnKill(e, hb.zone == Zone.Weak); return 3; }

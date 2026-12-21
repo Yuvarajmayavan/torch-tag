@@ -110,6 +110,12 @@ namespace TorchTag
             aIdle = "Idle", aMove = "Walk", aAttack = "AttackAuto", aHit = "Hit", aDie = "TurnOff"
         };
 
+        // every robot type by number (multiplayer sends the number); keep the order: phones on other versions read it
+        public static readonly RobotType[] RobotTypes = { Drone, Wasp, Walker, Brute, Titan };
+        public static int RobotIndex(RobotType t) { for (int i = 0; i < RobotTypes.Length; i++) if (RobotTypes[i] == t) return i; return 2; }
+        // player health everywhere (0.9: 30% more than the old 100)
+        public const float MaxHp = 130;
+
         public static RobotType[] WaveList(int n, bool training)
         {
             var L = new System.Collections.Generic.List<RobotType>();

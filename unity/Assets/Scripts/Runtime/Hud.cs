@@ -46,7 +46,7 @@ namespace TorchTag
             Img(scope.transform, "dot", TT.SGlow, Red, new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(14, 14)).raycastTarget = false;
             scope.SetActive(false);
 
-            BuildPlay(); BuildMenu(); BuildUpdate(); BuildScan(); BuildPause(); BuildOver(); BuildMp(); BuildFront();
+            BuildPlay(); BuildMenu(); BuildUpdate(); BuildScan(); BuildPause(); BuildOver(); BuildMp(); BuildDamage(); BuildFront();
             profile.transform.SetAsLastSibling(); loading.transform.SetAsLastSibling();
             msg = Panel("msg", new Color(0, 0, 0, .75f)); msgText = Label(msg.transform, "", 40, Color.white, new Vector2(.5f, .5f), new Vector2(0, 40), new Vector2(1400, 300));
             Btn(msg.transform, "OK", new Vector2(.5f, .5f), new Vector2(0, -150), new Vector2(360, 110), () => msg.SetActive(false), true);
@@ -329,6 +329,7 @@ namespace TorchTag
         {
             var w = game.Weapon;
             TickControls(dt, w);
+            TickDamage(dt, game.Cam);
             // crosshair opens with spread, hides while aiming (sniper shows the scope)
             float gap = 14 + w.Spread * 1400;
             bool scoped = w.Stats != null && w.Stats.scope && w.Aim > .8f;

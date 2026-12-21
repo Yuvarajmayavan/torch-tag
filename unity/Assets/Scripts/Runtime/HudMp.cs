@@ -58,7 +58,7 @@ namespace TorchTag
             lobbyTitle = Label(mpLobby.transform, "", 64, Color.white, new Vector2(0, 1), new Vector2(520, -95), new Vector2(900, 90), TextAnchor.MiddleLeft);
             lobbyList = Label(mpLobby.transform, "", 34, Color.white, new Vector2(0, 1), new Vector2(520, -360), new Vector2(900, 420), TextAnchor.UpperLeft, true);
             lobbyList.supportRichText = true;
-            modeBtn = Btn(mpLobby.transform, "", new Vector2(0, 0), new Vector2(300, 300), new Vector2(400, 100), () => g.Mp.SetMode((byte)(g.Mp.mode == 0 ? 1 : 0)));
+            modeBtn = Btn(mpLobby.transform, "", new Vector2(0, 0), new Vector2(300, 300), new Vector2(400, 100), () => g.Mp.SetMode((byte)((g.Mp.mode + 1) % 3)));
             modeBtn.fontSize = 30; modeGo = modeBtn.transform.parent.gameObject;
             startBtn = Btn(mpLobby.transform, "START", new Vector2(0, 0), new Vector2(300, 170), new Vector2(400, 120), () => g.Mp.StartMatch(), true);
             startGo = startBtn.transform.parent.gameObject;
@@ -86,7 +86,7 @@ namespace TorchTag
             mpFight = Panel("mpfight", new Color(0, 0, 0, 0));
             mpTop = Label(mpFight.transform, "", 46, Color.white, new Vector2(.5f, 1), new Vector2(0, -60), new Vector2(1200, 64));
             mpTop.supportRichText = true;
-            mpTime = Label(mpFight.transform, "", 26, Dim, new Vector2(.5f, 1), new Vector2(0, -112), new Vector2(400, 36), TextAnchor.MiddleCenter, true);
+            mpTime = Label(mpFight.transform, "", 26, Dim, new Vector2(.5f, 1), new Vector2(0, -112), new Vector2(760, 36), TextAnchor.MiddleCenter, true);
             mpFeed = Label(mpFight.transform, "", 26, Color.white, new Vector2(1, 1), new Vector2(-360, -230), new Vector2(620, 200), TextAnchor.UpperRight, true);
             for (int i = 0; i < 7; i++)
             {
@@ -183,7 +183,7 @@ namespace TorchTag
                 {
                     bool on = i < shownRooms.Count;
                     roomBtns[i].transform.parent.gameObject.SetActive(on);
-                    if (on) { var r = shownRooms[i]; roomBtns[i].text = r.name + "  ·  " + r.players + (r.players == 1 ? " PLAYER" : " PLAYERS") + "  ·  " + (r.mode == 1 ? "TEAMS" : "FREE FOR ALL"); }
+                    if (on) { var r = shownRooms[i]; roomBtns[i].text = r.name + "  ·  " + r.players + (r.players == 1 ? " PLAYER" : " PLAYERS") + "  ·  " + ModeName(r.mode); }
                 }
                 { var myIp = Net.Wire.LocalIPv4();
                   mpStatus.text = !string.IsNullOrEmpty(mp.Status) ? mp.Status
@@ -193,7 +193,7 @@ namespace TorchTag
             if (mpLobby.activeSelf)
             {
                 bool isHost = mp.role == Mp.Role.Host;
-                lobbyTitle.text = mp.mode == 1 ? "TEAMS" : "FREE FOR ALL";
+                lobbyTitle.text = ModeName(mp.mode);
                 var sb = new StringBuilder();
                 foreach (var p in mp.players.Values)
                 {
@@ -205,7 +205,7 @@ namespace TorchTag
                 if (mp.players.Count == 0) sb.Append(mp.Status);
                 lobbyList.text = sb.ToString();
                 modeGo.SetActive(isHost); startGo.SetActive(isHost); hostHint.gameObject.SetActive(isHost && mp.players.Count > 1);
-                modeBtn.text = mp.mode == 1 ? "MODE: TEAMS" : "MODE: FREE FOR ALL";
+                modeBtn.text = "MODE: " + ModeName(mp.mode);
                 bool allReady = true; foreach (var p in mp.players.Values) if (!p.aligned) allReady = false;
                 startBtn.text = mp.players.Count < 2 ? "START (SOLO TEST)" : allReady ? "START" : "START ANYWAY";
                 markerGo.SetActive(isHost);
@@ -244,6 +244,8 @@ namespace TorchTag
             var list = new List<Net.Player>(mp.players.Values);
             list.Sort((a, b) => b.kills != a.kills ? b.kills.CompareTo(a.kills) : a.deaths.CompareTo(b.deaths));
             var sb = new StringBuilder();
+            if (mp.mode == 2)
+                sb.Append("<color=#4de6ff>WAVE ").Append(g.Coop.Wave).Append(" / ").Append(Coop.Waves).Append("   ·   SQUAD SCORE ").Append(g.Coop.Score).Append("</color>\n\n");
             if (mp.mode == 1)
             {
                 int a = 0, b = 0; foreach (var p in list) { if (p.team == 0) a += p.kills; else b += p.kills; }
@@ -254,17 +256,26 @@ namespace TorchTag
             {
                 string col = mp.mode == 1 ? (p.team == 0 ? "#4db8ff" : "#ff5a50") : (p.id == mp.myId ? "#ffc84a" : "#ffffff");
                 sb.Append(rank++).Append(".  <color=").Append(col).Append(">").Append(p.name).Append("</color>     ")
-                  .Append(p.kills).Append(" KILLS  ·  ").Append(p.deaths).Append(" DEATHS\n");
+                  .Append(p.kills).Append(mp.mode == 2 ? " ROBOTS  ·  " : " KILLS  ·  ").Append(p.deaths).Append(" DEATHS\n");
             }
             overMpList.text = sb.ToString();
         }
+
+        static string ModeName(byte m) => m == 2 ? "SQUAD VS ROBOTS" : m == 1 ? "TEAMS" : "FREE FOR ALL";
 
         // every frame in a multiplayer match
         public void TickMp(float dt, Mp mp)
         {
             if (!mpFight.activeSelf) return;
             var me = mp.Me;
-            if (mp.mode == 1)
+            if (mp.mode == 2)
+            {
+                var c = g.Coop; int core = Mathf.CeilToInt(c.CoreHp / Coop.CoreMax * 100);
+                string cc = core > 50 ? "#4de6ff" : core > 25 ? "#ffc84a" : "#ff5a50";
+                mpTop.text = "WAVE " + Mathf.Max(1, c.Wave) + "/" + Coop.Waves + "   ·   <color=" + cc + ">CORE " + core + "%</color>   ·   SQUAD " + c.Score;
+                mpTime.text = c.RobotsLeft > 0 ? c.RobotsLeft + " ROBOTS LEFT  ·  YOU " + (me != null ? me.kills : 0) + " KILLS" : "NEXT WAVE INCOMING...";
+            }
+            else if (mp.mode == 1)
             {
                 int a = 0, b = 0; foreach (var p in mp.players.Values) { if (p.team == 0) a += p.kills; else b += p.kills; }
                 mpTop.text = "<color=#4db8ff>BLUE " + a + "</color>   –   <color=#ff5a50>" + b + " RED</color>";
@@ -275,7 +286,7 @@ namespace TorchTag
                 mpTop.text = "YOU " + (me != null ? me.kills : 0) + "   ·   BEST RIVAL " + best;
             }
             int s = Mathf.CeilToInt(mp.TimeLeft);
-            mpTime.text = (mp.mode == 1 ? "FIRST TEAM TO " : "FIRST TO ") + mp.Target + "  ·  " + (s / 60) + ":" + (s % 60).ToString("00");
+            if (mp.mode != 2) mpTime.text = (mp.mode == 1 ? "FIRST TEAM TO " : "FIRST TO ") + mp.Target + "  ·  " + (s / 60) + ":" + (s % 60).ToString("00");
             mpFeed.text = string.Join("\n", mp.feed.ToArray());
 
             bool dead = !mp.MeAlive && mp.Fighting;
@@ -297,7 +308,7 @@ namespace TorchTag
                 var col = mp.ColorOf(rm.id);
                 tagName[ti].text = p != null ? (p.alive ? p.name : p.name + "  DOWN") : "";
                 tagName[ti].color = p != null && p.alive ? col : Dim;
-                tagHp[ti].fillAmount = p != null ? p.hp / 100f : 0; tagHp[ti].color = col;
+                tagHp[ti].fillAmount = p != null ? p.hp / TT.MaxHp : 0; tagHp[ti].color = col;
                 ti++;
             }
             for (int i = ti; i < tags.Count; i++) tags[i].gameObject.SetActive(false);

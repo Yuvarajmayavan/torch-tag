@@ -62,6 +62,9 @@ namespace TorchTag
         public byte myId { get; private set; }
         public byte mode { get; private set; }               // 0 free-for-all, 1 teams
         public int Target => mode == 1 ? 20 : 10;
+        public bool IsCoop => mode == 2;                     // 2 = squad vs robots (co-op)
+        public Quaternion HostTurn => Q;
+        float RespawnDelay => mode == 2 ? 6 : 4;
         public float TimeLeft { get; private set; }
         public bool Aligned { get; private set; }
         public float AlignProgress { get; private set; }
@@ -108,7 +111,7 @@ namespace TorchTag
         }
         public static Color TeamColor(byte t) => t == 0 ? Blue : RedT;
         public Color ColorOf(byte id) { Player p; if (!players.TryGetValue(id, out p)) return Color.white; return mode == 1 ? TeamColor(p.team) : new Color(1f, .55f, .2f); }
-        public string NameOf(byte id) { Player p; return players.TryGetValue(id, out p) ? p.name : "?"; }
+        public string NameOf(byte id) { if (id == Coop.RobotId) return "ROBOT"; if (id == Coop.CoreId) return "CORE"; Player p; return players.TryGetValue(id, out p) ? p.name : "?"; }
 
         /* ---------- addresses (Android: read on the main thread through Java, cached for the network threads) ---------- */
         public static void RefreshAddrs()
@@ -202,6 +205,7 @@ namespace TorchTag
 
         public void Leave()
         {
+            if (g != null && g.Coop != null) g.Coop.Stop();
             if (client != null) { client.Send(Wire.Make(Msg.Bye, null)); client.Dispose(); client = null; }
             if (host != null) { host.SendAll(Wire.Make(Msg.Bye, null)); host.Dispose(); host = null; }
             if (disc != null) { disc.Dispose(); disc = null; }
@@ -228,10 +232,10 @@ namespace TorchTag
         public void StartMatch()
         {
             if (role != Role.Host || (phase != Phase.Lobby && phase != Phase.Over)) return;
-            foreach (var p in players.Values) { p.kills = p.deaths = 0; p.hp = 100; p.alive = true; }
+            foreach (var p in players.Values) { p.kills = p.deaths = 0; p.hp = TT.MaxHp; p.alive = true; }
             respawnAt.Clear();
             host.Open = false;
-            TimeLeft = 360;
+            TimeLeft = mode == 2 ? 3600 : 360;
             var m = Wire.Make(Msg.Start, w => { w.Write(mode); w.Write((byte)3); });
             host.SendAll(m);
             Broadcast(RosterMsg());
@@ -248,8 +252,9 @@ namespace TorchTag
         void BeginCountdown(float s)
         {
             phase = Phase.Countdown; countdown = s; Winner = ""; feed.Clear();
-            g.Hp = 100; KilledBy = "";
+            g.Hp = TT.MaxHp; KilledBy = "";
             g.MpFight();
+            if (mode == 2) g.Coop.Begin(role == Role.Host); else g.Coop.Stop();
         }
 
         /* ---------- per frame ---------- */
@@ -279,8 +284,8 @@ namespace TorchTag
             if (phase == Phase.Countdown)
             {
                 float before = countdown; countdown -= dt;
-                if (Mathf.CeilToInt(before) != Mathf.CeilToInt(countdown) && countdown > 0) { g.Hud.Banner(Mathf.CeilToInt(countdown).ToString(), mode == 1 ? "TEAMS · FIRST TO " + Target : "FREE FOR ALL · FIRST TO " + Target, .9f); Sfx.I.Play("tick", .9f); }
-                if (countdown <= 0) { phase = Phase.Fight; g.Hud.Banner("FIGHT", "", 1.2f); Sfx.I.Play("start", 1); }
+                if (Mathf.CeilToInt(before) != Mathf.CeilToInt(countdown) && countdown > 0) { g.Hud.Banner(Mathf.CeilToInt(countdown).ToString(), mode == 2 ? "SQUAD VS ROBOTS · DEFEND THE CORE" : mode == 1 ? "TEAMS · FIRST TO " + Target : "FREE FOR ALL · FIRST TO " + Target, .9f); Sfx.I.Play("tick", .9f); }
+                if (countdown <= 0) { phase = Phase.Fight; g.Hud.Banner(mode == 2 ? "DEFEND THE CORE" : "FIGHT", mode == 2 ? "10 WAVES · DON'T LET IT FALL" : "", 1.4f); Sfx.I.Play("start", 1); }
             }
             if (phase == Phase.Fight)
             {
@@ -290,7 +295,7 @@ namespace TorchTag
                     var due = new List<byte>();
                     foreach (var kv in respawnAt) if (Time.unscaledTime >= kv.Value) due.Add(kv.Key);
                     foreach (var id in due) { respawnAt.Remove(id); DoRespawn(id); }
-                    if (TimeLeft <= 0) EndMatch();
+                    if (TimeLeft <= 0 && mode != 2) EndMatch();
                 }
                 if (!MeAlive) RespawnIn = Mathf.Max(0, RespawnIn - dt);
             }
@@ -361,6 +366,12 @@ namespace TorchTag
                             HostHit(from, target, zone, dmg);
                             break;
                         }
+                    case Msg.RobotHit:
+                        {
+                            if (!connToId.TryGetValue(pk.from, out from)) break;
+                            if (phase == Phase.Fight && g.Coop.On) { Player sp; if (players.TryGetValue(from, out sp) && sp.alive) g.Coop.HostHit(from, r); }
+                            break;
+                        }
                     case Msg.Aligned:
                         {
                             if (!connToId.TryGetValue(pk.from, out from)) break;
@@ -378,7 +389,7 @@ namespace TorchTag
         // host only: check and apply a hit reported by a shooter (or by the host itself)
         void HostHit(byte shooter, byte target, sbyte zone, float dmg)
         {
-            if (phase != Phase.Fight || shooter == target) return;
+            if (phase != Phase.Fight || shooter == target || mode == 2) return;   // co-op: friends can't hurt each other
             Player s, t;
             if (!players.TryGetValue(shooter, out s) || !players.TryGetValue(target, out t)) return;
             if (!s.alive || !t.alive) return;
@@ -386,7 +397,7 @@ namespace TorchTag
             dmg = Mathf.Clamp(dmg, 0, 160) * TT.ZoneMul((Zone)zone);
             t.hp = Mathf.Max(0, t.hp - dmg);
             bool killed = t.hp <= 0;
-            if (killed) { t.alive = false; t.deaths++; s.kills++; respawnAt[target] = Time.unscaledTime + 4; }
+            if (killed) { t.alive = false; t.deaths++; s.kills++; respawnAt[target] = Time.unscaledTime + RespawnDelay; }
             var m = Wire.Make(Msg.Damage, w => { w.Write(target); w.Write(shooter); w.Write(zone); w.Write(t.hp); w.Write(killed); });
             host.SendAll(m);
             OnDamage(target, shooter, zone, t.hp, killed);
@@ -395,13 +406,14 @@ namespace TorchTag
         void DoRespawn(byte id)
         {
             Player p; if (!players.TryGetValue(id, out p)) return;
-            p.hp = 100; p.alive = true;
-            host.SendAll(Wire.Make(Msg.Respawn, w => { w.Write(id); w.Write(100f); }));
+            p.hp = TT.MaxHp; p.alive = true;
+            host.SendAll(Wire.Make(Msg.Respawn, w => { w.Write(id); w.Write(TT.MaxHp); }));
             OnRespawn(id);
             Broadcast(RosterMsg());
         }
         void CheckWin()
         {
+            if (mode == 2) return;                           // co-op ends by waves or the core
             if (mode == 1)
             {
                 int a = 0, b = 0; foreach (var p in players.Values) { if (p.team == 0) a += p.kills; else b += p.kills; }
@@ -473,7 +485,10 @@ namespace TorchTag
                             break;
                         }
                     case Msg.Respawn: { byte id = r.ReadByte(); float hp = r.ReadSingle(); Player p; if (players.TryGetValue(id, out p)) { p.hp = hp; p.alive = true; } OnRespawn(id); break; }
-                    case Msg.Start: { mode = r.ReadByte(); byte cd = r.ReadByte(); TimeLeft = 360; foreach (var p in players.Values) { p.kills = p.deaths = 0; p.hp = 100; p.alive = true; } BeginCountdown(cd); break; }
+                    case Msg.Start: { mode = r.ReadByte(); byte cd = r.ReadByte(); TimeLeft = mode == 2 ? 3600 : 360; foreach (var p in players.Values) { p.kills = p.deaths = 0; p.hp = TT.MaxHp; p.alive = true; } BeginCountdown(cd); break; }
+                    case Msg.Robots: g.Coop.ReadSnapshot(r); break;
+                    case Msg.Bolt: g.Coop.ReadBolt(r); break;
+                    case Msg.RobotDead: g.Coop.ReadDead(r); break;
                     case Msg.End: OnEnd(r.ReadString()); break;
                     case Msg.Score: { byte what = r.ReadByte(); if (what == 1) { phase = Phase.Lobby; g.MpLobby(); } break; }
                     case Msg.Bye:
@@ -559,7 +574,7 @@ namespace TorchTag
                 g.Hp = hp;
                 Remote s; Vector3 from = remotes.TryGetValue(shooter, out s) ? s.HeadPos : g.Cam.transform.position + g.Cam.transform.forward;
                 g.MpHurt(from, killed);
-                if (killed) { KilledBy = NameOf(shooter); RespawnIn = 4; }
+                if (killed) { KilledBy = NameOf(shooter); RespawnIn = RespawnDelay; }
             }
             if (shooter == myId) g.Hud.HitMarker(killed ? 2 : zone == (sbyte)Zone.Weak ? 1 : 0);
             if (killed)
@@ -572,15 +587,40 @@ namespace TorchTag
         }
         void OnRespawn(byte id)
         {
-            if (id == myId) { g.Hp = 100; KilledBy = ""; g.Weapon.RefillAll(); g.Hud.Banner("BACK IN", "", 1f); Sfx.I.Play("heal", .8f); }
+            if (id == myId) { g.Hp = TT.MaxHp; KilledBy = ""; g.Weapon.RefillAll(); g.Hud.Banner("BACK IN", "", 1f); Sfx.I.Play("heal", .8f); }
         }
         void OnEnd(string winner)
         {
             phase = Phase.Over; Winner = winner;
-            bool won = winner.StartsWith(NameOf(myId) + " ") || (mode == 1 && Me != null && winner.StartsWith(Me.team == 0 ? "BLUE" : "RED"));
+            if (mode == 2) g.Coop.Stop();
+            bool won = winner.StartsWith("SQUAD WINS") || winner.StartsWith(NameOf(myId) + " ") || (mode == 1 && Me != null && winner.StartsWith(Me.team == 0 ? "BLUE" : "RED"));
             IWon = won;
             Sfx.I.Play(won ? "victory" : "defeat", 1);
             g.MpOver();
+        }
+        /* ---------- co-op (squad vs robots) ---------- */
+        public void SendAllMsg(byte[] m) { if (host != null) host.SendAll(m); }
+        public void SendToHost(byte[] m) { if (client != null) client.Send(m); }
+        public void CreditKill(byte id) { Player p; if (players.TryGetValue(id, out p)) { p.kills++; Broadcast(RosterMsg()); } }
+        // host: a robot's bolt or blast hurt a player
+        public void HostRobotDamage(byte target, float dmg)
+        {
+            if (phase != Phase.Fight) return;
+            Player t; if (!players.TryGetValue(target, out t) || !t.alive) return;
+            t.hp = Mathf.Max(0, t.hp - dmg);
+            bool killed = t.hp <= 0;
+            if (killed) { t.alive = false; t.deaths++; respawnAt[target] = Time.unscaledTime + RespawnDelay; }
+            byte robot = Coop.RobotId; sbyte zone = 0;
+            host.SendAll(Wire.Make(Msg.Damage, w => { w.Write(target); w.Write(robot); w.Write(zone); w.Write(t.hp); w.Write(killed); }));
+            OnDamage(target, robot, zone, t.hp, killed);
+            if (killed) Broadcast(RosterMsg());
+        }
+        public void CoopEnd(bool won, int wave)
+        {
+            if (phase != Phase.Fight) return;
+            string win = won ? "SQUAD WINS · ALL " + Coop.Waves + " WAVES CLEARED" : "CORE DESTROYED · WAVE " + wave;
+            host.SendAll(Wire.Make(Msg.End, w => w.Write(win)));
+            OnEnd(win);
         }
         void AddFeed(string s) { feed.Add(s); if (feed.Count > 4) feed.RemoveAt(0); feedT = 3; }
 

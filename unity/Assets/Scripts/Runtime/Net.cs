@@ -29,11 +29,15 @@ namespace TorchTag.Net
         Aligned = 11,   // client -> host: lined up with the host's screen (bool)
         Score = 12,     // host -> all: target score, time left
         Bye = 13,
+        Robots = 14,    // host -> all (co-op): wave, core, score and every robot's place and state
+        RobotHit = 15,  // client -> host (co-op): robot id, zone, damage
+        Bolt = 16,      // host -> all (co-op): a robot's shot to draw
+        RobotDead = 17, // host -> all (co-op): robot id, killer, weak spot
     }
 
     public class Player
     {
-        public byte id; public string name = ""; public byte team; public short kills, deaths; public float hp = 100; public bool alive = true, aligned;
+        public byte id; public string name = ""; public byte team; public short kills, deaths; public float hp = 130; public bool alive = true, aligned;
     }
 
     // one received message: type + payload reader + who sent it (host side: the connection id)

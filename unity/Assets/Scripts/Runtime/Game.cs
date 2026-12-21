@@ -35,6 +35,7 @@ namespace TorchTag
         public Hud Hud { get; private set; }
         public Weapon Weapon { get; private set; }
         public Mp Mp { get; private set; }
+        public Coop Coop { get; private set; }
         public Camera Cam => cam;
         public Material ShadowMat, GlowMat, ShieldMat;
         Material boltMat;
@@ -42,8 +43,8 @@ namespace TorchTag
         enum State { Boot, Menu, Scan, Play, Paused, Over, MpMenu, Mp }
         State state = State.Boot;
         public bool Training { get; private set; }
-        public float Hp { get; set; } = 100;
-        public float HpMax => 100;
+        public float Hp { get; set; } = TT.MaxHp;
+        public float HpMax => TT.MaxHp;
         public int Score { get; private set; }
         public int Combo { get; private set; } = 1;
         public float CamSpeed { get; private set; }
@@ -79,6 +80,7 @@ namespace TorchTag
             Weapon.Select(PlayerPrefs.GetInt("tt-gun", 0), true);
             Mp = gameObject.AddComponent<Mp>();
             Mp.Init(this);
+            Coop = new Coop(this);
             Hud = gameObject.AddComponent<Hud>();
             Hud.Init(this, font, fontSemi);
 
@@ -322,6 +324,7 @@ namespace TorchTag
                     Weapon.Tick(dt, Mp.Fighting && Mp.MeAlive && !mpPaused);
                     Hud.Tick(dt, this);
                     Hud.TickMp(dt, Mp);
+                    if (Coop.On) Coop.Tick(dt);
                     break;
                 case State.Over:
                 case State.Paused:
@@ -338,15 +341,7 @@ namespace TorchTag
 
             comboT -= dt; if (comboT <= 0 && Combo > 1) { Combo = 1; }
 
-            // flying energy drink every 30-45 s: shoot it for fast reload
-            drinkT -= dt;
-            if (drinkT <= 0 && !drink && startT <= 0)
-            {
-                drinkT = UnityEngine.Random.Range(30f, 45f);
-                var f = cam.transform.forward; f.y = 0; if (f.sqrMagnitude < .01f) f = Vector3.forward; f.Normalize();
-                var at = eye + Quaternion.Euler(0, UnityEngine.Random.Range(-50f, 50f), 0) * f * UnityEngine.Random.Range(1.8f, 3f) + Vector3.up * UnityEngine.Random.Range(-.25f, .2f);
-                drink = EnergyDrink.Make(this, at);
-            }
+            if (startT <= 0) TickDrinks(dt);
 
             // spawning
             if (waveGap > 0)
@@ -430,6 +425,47 @@ namespace TorchTag
             if (t.boss) { Hud.Banner("TITAN", "AIM FOR THE GLOWING EYE", 2.6f); }
             return e;
         }
+        /* ---------- co-op helpers ---------- */
+        public int CoopWave { set { wave = value; } }
+        // host: a robot around the core, at fighting range, kept inside the room
+        public Enemy CoopSpawn(RobotType t, Vector3 center)
+        {
+            var a = Asset(t.model); if (a == null) return null;
+            var dir = Quaternion.Euler(0, UnityEngine.Random.Range(0f, 360f), 0) * Vector3.forward;
+            float dist = t.boss ? UnityEngine.Random.Range(9f, 12f) : UnityEngine.Random.Range(t.rMax, t.rMax + 3);
+            float room = floor.RoomDistance(center + Vector3.up * 1.2f, dir), rangeK = 1;
+            if (room < float.MaxValue) { float fit = Mathf.Max(1.8f, room - .45f); if (fit < dist) { dist = fit; rangeK = Mathf.Clamp(fit / Mathf.Max(1, t.rMax), .25f, 1); } }
+            var p = center + dir * dist;
+            p.y = t.fly ? floor.Y + UnityEngine.Random.Range(1.1f, 2.1f) : floor.Y;
+            var e = SpawnAt(t, p, a);
+            if (e != null) e.rangeK = rangeK;
+            return e;
+        }
+        // other phones: a robot that only follows the host's snapshots (it never dies on its own)
+        public Enemy CoopPuppet(RobotType t, Vector3 p, float yaw)
+        {
+            var a = Asset(t.model); if (a == null) return null;
+            int keep = wave; wave = 0;
+            var e = SpawnAt(t, p, a);
+            wave = keep;
+            if (e == null) return null;
+            e.puppet = true; e.hp = e.max = 1e9f;
+            e.root.transform.rotation = Quaternion.Euler(0, yaw, 0);
+            return e;
+        }
+        public void ClearRobots() { ClearArena(); }
+        // flying energy drink every 30-45 s: shoot it for fast reload (each phone has its own in co-op)
+        public void TickDrinks(float dt)
+        {
+            drinkT -= dt;
+            if (drinkT > 0 || drink) return;
+            drinkT = UnityEngine.Random.Range(30f, 45f);
+            var eye = cam.transform.position;
+            var f = cam.transform.forward; f.y = 0; if (f.sqrMagnitude < .01f) f = Vector3.forward; f.Normalize();
+            var at = eye + Quaternion.Euler(0, UnityEngine.Random.Range(-50f, 50f), 0) * f * UnityEngine.Random.Range(1.8f, 3f) + Vector3.up * UnityEngine.Random.Range(-.25f, .2f);
+            drink = EnergyDrink.Make(this, at);
+        }
+
         RobotAsset Asset(string model) { foreach (var r in robots) if (r != null && r.model == model) return r; return null; }
 
         /* ---------- combat ---------- */
@@ -448,6 +484,7 @@ namespace TorchTag
 
         public void DamagePlayer(float dmg, Vector3 from)
         {
+            if (Coop != null && Coop.On) { Coop.Blast(from, dmg); return; }
             if (state != State.Play) return;
             Hp -= dmg;
             Hud.Hurt();
@@ -458,6 +495,7 @@ namespace TorchTag
 
         public void FireBolt(Vector3 from, Vector3 at, float speed, float dmg, bool big)
         {
+            if (Coop != null && Coop.On && Coop.IsHost) Coop.SendBolt(from, at, speed, big);
             Bolt b = null; foreach (var x in bolts) if (!x.on) { b = x; break; }
             if (b == null) return;
             b.on = true; b.big = big; b.dmg = dmg; b.life = 3.5f; b.whoosh = false;
@@ -472,6 +510,8 @@ namespace TorchTag
             Fx.I.Flash(from, .1f, .5f, c, .1f);
         }
 
+        // co-op: bolts are checked against every player and the core (host), or only drawn (other phones: dmg 0)
+        public void TickBoltsCoop(float dt) => TickBolts(dt, cam.transform.position);
         void TickBolts(float dt, Vector3 eye)
         {
             var cq = cam.transform.rotation;
@@ -484,7 +524,12 @@ namespace TorchTag
                 // closest approach to the player's head this frame
                 var seg = p1 - p0; float tt = Mathf.Clamp01(Vector3.Dot(eye - p0, seg) / Mathf.Max(1e-5f, seg.sqrMagnitude));
                 float d = (p0 + seg * tt - eye).magnitude;
-                if (d < (b.big ? .4f : .3f)) { DamagePlayer(b.dmg, p0); Off(b); continue; }
+                if (Coop != null && Coop.On)
+                {
+                    if (b.dmg > 0 && Coop.BoltHits(p0, p1, b.big ? .4f : .3f, b.dmg)) { Off(b); continue; }
+                    if (b.dmg <= 0 && d < (b.big ? .4f : .3f)) { Off(b); continue; }   // drawn-only bolt reached this phone: the host sends the damage
+                }
+                else if (d < (b.big ? .4f : .3f)) { DamagePlayer(b.dmg, p0); Off(b); continue; }
                 if (!b.whoosh && d < 1.3f) { b.whoosh = true; Sfx.I.Play("bolt", .6f, UnityEngine.Random.Range(.9f, 1.1f)); }
                 if (p1.y < floor.Y) { Fx.I.Sparks(new Vector3(p1.x, floor.Y + .01f, p1.z), Vector3.up, 8, new Color(1, .3f, .3f), 2.5f, .04f); Off(b); continue; }
                 if (b.life <= 0) Off(b);

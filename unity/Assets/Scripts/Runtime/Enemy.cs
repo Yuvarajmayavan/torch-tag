@@ -24,6 +24,9 @@ namespace TorchTag
         public float shieldHp;
         public float rangeK = 1;      // < 1 in a small room: robots keep their distance inside it
         public GameObject shield;
+        // co-op multiplayer: the host runs the robots; other phones show "puppets" that follow the host's snapshots
+        public ushort netId; public bool puppet, deadSent, lastWeak; public byte lastHitBy;
+        Vector3 netPos; float netYaw; bool netHas;
         MeshRenderer shieldR;
         float shieldFlash;
         Renderer[] rends;
@@ -133,6 +136,7 @@ namespace TorchTag
             if (!alive) return 0;
             if (z == Zone.Shield)
             {
+                if (puppet) { shieldFlash = 1; return 0; }       // the host decides when a puppet's shield breaks
                 shieldHp -= dmg; shieldFlash = 1;
                 if (shieldHp <= 0)
                 {
@@ -340,6 +344,53 @@ namespace TorchTag
             // shadow stays on the floor; drones' shadows soften with height
             var sp = shadow.position; sp.y = floorY + .01f; shadow.position = sp;
             shadow.rotation = Quaternion.Euler(90, 0, 0);
+        }
+
+        /* ---------- co-op puppets ---------- */
+        public void SetNet(Vector3 p, float yaw) { if (!netHas) { root.transform.position = p; root.transform.rotation = Quaternion.Euler(0, yaw, 0); lastPos = p; } netPos = p; netYaw = yaw; netHas = true; }
+        public void NetDie(Game g) { if (alive) Die(g); }
+        public void NetAttack() { if (alive) { anim.Once(T.aAttack); flv -= T.big ? .6f : 1.2f; } }
+        public void SyncShield(bool on, Game g)
+        {
+            if (!alive) return;
+            if (on && !shield) AddShield(g);
+            else if (!on && shield)
+            {
+                foreach (var c in shield.GetComponentsInChildren<Collider>()) cols.Remove(c);
+                Object.Destroy(shield); shield = null;
+            }
+        }
+        // a puppet: glide to the host's position and turn, animate by its own speed, flinch when hit
+        public void TickPuppet(float dt, Vector3 eye, float floorY, Game g)
+        {
+            ph += dt;
+            anim.Tick(dt);
+            var tr = root.transform;
+            if (!alive) { TickDying(dt, floorY, g); return; }
+            if (spawnT < 1)
+            {
+                spawnT = Mathf.Min(1, spawnT + dt * 2.2f);
+                float k = 1 - Mathf.Pow(1 - spawnT, 3);
+                model.localScale = Vector3.one * T.scale * Mathf.Max(.001f, k);
+            }
+            var p = netHas ? Vector3.Lerp(tr.position, netPos, 1 - Mathf.Exp(-dt * 10)) : tr.position;
+            tr.position = p;
+            tr.rotation = Quaternion.Slerp(tr.rotation, Quaternion.Euler(0, netYaw, 0), 1 - Mathf.Exp(-dt * 8));
+            Vector3 iv = (p - lastPos) / Mathf.Max(dt, .001f); lastPos = p; iv.y = 0;
+            vel = Vector3.Lerp(vel, iv, Mathf.Min(1, dt * 8));
+            float spd = vel.magnitude;
+            flv += (-fl * 170 - flv * 15) * dt; fl += flv * dt;
+            if (!T.fly && !T.kamikaze)
+            {
+                bool running = T.run > 0 && spd > T.speed * 1.4f;
+                string want = spd > .18f ? (running ? T.aRun : T.aMove) : T.aIdle;
+                if (string.IsNullOrEmpty(want)) want = T.aMove;
+                anim.Base(want);
+                anim.SetSpeed(want != T.aIdle ? Mathf.Clamp(spd / (T.scale * (running ? T.run : T.walk)), .3f, 1.8f) : 1);
+                model.localRotation = Quaternion.Euler(-fl * 30, 0, 0);
+            }
+            else model.localRotation = Quaternion.Euler(-fl * 57, 0, Mathf.Sin(ph * 2.3f) * 3);
+            Dress(dt, eye, floorY);
         }
 
         void TickDying(float dt, float floorY, Game g)
