@@ -6,7 +6,7 @@ namespace TorchTag
 {
     public class EnergyDrink : MonoBehaviour
     {
-        const float Life = 14, Boost = 20;
+        const float Life = 14;
         static readonly Color Lime = new Color(.5f, 1f, .25f);
         Game g; Vector3 c0, drift; float t; bool done;
         Transform can, halo, wingL, wingR;
@@ -80,13 +80,13 @@ namespace TorchTag
         {
             if (done) return;
             done = true;
-            g.Weapon.BoostLeft = Boost;
+            g.Weapon.BoostLeft = Weapon.BoostTime;
             var p = transform.position;
             Fx.I.Flash(p, .1f, .6f, Lime, .25f);
             Fx.I.Sparks(p, Vector3.up, 18, Lime, 3, .04f);
             Sfx.I.PlayAt("heal", p, .9f, 1.25f);
             TT.Vibrate(35);
-            g.Hud.Banner("FAST RELOAD", "ENERGY DRINK · RELOAD x2 FOR 20 S", 1.6f);
+            g.Hud.Banner("FAST RELOAD", "ENERGY DRINK · RELOAD x" + Weapon.BoostRate.ToString("0.#") + " FOR " + Mathf.RoundToInt(Weapon.BoostTime) + " S", 1.6f);
             Destroy(gameObject);
         }
     }

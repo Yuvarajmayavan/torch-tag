@@ -7,7 +7,7 @@ namespace TorchTag
     public static class Skins
     {
         public class Skin { public string name; public int mode, level; public Color c1, c2, c3, paint; }
-        public static readonly Skin[] All =
+        public static Skin[] All =
         {
             new Skin { name = "FACTORY",   mode = 0, level = 1 },
             new Skin { name = "BLACK OPS", mode = 0, level = 1, paint = new Color(.11f, .115f, .125f) },
@@ -23,6 +23,14 @@ namespace TorchTag
             new Skin { name = "PLASMA",    mode = 6, level = 10, c1 = new Color(1f, .35f, .08f), c2 = new Color(.04f, .04f, .05f), c3 = new Color(1f, .85f, .3f) },
             new Skin { name = "SPECTRE",   mode = 7, level = 15, c1 = new Color(.5f, .4f, .9f), c2 = new Color(.08f, .08f, .1f) },
         };
+        // live-content skins go after the built-in ones (a saved choice is a position, so built-ins never move)
+        static int builtIn = -1;
+        public static void AddLive(System.Collections.Generic.List<Skin> add)
+        {
+            if (builtIn < 0) builtIn = All.Length;
+            var l = new System.Collections.Generic.List<Skin>(All); if (l.Count > builtIn) l.RemoveRange(builtIn, l.Count - builtIn);
+            l.AddRange(add); All = l.ToArray();
+        }
         public static int Of(string gunId) => Mathf.Clamp(PlayerPrefs.GetInt("rw-skin-" + gunId, 0), 0, All.Length - 1);
         public static void Set(string gunId, int i) => PlayerPrefs.SetInt("rw-skin-" + gunId, i);
         public static bool Unlocked(int i) => Progress.Level >= All[i].level;

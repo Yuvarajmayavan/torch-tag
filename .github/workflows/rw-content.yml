@@ -1,0 +1,35 @@
+name: Publish live content (Room Wars)
+
+# Live content (home message, balance, skins, poster, gun models) reaches phones without a new APK.
+on:
+  push:
+    branches: [native-unity]
+    paths: ['content/**', '.github/workflows/rw-content.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rw-content
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build manifest
+        run: python3 content/build_manifest.py ${{ github.run_number }} out
+      - name: Publish to the "content" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view content >/dev/null 2>&1; then
+            gh release create content --prerelease --target "${{ github.sha }}" --title "Room Wars live content" \
+              --notes "Live content for the Room Wars app (read by the app; not an APK). Source: content/ on native-unity."
+          fi
+          # files first, manifest last: a phone never sees a manifest whose files aren't there yet
+          for f in out/*; do [ "$(basename "$f")" = manifest.json ] || gh release upload content "$f" --clobber; done
+          gh release upload content out/manifest.json --clobber
+          gh release edit content --prerelease --latest=false

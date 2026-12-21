@@ -114,7 +114,7 @@ namespace TorchTag
         public static readonly RobotType[] RobotTypes = { Drone, Wasp, Walker, Brute, Titan };
         public static int RobotIndex(RobotType t) { for (int i = 0; i < RobotTypes.Length; i++) if (RobotTypes[i] == t) return i; return 2; }
         // player health everywhere (0.9: 30% more than the old 100)
-        public const float MaxHp = 130;
+        public static float MaxHp = 130;          // live content can change it (LiveContent balance)
 
         public static RobotType[] WaveList(int n, bool training)
         {

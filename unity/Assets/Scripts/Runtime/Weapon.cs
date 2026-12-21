@@ -46,7 +46,8 @@ namespace TorchTag
         public bool HalfScreen = true;               // left half aims, right half fires
         public bool buttonFire, buttonAim;           // from on-screen buttons if half-screen is off
         public bool FloatButtons;
-        public float BoostLeft;                      // energy drink: seconds of fast reload left                    // BUTTONS mode: same sides as split screen, the glass button follows the thumb
+        public float BoostLeft;
+        public static float BoostTime = 20, BoostRate = 2.2f;     // energy drink (live content can tune them)                      // energy drink: seconds of fast reload left                    // BUTTONS mode: same sides as split screen, the glass button follows the thumb
         public Vector2 FirePos, AimPos;              // where the fire / aim thumbs are (screen pixels)
         public bool FireDown => fireFinger >= 0; public bool AimDown => aimFinger >= 0;
 
@@ -149,6 +150,107 @@ namespace TorchTag
             int k = Skins.Of(gunId);
             foreach (var p in list) Skins.Apply(p.m, p.col, p.paint, k);
         }
+        /* ---------- live-content guns (LiveGun) ---------- */
+        public Material GunMaterial => g ? g.matGun : null;
+        // a downloaded model takes the place of a built-in gun's model: same size and spot in the hands, new muzzle
+        public bool SwapModel(LiveContent.GunDef d, GameObject src)
+        {
+            Gun gun = null; foreach (var x in guns) if (x.s.id == d.replace) gun = x;
+            if (gun == null) return false;
+            var pivot = gun.pivot; var wrap = gun.model;
+            var oldB = BoundsIn(wrap, pivot);
+            if (oldB.size.z < .05f) return false;
+            float oldMuzzleY = pivot.InverseTransformPoint(gun.holder.TransformPoint(gun.m.muzzle)).y;
+
+            // out with the old model
+            for (int i = wrap.childCount - 1; i >= 0; i--) Destroy(wrap.GetChild(i).gameObject);
+            wrap.localRotation = Quaternion.identity; wrap.localScale = Vector3.one; wrap.localPosition = Vector3.zero;
+            src.transform.SetParent(wrap, false);
+            src.SetActive(true);
+            foreach (var c in src.GetComponentsInChildren<Collider>(true)) Destroy(c);
+            foreach (var r in src.GetComponentsInChildren<Renderer>(true)) { r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false; }
+
+            // which way is the barrel: given in the pack, or the long side with the thinner end in front
+            float rot;
+            if (string.IsNullOrEmpty(d.rot) || d.rot == "auto" || !float.TryParse(d.rot, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out rot))
+            {
+                var b0 = BoundsIn(wrap, pivot);
+                bool alongX = b0.size.x > b0.size.z;
+                int thin = ThinEnd(src.transform, wrap, alongX);     // +1 or -1 along that axis
+                rot = alongX ? (thin > 0 ? -90 : 90) : (thin > 0 ? 0 : 180);
+            }
+            if (d.flip) rot += 180;
+            wrap.localRotation = Quaternion.Euler(0, rot, 0);
+            var b1 = BoundsIn(wrap, pivot);
+            float len = d.length > 0 ? d.length : oldB.size.z;
+            float sc = len / Mathf.Max(.001f, b1.size.z);
+            wrap.localScale = Vector3.one * sc;
+            var b2 = BoundsIn(wrap, pivot);
+            // same spot as the old gun: centred, same top line, same back end
+            wrap.localPosition += new Vector3(oldB.center.x - b2.center.x, oldB.max.y - b2.max.y, oldB.min.z - b2.min.z);
+            var b3 = BoundsIn(wrap, pivot);
+
+            var muzzle = gun.holder.InverseTransformPoint(pivot.TransformPoint(new Vector3(b3.center.x, Mathf.Clamp(oldMuzzleY, b3.min.y, b3.max.y), b3.max.z)));
+            gun.m = new GunModel { id = gun.m.id, prefab = null, rotY = rot, scale = sc, offset = wrap.localPosition, muzzle = muzzle, low = b3.min.y, fbx = false };
+            gun.slide = null; gun.mag = null;
+            if (gun.flash) gun.flash.localPosition = muzzle + Vector3.forward * .03f;
+            if (gun.light) gun.light.transform.localPosition = muzzle + Vector3.forward * .05f;
+            if (!string.IsNullOrEmpty(d.name)) gun.s.name = d.name.ToUpperInvariant();
+            if (!string.IsNullOrEmpty(d.type)) gun.s.type = d.type.ToUpperInvariant();
+
+            // its paint takes skins like the others
+            var list = new List<Part>(); var seen = new HashSet<Material>();
+            foreach (var r in src.GetComponentsInChildren<Renderer>(true))
+                foreach (var m in r.sharedMaterials)
+                    if (m && seen.Add(m)) list.Add(new Part { m = m, col = m.color, paint = true });
+            parts[gun.s.id] = list;
+            ApplySkin(gun.s.id);
+            TT.SetLayer(gun.holder.gameObject, ViewLayer);
+            Debug.Log("Room Wars: live gun " + d.name + " replaces " + d.replace);
+            return true;
+        }
+        // box around every mesh under t, in the space of 'space'
+        static Bounds BoundsIn(Transform t, Transform space)
+        {
+            bool any = false; var b = new Bounds();
+            foreach (var r in t.GetComponentsInChildren<Renderer>(true))
+            {
+                Bounds lb; Transform rt = r.transform;
+                if (r is SkinnedMeshRenderer sk && sk.sharedMesh) lb = sk.sharedMesh.bounds;
+                else { var mf = r.GetComponent<MeshFilter>(); if (!mf || !mf.sharedMesh) continue; lb = mf.sharedMesh.bounds; }
+                for (int i = 0; i < 8; i++)
+                {
+                    var c = lb.center + Vector3.Scale(lb.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
+                    var p = space.InverseTransformPoint(rt.TransformPoint(c));
+                    if (!any) { b = new Bounds(p, Vector3.zero); any = true; } else b.Encapsulate(p);
+                }
+            }
+            return b;
+        }
+        // the end of the long axis whose last fifth is lowest in height: the barrel (a stock or grip is taller)
+        static int ThinEnd(Transform src, Transform space, bool alongX)
+        {
+            var pts = new List<Vector3>();
+            foreach (var mf in src.GetComponentsInChildren<MeshFilter>(true))
+            {
+                var mesh = mf.sharedMesh; if (!mesh || !mesh.isReadable) continue;
+                var v = mesh.vertices; int step = Mathf.Max(1, v.Length / 4000);
+                for (int i = 0; i < v.Length; i += step) pts.Add(space.InverseTransformPoint(mf.transform.TransformPoint(v[i])));
+            }
+            if (pts.Count < 20) return 1;
+            float lo = float.MaxValue, hi = float.MinValue;
+            foreach (var p in pts) { float a = alongX ? p.x : p.z; lo = Mathf.Min(lo, a); hi = Mathf.Max(hi, a); }
+            float cut = (hi - lo) * .2f;
+            float aMin = float.MaxValue, aMax = float.MinValue, bMin = float.MaxValue, bMax = float.MinValue;
+            foreach (var p in pts)
+            {
+                float a = alongX ? p.x : p.z;
+                if (a > hi - cut) { aMin = Mathf.Min(aMin, p.y); aMax = Mathf.Max(aMax, p.y); }
+                if (a < lo + cut) { bMin = Mathf.Min(bMin, p.y); bMax = Mathf.Max(bMax, p.y); }
+            }
+            return (aMax - aMin) <= (bMax - bMin) ? 1 : -1;
+        }
+
         public string IdOf(int i) => guns[(i % guns.Count + guns.Count) % guns.Count].s.id;
 
         static Transform FindDeep(Transform t, string n)
@@ -293,7 +395,7 @@ namespace TorchTag
 
             if (reloadT > 0)
             {
-                reloadT -= dt * (BoostLeft > 0 ? 2.2f : 1);
+                reloadT -= dt * (BoostLeft > 0 ? BoostRate : 1);
                 if (reloadT <= 0) { gun.ammo = s.mag; Sfx.I.Play("rack", .7f); }
             }
             else if (s.burst > 0)

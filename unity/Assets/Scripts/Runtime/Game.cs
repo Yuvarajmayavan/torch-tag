@@ -60,6 +60,7 @@ namespace TorchTag
         void Start()
         {
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
+            LiveContent.Boot(this);           // saved live update: balance, skins, poster (before anything is built)
             cam.allowMSAA = true; if (viewCam) viewCam.allowMSAA = true;
 
             new GameObject("Sfx").AddComponent<Sfx>().transform.SetParent(transform);
@@ -78,11 +79,13 @@ namespace TorchTag
             if (matGlove) Arms.Mat = new Material(matGlove) { mainTexture = armsTex, color = Color.white };
                         Weapon.Init(this, cam, viewRoot, guns, matAdd, matGlove);
             Weapon.Select(PlayerPrefs.GetInt("tt-gun", 0), true);
+            LiveContent.I.LoadGuns(Weapon);
             Mp = gameObject.AddComponent<Mp>();
             Mp.Init(this);
             Coop = new Coop(this);
             Hud = gameObject.AddComponent<Hud>();
             Hud.Init(this, font, fontSemi);
+            LiveContent.I.CheckSoon();
 
             MakePoster();
             // 0.7: the painted poster already shows the squad; the 3D toon soldiers would double it (set true to bring them back)
@@ -125,7 +128,7 @@ namespace TorchTag
         Transform poster; MeshRenderer posterR; float posterAspect = 16f / 9f;
         void MakePoster()
         {
-            var tex = Resources.Load<Texture2D>("rw_studio") ?? Resources.Load<Texture2D>("rw_poster");
+            Texture2D tex = LiveContent.Poster; if (!tex) tex = Resources.Load<Texture2D>("rw_studio"); if (!tex) tex = Resources.Load<Texture2D>("rw_poster");
             if (!tex || !matPoster || !viewCam) return;
             var go = GameObject.CreatePrimitive(PrimitiveType.Quad); Destroy(go.GetComponent<Collider>());
             go.name = "poster"; go.layer = Weapon.ViewLayer;
@@ -459,7 +462,7 @@ namespace TorchTag
         {
             drinkT -= dt;
             if (drinkT > 0 || drink) return;
-            drinkT = UnityEngine.Random.Range(30f, 45f);
+            drinkT = LiveContent.DrinkEvery * UnityEngine.Random.Range(.8f, 1.2f);
             var eye = cam.transform.position;
             var f = cam.transform.forward; f.y = 0; if (f.sqrMagnitude < .01f) f = Vector3.forward; f.Normalize();
             var at = eye + Quaternion.Euler(0, UnityEngine.Random.Range(-50f, 50f), 0) * f * UnityEngine.Random.Range(1.8f, 3f) + Vector3.up * UnityEngine.Random.Range(-.25f, .2f);

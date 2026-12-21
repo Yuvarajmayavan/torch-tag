@@ -1,0 +1,20 @@
+{
+  "minApp": 21,
+  "message": "LIVE UPDATES ON  ·  NEW SKINS: MIDNIGHT + TIGER",
+  "balance": {
+    "playerHp": 130,
+    "robotHp": 1,
+    "robotDamage": 1,
+    "coopWaves": 10,
+    "drinkEvery": 37,
+    "boostTime": 20,
+    "boostRate": 2.2,
+    "guns": []
+  },
+  "skins": [
+    { "name": "MIDNIGHT", "mode": 3, "level": 1, "c1": "#8a5cff", "c2": "#0b0a14" },
+    { "name": "TIGER", "mode": 1, "level": 1, "c1": "#e8831f", "c2": "#141210", "c3": "#f2c46a" }
+  ],
+  "poster": null,
+  "guns": []
+}

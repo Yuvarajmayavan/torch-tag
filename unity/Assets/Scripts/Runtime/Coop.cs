@@ -13,7 +13,7 @@ namespace TorchTag
 {
     public class Coop
     {
-        public const int Waves = 10;
+        public static int Waves = 10;                       // live content can change it; the host sends its number
         public const float CoreMax = 1200;
         public const byte CoreId = 253, RobotId = 254;
 
@@ -200,7 +200,7 @@ namespace TorchTag
         {
             return Wire.Make(Msg.Robots, w =>
             {
-                w.Write((byte)Wave); w.Write(CoreHp); w.Write(Score); w.Write((short)RobotsLeft); w.Write(gap > 0);
+                w.Write((byte)Wave); w.Write((byte)Waves); w.Write(CoreHp); w.Write(Score); w.Write((short)RobotsLeft); w.Write(gap > 0);
                 w.Write(coreHost.x); w.Write(coreHost.y); w.Write(coreHost.z);
                 int n = 0; foreach (var e in g.Enemies) if (e.alive) n++;
                 w.Write((byte)Mathf.Min(n, 255));
@@ -239,7 +239,7 @@ namespace TorchTag
         public void ReadSnapshot(BinaryReader r)
         {
             if (!On) return;
-            int wave = r.ReadByte(); CoreHp = r.ReadSingle(); Score = r.ReadInt32(); RobotsLeft = r.ReadInt16(); bool between = r.ReadBoolean();
+            int wave = r.ReadByte(); Waves = Mathf.Max(1, (int)r.ReadByte()); CoreHp = r.ReadSingle(); Score = r.ReadInt32(); RobotsLeft = r.ReadInt16(); bool between = r.ReadBoolean();
             coreHost = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()); CoreReady = true;
             if (wave != Wave)
             {

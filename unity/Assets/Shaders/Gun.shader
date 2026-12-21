@@ -17,6 +17,8 @@ Shader "RoomWars/Gun"
         _Metal ("Metal", Range(0,1)) = .2
         _CamoScale ("Camo scale", Float) = 2.5
         _Flash ("Muzzle light", Color) = (0,0,0,0)
+        _MainTex ("Texture (live-content guns)", 2D) = "white" {}
+        _UseTex ("Use texture", Float) = 0
     }
     SubShader
     {
@@ -31,13 +33,15 @@ Shader "RoomWars/Gun"
             #include "UnityCG.cginc"
             #include "Lighting.cginc"
             #include "AutoLight.cginc"
-            fixed4 _Color, _C1, _C2, _C3, _Flash; float _Skin, _Paint, _Gloss, _Metal, _CamoScale;
-            struct v2f { float4 pos : SV_POSITION; float3 wn : TEXCOORD0; float3 wp : TEXCOORD1; float3 op : TEXCOORD2; float3 on : TEXCOORD3; float3 sh : TEXCOORD4; };
+            fixed4 _Color, _C1, _C2, _C3, _Flash; float _Skin, _Paint, _Gloss, _Metal, _CamoScale, _UseTex;
+            sampler2D _MainTex; float4 _MainTex_ST;
+            struct v2f { float4 pos : SV_POSITION; float3 wn : TEXCOORD0; float3 wp : TEXCOORD1; float3 op : TEXCOORD2; float3 on : TEXCOORD3; float3 sh : TEXCOORD4; float2 uv : TEXCOORD5; };
             v2f vert (appdata_base v)
             {
                 v2f o; o.pos = UnityObjectToClipPos(v.vertex);
                 o.wp = mul(unity_ObjectToWorld, v.vertex).xyz; o.wn = UnityObjectToWorldNormal(v.normal);
                 o.op = v.vertex.xyz; o.on = v.normal; o.sh = ShadeSH9(float4(o.wn, 1));
+                o.uv = TRANSFORM_TEX(v.texcoord, _MainTex);
                 return o;
             }
             float hash(float3 p) { p = frac(p * .3183099 + .1); p *= 17; return frac(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -117,6 +121,13 @@ Shader "RoomWars/Gun"
                 else if (_Skin > -.5 && _Skin < .5 && _Paint > .5)
                 {
                     base = _Color.rgb;
+                }
+                // a downloaded (glTF) gun keeps its own painted texture; a skin keeps the texture's light and dark as detail
+                if (_UseTex > .5)
+                {
+                    float3 tx = tex2D(_MainTex, i.uv).rgb;
+                    bool skinned = _Paint > .5 && _Skin > .5;
+                    base = skinned ? base * (.55 + .9 * dot(tx, float3(.3, .59, .11))) : base * tx;
                 }
                 // fine grain so flat faces don't look like plastic
                 base *= .9 + .2 * noise(i.op * 28);
