@@ -44,7 +44,9 @@ namespace TorchTag
         readonly Pose pouchPose = new Pose(), downPose = new Pose(), tmp = new Pose();
         readonly Pose cur = new Pose(), curL = new Pose();
         Vector3 elbowR, elbowL;           // view-root space
-        float trigger;
+        float trigger, actionT = -1;       // pump (shotgun) or bolt (sniper) after a shot
+        Pose boltPose;
+        readonly Pose targetR = new Pose();
         readonly string id;
         static Mesh capsule, cylinder;
 
@@ -79,6 +81,7 @@ namespace TorchTag
                     magPose = MkPose(new Vector3(-.012f, -.215f, .148f), new Vector3(0, 0, 1), new Vector3(-.8f, -.5f, 0), MagShape, true);
                     break;
             }
+            boltPose = MkPose(new Vector3(.058f, -.052f, -.01f), new Vector3(0, .3f, 1), new Vector3(.6f, .8f, 0), MagShape, false);
             bool pistol = gunId == "pistol";
             // elbows sit behind and below the camera; the pouch is low on the left, out of view
             elbowR = hip + (pistol ? new Vector3(-.05f, -.3f, -.55f) : new Vector3(-.04f, -.385f, -.95f));
@@ -172,7 +175,7 @@ namespace TorchTag
             if (R.wrist.gameObject.activeSelf == on) return;
             R.wrist.gameObject.SetActive(on); L.wrist.gameObject.SetActive(on); R.sleeve.gameObject.SetActive(on); L.sleeve.gameObject.SetActive(on);
         }
-        public void Shot() { trigger = 1; }
+        public void Shot() { trigger = 1; if (id == "shotgun" || id == "sniper") actionT = 0; }
 
         // reloadK: -1 not reloading, else 0..1 through the reload. magDrop: how far the magazine is out (gun space, metres)
         public void Tick(float dt, float reloadK, out float magDrop)
@@ -181,13 +184,47 @@ namespace TorchTag
             trigger = Mathf.Max(0, trigger - dt * 11);
             float pull = trigger > .6f ? 1 : trigger / .6f;
 
-            // right hand: always on the grip; index squeezes the trigger
-            Copy(cur, poseR);
-            for (int s = 0; s < 3; s++) cur.f[2 + s] += Pull[2 + s] * pull;
+            // pump or bolt after a shot
+            float pump = 0, bolt = 0;
+            if (actionT >= 0)
+            {
+                float before = actionT; actionT += dt;
+                if (id == "shotgun")
+                {
+                    // forend back and forward, 0.12 s in
+                    if (before < .12f && actionT >= .12f) Sfx.I?.Play("pump", .8f);
+                    pump = actionT < .12f ? 0 : actionT < .26f ? Ease((actionT - .12f) / .14f) : actionT < .42f ? 1 - Ease((actionT - .26f) / .16f) : 0;
+                    if (actionT > .5f) actionT = -1;
+                }
+                else
+                {
+                    // right hand up to the bolt, lift, pull, push, back to the grip
+                    if (before < .42f && actionT >= .42f) Sfx.I?.Play("rack", .8f);
+                    bolt = actionT < .2f ? Ease(actionT / .2f) : actionT < .75f ? 1 : 1 - Ease((actionT - .75f) / .25f);
+                    if (actionT > 1f) actionT = -1;
+                }
+            }
+
+            // right hand: on the grip, index squeezes the trigger (or working the sniper bolt)
+            Copy(targetR, poseR);
+            for (int s = 0; s < 3; s++) targetR.f[2 + s] += Pull[2 + s] * pull;
+            if (bolt > 0)
+            {
+                Mix(targetR, targetR, boltPose, bolt);
+                float pullBack = actionT > .3f && actionT < .7f ? Mathf.Sin((actionT - .3f) / .4f * Mathf.PI) : 0;
+                targetR.p += new Vector3(0, .015f * pullBack, -.07f * pullBack);
+            }
+            Mix(cur, cur, targetR, Mathf.Min(1, dt * 30));
             Apply(R, cur);
 
             // left hand: foregrip, or the reload
-            if (reloadK < 0) { Mix(curL, curL, poseL, Mathf.Min(1, dt * 14)); Apply(L, curL); return; }
+            if (reloadK < 0)
+            {
+                Mix(curL, curL, poseL, Mathf.Min(1, dt * 14));
+                if (pump > 0) { Copy(tmp, curL); tmp.p += new Vector3(0, 0, -.075f * pump); Apply(L, tmp); }
+                else Apply(L, curL);
+                return;
+            }
             float t = reloadK;
             // pouch: low on the left, below the screen (view-root space -> gun space)
             var pouchPos = holder.InverseTransformPoint(viewRoot.TransformPoint(new Vector3(-.2f, -.34f, .05f)));

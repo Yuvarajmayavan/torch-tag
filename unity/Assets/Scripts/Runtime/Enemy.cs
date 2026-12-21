@@ -8,7 +8,9 @@ namespace TorchTag
     public class HitBox : MonoBehaviour
     {
         public Enemy enemy;
+        public Remote player;          // another player's hit zone (multiplayer)
         public Zone zone;
+        public void Set(Remote r, Zone z) { player = r; zone = z; }
     }
 
     public class Enemy

@@ -7,7 +7,7 @@ using UnityEngine.UI;
 
 namespace TorchTag
 {
-    public class Hud : MonoBehaviour
+    public partial class Hud : MonoBehaviour
     {
         Game g; Font font, fontSemi;
         RectTransform canvas;
@@ -47,7 +47,7 @@ namespace TorchTag
             Img(scope.transform, "dot", TT.SGlow, Red, new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(14, 14)).raycastTarget = false;
             scope.SetActive(false);
 
-            BuildPlay(); BuildMenu(); BuildScan(); BuildPause(); BuildOver();
+            BuildPlay(); BuildMenu(); BuildScan(); BuildPause(); BuildOver(); BuildMp();
             msg = Panel("msg", new Color(0, 0, 0, .75f)); msgText = Label(msg.transform, "", 40, Color.white, new Vector2(.5f, .5f), new Vector2(0, 40), new Vector2(1400, 300));
             Btn(msg.transform, "OK", new Vector2(.5f, .5f), new Vector2(0, -150), new Vector2(360, 110), () => msg.SetActive(false), true);
             msg.SetActive(false);
@@ -107,8 +107,9 @@ namespace TorchTag
             Btn(menu.transform, ">", new Vector2(.5f, .5f), new Vector2(520, 0), new Vector2(110, 110), () => { g.Weapon.PreviewStep(1); RefreshMenu(); });
             menuGun = Label(menu.transform, "", 40, Gold, new Vector2(.5f, 0), new Vector2(0, 330), new Vector2(900, 60));
             Label(menu.transform, "DRAG TO TURN", 24, Dim, new Vector2(.5f, 0), new Vector2(0, 285), new Vector2(600, 36), TextAnchor.MiddleCenter, true);
-            Btn(menu.transform, "PLAY", new Vector2(.5f, 0), new Vector2(170, 150), new Vector2(380, 120), () => g.StartRun(false), true);
-            Btn(menu.transform, "TRAINING", new Vector2(.5f, 0), new Vector2(-230, 150), new Vector2(380, 120), () => g.StartRun(true));
+            Btn(menu.transform, "SOLO", new Vector2(.5f, 0), new Vector2(0, 150), new Vector2(380, 120), () => g.StartRun(false), true);
+            Btn(menu.transform, "TRAINING", new Vector2(.5f, 0), new Vector2(-420, 150), new Vector2(380, 120), () => g.StartRun(true));
+            Btn(menu.transform, "MULTIPLAYER", new Vector2(.5f, 0), new Vector2(420, 150), new Vector2(380, 120), () => g.OpenMultiplayer(), true);
             soundBtn = Btn(menu.transform, "", new Vector2(1, 1), new Vector2(-150, -70), new Vector2(230, 80), () => { Sfx.I.SetSound(!Sfx.I.soundOn); RefreshMenu(); });
             musicBtn = Btn(menu.transform, "", new Vector2(1, 1), new Vector2(-150, -165), new Vector2(230, 80), () => { Sfx.I.SetMusic(!Sfx.I.musicOn); RefreshMenu(); });
             soundBtn.fontSize = musicBtn.fontSize = 28;
@@ -247,6 +248,7 @@ namespace TorchTag
             pause.SetActive(which == "pause"); over.SetActive(which == "over");
             if (which != "play") { scope.SetActive(false); foreach (var a in arrows) a.gameObject.SetActive(false); }
             if (which == "menu") RefreshMenu();
+            ShowMp(which);
         }
         public void Message(string t) { msgText.text = t; msg.SetActive(true); msg.transform.SetAsLastSibling(); }
         public void Scan(float k, string text) { scanRing.fillAmount = Mathf.Clamp01(k); scanRing.rectTransform.localRotation = Quaternion.Euler(0, 0, -Time.unscaledTime * 90); scanText.text = text; }

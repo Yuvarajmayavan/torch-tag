@@ -14,6 +14,8 @@ using UnityEditor.XR.Management.Metadata;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.XR.ARFoundation;
+using UnityEngine.XR.ARSubsystems;
+using UnityEditor.XR.ARSubsystems;
 using UnityEngine.XR.Management;
 
 namespace TorchTag.EditorTools
@@ -97,6 +99,7 @@ namespace TorchTag.EditorTools
             PlayerSettings.SplashScreen.backgroundColor = Color.black;
             EditorUserBuildSettings.buildAppBundle = false;
             EditorUserBuildSettings.androidBuildSystem = AndroidBuildSystem.Gradle;
+            PlayerSettings.Android.forceInternetPermission = true;      // local multiplayer sockets
 
             // signing key made on the build machine and kept in the build cache (not in the repo),
             // so each new APK installs over the old one; password comes in as a masked build argument
@@ -208,6 +211,25 @@ namespace TorchTag.EditorTools
             return m;
         }
 
+        static XRReferenceImageLibrary MarkerLibrary()
+        {
+            const string path = Gen + "/MarkerLibrary.asset";
+            var tex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Resources/tt_marker.png");
+            if (!tex) { Debug.LogWarning("[TorchTag] marker image missing"); return null; }
+            var lib = AssetDatabase.LoadAssetAtPath<XRReferenceImageLibrary>(path);
+            if (!lib) { lib = ScriptableObject.CreateInstance<XRReferenceImageLibrary>(); AssetDatabase.CreateAsset(lib, path); }
+            while (lib.count > 0) lib.RemoveAt(0);
+            lib.Add();
+            lib.SetTexture(0, tex, false);
+            lib.SetName(0, "tt-marker");
+            lib.SetSpecifySize(0, true);
+            lib.SetSize(0, new Vector2(.06f, .06f));      // shown 6 cm wide on the host's screen
+            EditorUtility.SetDirty(lib);
+            AssetDatabase.SaveAssets();
+            Debug.Log("[TorchTag] marker library: " + lib.count + " image");
+            return lib;
+        }
+
         static GameObject PlanePrefab(Material alpha)
         {
             const string path = Gen + "/ARPlane.prefab";
@@ -260,6 +282,12 @@ namespace TorchTag.EditorTools
             var planes = originGo.AddComponent<ARPlaneManager>(); planes.planePrefab = planePrefab;
             originGo.AddComponent<ARRaycastManager>();
             // the room's own light reflected on the robots' metal (ARCore environment HDR)
+            // multiplayer: friends line up by scanning the marker on the host's screen
+            var tim = originGo.AddComponent<ARTrackedImageManager>();
+            var lib = MarkerLibrary();
+            if (lib) tim.referenceLibrary = lib;
+            tim.requestedMaxNumberOfMovingImages = 1;
+            tim.enabled = false;
             var probes = originGo.AddComponent<AREnvironmentProbeManager>();
             probes.automaticPlacementRequested = true;
             probes.environmentTextureHDRRequested = true;

@@ -19,6 +19,7 @@ namespace TorchTag
             public Vector3 slide0, mag0; public MeshRenderer flashR;
             public int ammo; public Vector3 hip, ads;
             public Hands hands;
+            public Light light;            // muzzle flash lights the hands, the gun and the robots for a moment
         }
         readonly List<Gun> guns = new List<Gun>();
         public int Cur { get; private set; }
@@ -33,7 +34,7 @@ namespace TorchTag
         float cool, reloadT, swapT, flashT, bloom;
         Vector3 kickPos, kickVel; Vector3 kickRot, kickRotVel;
         Quaternion lastCamRot; Vector2 sway, swayVel;
-        float bob;
+        float bob, breath;
         int fireFinger = -1, aimFinger = -1;
         bool preview; float pvYaw = 200, pvPitch = 12, pvAuto = 1; int pvFinger = -1; Vector2 pvLast;
         static readonly int TintId = Shader.PropertyToID("_TintColor"), ColorId = Shader.PropertyToID("_Color");
@@ -69,6 +70,9 @@ namespace TorchTag
                 gun.flashR = f.GetComponent<MeshRenderer>(); gun.flashR.sharedMaterial = flashMatI; gun.flashR.enabled = false;
                 gun.flashR.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 gun.flash = f.transform;
+                var lgo = new GameObject("muzzleLight"); lgo.transform.SetParent(gun.holder, false); lgo.transform.localPosition = m.muzzle + Vector3.forward * .05f;
+                gun.light = lgo.AddComponent<Light>(); gun.light.type = LightType.Point; gun.light.range = 3.5f; gun.light.color = new Color(1f, .72f, .42f);
+                gun.light.intensity = 0; gun.light.shadows = LightShadows.None; gun.light.renderMode = LightRenderMode.ForcePixel; gun.light.enabled = false;
                 bool pistol = s.id == "pistol";
                 gun.hip = pistol ? new Vector3(.13f, -.12f, .30f) : new Vector3(.15f, -.135f, .30f);
                 gun.ads = pistol ? new Vector3(0, -.018f, .27f) : new Vector3(0, -.012f, .2f);
@@ -257,9 +261,18 @@ namespace TorchTag
             }
             Vector3 end = got ? hit.point : ray.origin + ray.direction * 60;
             if (tracer) Fx.I.Tracer(muzzleW, end, new Color(1, .82f, .5f, .9f), s.id == "sniper" ? .03f : .016f, s.id == "sniper" ? .12f : .06f);
+            if (tracer && g.Mp && g.Mp.Active) g.Mp.LocalShot(muzzleW, end, Cur);
             if (!got) return 0;
 
             var hb = hit.collider.GetComponent<HitBox>();
+            if (hb && hb.player != null)
+            {
+                // another player: the host checks it and keeps the score
+                if (!g.Mp.CanHit(hb.player)) return 0;
+                g.Mp.LocalHit(hb.player, hb.zone, s.damage, hit.point);
+                Sfx.I.Play("hm_hit", .55f, Random.Range(.95f, 1.05f));
+                return hb.zone == Zone.Weak ? 2 : 1;
+            }
             if (hb && hb.enemy != null && hb.enemy.alive)
             {
                 var e = hb.enemy;
@@ -333,6 +346,10 @@ namespace TorchTag
             float sw = swapT * swapT;
 
             Vector3 basePos = Vector3.Lerp(gun.hip, gun.ads, Aim * Aim * (3 - 2 * Aim));
+            // breathing: a slow rise and fall, less while aiming
+            breath += dt;
+            float br = (1 - Aim * .7f);
+            basePos += new Vector3(Mathf.Sin(breath * .9f) * .0012f, Mathf.Sin(breath * 1.8f) * .0018f, 0) * br;
             basePos += new Vector3(Mathf.Sin(bob) * bobAmt, Mathf.Abs(Mathf.Cos(bob)) * bobAmt, 0);
             basePos += kickPos * .03f + new Vector3(0, -.09f * rk - .25f * sw, -.02f * rk);
             gun.holder.localPosition = basePos + new Vector3(sway.x * .0035f, sway.y * .0035f, 0);
@@ -345,9 +362,10 @@ namespace TorchTag
                 flashT -= dt; gun.flashR.enabled = true;
                 float fs = (gun.s.id == "shotgun" ? .2f : gun.s.id == "sniper" ? .22f : gun.s.id == "pistol" ? .11f : .14f) * Random.Range(.8f, 1.2f);
                 gun.flash.localScale = Vector3.one * fs;
+                if (gun.light) { gun.light.enabled = true; gun.light.intensity = (gun.s.id == "shotgun" ? 4.5f : 3f) * Random.Range(.8f, 1.2f); }
                 mpb.SetColor(TintId, new Color(1, .7f, .35f, .9f)); mpb.SetColor(ColorId, new Color(1, .7f, .35f, 1)); gun.flashR.SetPropertyBlock(mpb);
             }
-            else gun.flashR.enabled = false;
+            else { gun.flashR.enabled = false; if (gun.light && gun.light.enabled) gun.light.enabled = false; }
             gun.flash.LookAt(gun.flash.position + cam.transform.forward, cam.transform.up);
         }
     }

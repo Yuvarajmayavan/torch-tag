@@ -30,14 +30,15 @@ namespace TorchTag
 
         public Hud Hud { get; private set; }
         public Weapon Weapon { get; private set; }
+        public Mp Mp { get; private set; }
         public Camera Cam => cam;
         public Material ShadowMat, GlowMat, ShieldMat;
         Material boltMat;
 
-        enum State { Boot, Menu, Scan, Play, Paused, Over }
+        enum State { Boot, Menu, Scan, Play, Paused, Over, MpMenu, Mp }
         State state = State.Boot;
         public bool Training { get; private set; }
-        public float Hp { get; private set; } = 100;
+        public float Hp { get; set; } = 100;
         public float HpMax => 100;
         public int Score { get; private set; }
         public int Combo { get; private set; } = 1;
@@ -55,7 +56,10 @@ namespace TorchTag
             Application.targetFrameRate = 60;
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
             QualitySettings.vSyncCount = 0;            // shadows: set by ARFloor from the player's setting
-            QualitySettings.antiAliasing = 0;
+            // smooth edges: 4x MSAA is nearly free on phone GPUs (tile-based)
+            QualitySettings.antiAliasing = 4;
+            QualitySettings.pixelLightCount = 2;
+            cam.allowMSAA = true; if (viewCam) viewCam.allowMSAA = true;
 
             new GameObject("Sfx").AddComponent<Sfx>().transform.SetParent(transform);
             var fx = new GameObject("Fx").AddComponent<Fx>();
@@ -69,6 +73,8 @@ namespace TorchTag
             Weapon = viewRoot.gameObject.AddComponent<Weapon>();
             Weapon.Init(this, cam, viewRoot, guns, matAdd, matGlove);
             Weapon.Select(PlayerPrefs.GetInt("tt-gun", 0), true);
+            Mp = gameObject.AddComponent<Mp>();
+            Mp.Init(this);
             Hud = gameObject.AddComponent<Hud>();
             Hud.Init(this, font, fontSemi);
 
@@ -102,6 +108,8 @@ namespace TorchTag
         public void ToMenu()
         {
             Time.timeScale = 1;
+            if (Mp && Mp.Active) Mp.Leave();
+            if (Hud) Hud.SetMpMode(false);
             ClearArena();
             state = State.Menu;
             floor.EndScan();
@@ -154,8 +162,54 @@ namespace TorchTag
             Sfx.I.Play("wave", .9f);
         }
 
+        /* ---------- multiplayer flow (Mp drives these) ---------- */
+        public void OpenMultiplayer()
+        {
+            Time.timeScale = 1; ClearArena();
+            state = State.MpMenu;
+            Mp.OpenBrowser();
+            Weapon.SetPreview(true);
+            Hud.Show("mpbrowse");
+        }
+        public void MpLobby()
+        {
+            state = State.MpMenu; Hud.SetMpMode(false);
+            Weapon.ClearInput(); Weapon.SetPreview(true);
+            Hud.Show("mplobby");
+            Sfx.I.Music("calm");
+        }
+        public void MpFight()
+        {
+            state = State.Mp; mpPaused = false;
+            Weapon.SetPreview(false); Weapon.Select(Weapon.Cur, true); Weapon.RefillAll(); Weapon.ClearInput();
+            Hp = HpMax;
+            Hud.SetMpMode(true);
+            Hud.Show("play");
+            Sfx.I.Music("combat");
+        }
+        public void MpOver()
+        {
+            state = State.MpMenu; Weapon.ClearInput(); Weapon.SetPreview(true);
+            Hud.SetMpMode(false);
+            Hud.MpResults(Mp);
+            Hud.Show("mpover");
+            Sfx.I.Music("calm");
+        }
+        public void MpHurt(Vector3 from, bool killed)
+        {
+            Hud.Hurt(); Sfx.I.Play(killed ? "die" : "hurt", .9f); TT.Vibrate(killed ? 120 : 60);
+            if (killed) Weapon.ClearInput();
+        }
+        bool mpPaused;
+
         public void Pause(bool on)
         {
+            if (state == State.Mp)
+            {
+                // a match can't stop for one phone: the menu just covers the screen
+                mpPaused = on; Weapon.ClearInput(); Hud.Show(on ? "pause" : "play");
+                return;
+            }
             if (on && state == State.Play) { state = State.Paused; Time.timeScale = 0; Weapon.ClearInput(); Hud.Show("pause"); }
             else if (!on && state == State.Paused) { state = State.Play; Time.timeScale = 1; Hud.Show("play"); }
         }
@@ -189,7 +243,7 @@ namespace TorchTag
             var cp = cam.transform.position;
             if (dt > 0) CamSpeed = Mathf.Lerp(CamSpeed, (cp - lastCamPos).magnitude / dt, Mathf.Min(1, dt * 5));
             lastCamPos = cp;
-            if (Input.GetKeyDown(KeyCode.Escape)) { if (state == State.Play) Pause(true); else if (state == State.Paused) Pause(false); else if (state != State.Menu) ToMenu(); }
+            if (Input.GetKeyDown(KeyCode.Escape)) { if (state == State.Play) Pause(true); else if (state == State.Paused) Pause(false); else if (state == State.Mp) Pause(!mpPaused); else if (state != State.Menu) ToMenu(); }
 
             switch (state)
             {
@@ -198,6 +252,12 @@ namespace TorchTag
                     if (floor.Ready) { Sfx.I.Play("confirm", .8f); BeginPlay(); }
                     break;
                 case State.Play: TickPlay(dt); break;
+                case State.MpMenu: Hud.TickMpMenu(Mp); break;
+                case State.Mp:
+                    Weapon.Tick(dt, Mp.Fighting && Mp.MeAlive && !mpPaused);
+                    Hud.Tick(dt, this);
+                    Hud.TickMp(dt, Mp);
+                    break;
                 case State.Over:
                 case State.Paused:
                     break;
