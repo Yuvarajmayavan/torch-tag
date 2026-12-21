@@ -157,6 +157,15 @@ namespace TorchTag.EditorTools
         // prefer legacy animation clips for the glTF robots (both kinds work in ClipPlayer)
         static void ImportSettings()
         {
+            // home poster: keep its real size and shape (the default import would stretch it to a power of two, 2048x1024)
+            foreach (var p in new[] { "Assets/Resources/rw_studio.jpg", "Assets/Resources/rw_poster.jpg" })
+            {
+                var ti = AssetImporter.GetAtPath(p) as TextureImporter; if (!ti) continue;
+                if (ti.npotScale == TextureImporterNPOTScale.None && !ti.mipmapEnabled && ti.maxTextureSize == 2048 && ti.textureCompression == TextureImporterCompression.CompressedHQ) continue;
+                ti.npotScale = TextureImporterNPOTScale.None; ti.mipmapEnabled = false; ti.maxTextureSize = 2048;
+                ti.textureCompression = TextureImporterCompression.CompressedHQ; ti.wrapMode = TextureWrapMode.Clamp;
+                ti.SaveAndReimport(); Debug.Log("[TorchTag] poster import: " + p);
+            }
             foreach (var p in Directory.GetFiles("Assets/Models", "*.glb", SearchOption.AllDirectories))
             {
                 var imp = AssetImporter.GetAtPath(p.Replace('\\', '/'));

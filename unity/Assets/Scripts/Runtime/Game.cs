@@ -82,7 +82,9 @@ namespace TorchTag
             Hud.Init(this, font, fontSemi);
 
             MakePoster();
-            if (viewCam && lobby != null && lobby.Length > 0)
+            // 0.7: the painted poster already shows the squad; the 3D toon soldiers would double it (set true to bring them back)
+            const bool LobbySquad = false;
+            if (LobbySquad && viewCam && lobby != null && lobby.Length > 0)
             {
                 try { lobbyScene = new GameObject("Lobby").AddComponent<Lobby>(); lobbyScene.Build(viewCam.transform, lobby, matGun); }
                 catch (System.Exception e) { Debug.LogError("Room Wars: lobby failed: " + e); }
