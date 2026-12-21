@@ -157,7 +157,7 @@ namespace TorchTag.EditorTools
         // prefer legacy animation clips for the glTF robots (both kinds work in ClipPlayer)
         static void ImportSettings()
         {
-            foreach (var p in Directory.GetFiles("Assets/Models", "*.glb"))
+            foreach (var p in Directory.GetFiles("Assets/Models", "*.glb", SearchOption.AllDirectories))
             {
                 var imp = AssetImporter.GetAtPath(p.Replace('\\', '/'));
                 if (!imp) { Debug.LogWarning("[TorchTag] no importer for " + p); continue; }
@@ -355,6 +355,7 @@ namespace TorchTag.EditorTools
             }
             game.guns = gl.ToArray();
             game.armsPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Models/Arms/arms_rig.glb");
+            game.lobby = Lobby();
             if (!game.armsPrefab) Debug.LogError("[TorchTag] arms model did not import");
 
             EditorSceneManager.SaveScene(scene, ScenePath);
@@ -428,6 +429,34 @@ namespace TorchTag.EditorTools
             var g = new GunModel { id = id, prefab = prefab, rotY = rotY, scale = s, offset = offset, muzzle = muzzle, low = mn.y * s + offset.y, fbx = p.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase) };
             Debug.Log($"[TorchTag] gun {id} ({file}): size {mx - mn}, rotY {rotY}, scale {s:F4}, offset {offset}, muzzle {muzzle}");
             return g;
+        }
+        // the home-screen squad and props, in gun-camera space (x right, z forward, floor at y 0)
+        static LobbyItem[] Lobby()
+        {
+            var list = new List<LobbyItem>();
+            void Add(string file, float x, float y, float z, float yaw, float scale, string gun = "", string anim = "", float t0 = 0)
+            {
+                string p = $"Assets/Models/Lobby/{file}.glb";
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(p);
+                if (!prefab) { Debug.LogWarning("[TorchTag] lobby model missing: " + p); return; }
+                var clips = string.IsNullOrEmpty(anim) ? null : AssetDatabase.LoadAllAssetsAtPath(p).OfType<AnimationClip>().Where(c => !c.name.StartsWith("__preview__")).ToArray();
+                if (clips != null) Debug.Log($"[TorchTag] lobby {file}: clips {string.Join(",", clips.Select(c => c.name + (c.legacy ? "(L)" : "")))}");
+                list.Add(new LobbyItem { prefab = prefab, clips = clips, pos = new Vector3(x, y, z), yaw = yaw, scale = scale, gun = gun, anim = anim, t0 = t0 });
+            }
+            Add("Container_Long", 0, 0, 10.5f, 0, 1.2f);
+            Add("Container_Long", 5.4f, 0, 9.5f, -20, 1.2f);
+            Add("Character_Soldier", 1.25f, 0, 5.6f, -165, .8f, "AK", "Idle", 0);
+            Add("Character_Hazmat", 2.7f, 0, 6.6f, -130, .8f, "Shotgun", "Idle_Shoot", .4f);
+            Add("Character_Soldier", -1.3f, 0, 5.6f, -195, .8f, "Sniper", "Idle", .8f);
+            Add("Character_Soldier", -2.8f, 0, 6.8f, -230, .8f, "SMG", "Idle_Shoot", .2f);
+            Add("SackTrench_Small", 1.9f, 0, 4.4f, -10, .9f);
+            Add("SackTrench_Small", -2.0f, 0, 4.5f, 10, .9f);
+            Add("ExplodingBarrel", -3.6f, 0, 6.0f, 0, 1);
+            Add("Crate", 3.6f, 0, 5.6f, -20, 1);
+            Add("Crate", 3.5f, .79f, 5.6f, -35, 1);
+            Add("StreetLight", -4.6f, 0, 9, 90, 1);
+            Add("Debris_Tires", 4.6f, 0, 7.5f, 0, 1);
+            return list.ToArray();
         }
         static Transform FindDeep(Transform t, string n) { foreach (var c in t.GetComponentsInChildren<Transform>(true)) if (c.name == n) return c; return null; }
     }

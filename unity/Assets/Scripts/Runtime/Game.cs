@@ -26,6 +26,8 @@ namespace TorchTag
         public RobotAsset[] robots;
         public GunModel[] guns;
         public GameObject armsPrefab;
+        public LobbyItem[] lobby;
+        Lobby lobbyScene;
         public Material matAdd, matAlpha, matParticle, matGlove, matPoster, matGun;
         public Font font, fontSemi;
 
@@ -80,6 +82,11 @@ namespace TorchTag
             Hud.Init(this, font, fontSemi);
 
             MakePoster();
+            if (viewCam && lobby != null && lobby.Length > 0)
+            {
+                try { lobbyScene = new GameObject("Lobby").AddComponent<Lobby>(); lobbyScene.Build(viewCam.transform, lobby, matGun); }
+                catch (System.Exception e) { Debug.LogError("Room Wars: lobby failed: " + e); }
+            }
             for (int i = 0; i < 30; i++) bolts.Add(MakeBolt());
             lastCamPos = cam.transform.position;
             StartCoroutine(Boot());
@@ -109,6 +116,7 @@ namespace TorchTag
         }
 
         /* ---------- home poster: a picture behind the spinning gun, in the gun camera's view ---------- */
+        const float PosterZ = 30;
         Transform poster; MeshRenderer posterR; float posterAspect = 16f / 9f;
         void MakePoster()
         {
@@ -116,7 +124,7 @@ namespace TorchTag
             if (!tex || !matPoster || !viewCam) return;
             var go = GameObject.CreatePrimitive(PrimitiveType.Quad); Destroy(go.GetComponent<Collider>());
             go.name = "poster"; go.layer = Weapon.ViewLayer;
-            go.transform.SetParent(viewCam.transform, false); go.transform.localPosition = new Vector3(0, 0, 3.6f);
+            go.transform.SetParent(viewCam.transform, false); go.transform.localPosition = new Vector3(0, 0, PosterZ);
             posterR = go.GetComponent<MeshRenderer>(); posterR.sharedMaterial = new Material(matPoster) { mainTexture = tex };
             posterR.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; posterR.receiveShadows = false;
             posterAspect = tex.width / (float)tex.height;
@@ -127,9 +135,11 @@ namespace TorchTag
             if (!poster) return;
             bool show = state == State.Menu || state == State.Boot || (state == State.MpMenu && Mp.phase == Mp.Phase.Browse);
             if (poster.gameObject.activeSelf != show) poster.gameObject.SetActive(show);
+            if (lobbyScene) lobbyScene.Show(show);
+            if (viewCam) viewCam.farClipPlane = show ? PosterZ + 10 : 4;
             if (!show) return;
             // cover the whole screen (crop the sides or the top, never letterbox)
-            var pm = viewCam.projectionMatrix; float z = 3.6f;
+            var pm = viewCam.projectionMatrix; float z = PosterZ;
             float h = 2 * z / Mathf.Max(.01f, pm.m11), w = 2 * z / Mathf.Max(.01f, pm.m00);
             if (w / h > posterAspect) h = w / posterAspect; else w = h * posterAspect;
             poster.localScale = new Vector3(w * 1.02f, h * 1.02f, 1);
