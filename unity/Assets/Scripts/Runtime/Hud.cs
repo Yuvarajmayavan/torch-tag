@@ -240,8 +240,9 @@ namespace TorchTag
 
             // small buttons; the rest of the screen is the left (aim) and right (fire) halves
             Btn(play.transform, "II", new Vector2(1, 1), new Vector2(-80, -70), new Vector2(110, 90), () => g.Pause(true)).fontSize = 34;
-            Btn(play.transform, "R", new Vector2(1, 0), new Vector2(-120, 250), new Vector2(120, 100), () => g.Weapon.Reload()).fontSize = 36;
-            Btn(play.transform, "SWAP", new Vector2(1, 0), new Vector2(-280, 250), new Vector2(170, 100), () => g.Weapon.Next()).fontSize = 30;
+            // 0.8: SWAP and RELOAD as frosted-glass buttons at the bottom centre, easy for either thumb
+            swapLbl = GlassBtn(play.transform, "SWAP", new Vector2(-135, 72), () => g.Weapon.Next());
+            GlassBtn(play.transform, "RELOAD", new Vector2(135, 72), () => g.Weapon.Reload());
 
             BuildControls(play.transform);
             for (int i = 0; i < 8; i++)
@@ -304,10 +305,26 @@ namespace TorchTag
         public void SetScore(int s, int combo) { scoreText.text = TT.Commas(s); if (combo > 1) { comboText.text = "x" + combo; comboT = 1; } }
         public void SetWave(int w, bool training) { waveText.text = training ? "TRAINING" : "WAVE " + w; }
 
+        Text swapLbl;
+        Text GlassBtn(Transform p, string t, Vector2 pos, Action click)
+        {
+            var b = new Vector2(.5f, 0);
+            var fill = Img(p, "glass", TT.SGlassFill, new Color(.75f, .85f, 1f, .16f), b, b, pos, new Vector2(230, 92));
+            fill.type = Image.Type.Sliced; fill.raycastTarget = true;
+            var edge = Img(fill.transform, "edge", TT.SGlassEdge, new Color(1, 1, 1, .5f), new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(230, 92));
+            edge.type = Image.Type.Sliced; edge.raycastTarget = false;
+            var lbl = Label(fill.transform, t, 28, Color.white, new Vector2(.5f, .5f), new Vector2(0, 2), new Vector2(220, 80), TextAnchor.MiddleCenter, true);
+            var btn = fill.gameObject.AddComponent<Button>(); btn.targetGraphic = fill; btn.transition = Selectable.Transition.None;
+            btn.onClick.AddListener(() => { click(); TT.Vibrate(12); });
+            fill.gameObject.AddComponent<Pop>();
+            return lbl;
+        }
+
         // per frame while playing
         public void Tick(float dt, Game game)
         {
             var w = game.Weapon;
+            TickControls(dt, w);
             // crosshair opens with spread, hides while aiming (sniper shows the scope)
             float gap = 14 + w.Spread * 1400;
             bool scoped = w.Stats != null && w.Stats.scope && w.Aim > .8f;

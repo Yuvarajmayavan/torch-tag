@@ -38,12 +38,16 @@ namespace TorchTag
         Vector3 kickPos, kickVel; Vector3 kickRot, kickRotVel;
         Quaternion lastCamRot; Vector2 sway, swayVel;
         float bob, breath, climb;
+        float idleT, inspT, inspK;                   // inspect: after a quiet spell the player turns the gun over to look at it
         int fireFinger = -1, aimFinger = -1;
         bool preview; float pvYaw = 200, pvPitch = 12, pvAuto = 1; int pvFinger = -1; Vector2 pvLast;
         static readonly int TintId = Shader.PropertyToID("_TintColor"), ColorId = Shader.PropertyToID("_Color");
         MaterialPropertyBlock mpb;
         public bool HalfScreen = true;               // left half aims, right half fires
         public bool buttonFire, buttonAim;           // from on-screen buttons if half-screen is off
+        public bool FloatButtons;                    // BUTTONS mode: same sides as split screen, the glass button follows the thumb
+        public Vector2 FirePos, AimPos;              // where the fire / aim thumbs are (screen pixels)
+        public bool FireDown => fireFinger >= 0; public bool AimDown => aimFinger >= 0;
 
         public void Init(Game game, Camera mainCam, Transform viewRoot, GunModel[] models, Material flashMat, Material gloveMat)
         {
@@ -256,14 +260,14 @@ namespace TorchTag
             for (int i = 0; i < Input.touchCount; i++)
             {
                 var t = Input.GetTouch(i);
-                if (t.phase == TouchPhase.Began && !OverUI(t.fingerId) && HalfScreen)
+                if (t.phase == TouchPhase.Began && !OverUI(t.fingerId) && (HalfScreen || FloatButtons))
                 {
                     if ((t.position.x >= Screen.width * .5f) != Settings.LeftHanded) { if (fireFinger < 0) fireFinger = t.fingerId; }
                     else if (aimFinger < 0) aimFinger = t.fingerId;
                 }
                 bool end = t.phase == TouchPhase.Ended || t.phase == TouchPhase.Canceled;
-                if (t.fingerId == fireFinger) { if (end) fireFinger = -1; else fire = true; }
-                if (t.fingerId == aimFinger) { if (end) aimFinger = -1; else aim = true; }
+                if (t.fingerId == fireFinger) { if (end) fireFinger = -1; else { fire = true; FirePos = t.position; } }
+                if (t.fingerId == aimFinger) { if (end) aimFinger = -1; else { aim = true; AimPos = t.position; } }
             }
 #if UNITY_EDITOR
             if (Input.GetMouseButton(0)) fire = true;
@@ -460,6 +464,15 @@ namespace TorchTag
             }
             float sw = swapT * swapT;
 
+            // inspect (like top shooters): after 8 s of just holding, turn the gun over to admire it; any action cancels
+            bool busy = Firing || Aim > .05f || reloadT > 0 || swapT > .01f || g.CamSpeed > .6f;
+            idleT = busy ? Mathf.Min(idleT, 0) : idleT + dt;
+            if (idleT > 8 && inspT <= 0) { inspT = 2.8f; idleT = -6; }
+            float inspTarget = 0;
+            if (inspT > 0) { inspT -= dt; float t = 1 - inspT / 2.8f; inspTarget = busy ? 0 : Mathf.SmoothStep(0, 1, Mathf.Sin(Mathf.Clamp01(t) * Mathf.PI)); if (busy) inspT = 0; }
+            inspK = Mathf.MoveTowards(inspK, inspTarget, dt * (busy ? 6 : 1.6f));
+            float ik = inspK, iw = Mathf.Sin(breath * 1.3f) * ik;          // a little wobble while it is held up
+
             Vector3 basePos = Vector3.Lerp(gun.hip, gun.ads, Aim * Aim * (3 - 2 * Aim));
             // breathing: a slow rise and fall, less while aiming
             breath += dt;
@@ -467,9 +480,10 @@ namespace TorchTag
             basePos += new Vector3(Mathf.Sin(breath * .9f) * .0012f, Mathf.Sin(breath * 1.8f) * .0018f, 0) * br;
             basePos += new Vector3(Mathf.Sin(bob) * bobAmt, Mathf.Abs(Mathf.Cos(bob)) * bobAmt, 0);
             basePos += kickPos * .03f + new Vector3(0, -.09f * rk - .25f * sw, -.02f * rk);
+            basePos += new Vector3(-.05f, .035f, -.03f) * ik;
             gun.holder.localPosition = basePos + new Vector3(sway.x * .0035f, sway.y * .0035f, 0);
             climb = Mathf.MoveTowards(climb, 0, dt * (Firing ? 3 : 14));
-            gun.holder.localRotation = Quaternion.Euler(kickRot.x * .4f - climb + rk * 18 + sw * 40, kickRot.y * .4f + sway.x * .6f, kickRot.z * .4f - rk * 28 + sway.x * 1.4f);
+            gun.holder.localRotation = Quaternion.Euler(kickRot.x * .4f - climb + rk * 18 + sw * 40 - ik * 8 + iw * 3, kickRot.y * .4f + sway.x * .6f + ik * 42, kickRot.z * .4f - rk * 28 + sway.x * 1.4f - ik * 30 + iw * 4);
             gun.pivot.localPosition = Vector3.zero;
 
             // muzzle flash

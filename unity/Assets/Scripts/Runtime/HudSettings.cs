@@ -52,7 +52,7 @@ namespace TorchTag
             Row(ap, 2, "VIBRATION", "The phone kicks with every shot and hit.", new[] { "OFF", "ON" }, () => Settings.Vibration ? 1 : 0, v => Settings.Vibration = v == 1);
 
             var cp = setPages[2].transform;
-            Row(cp, 0, "FIRE CONTROLS", "Split screen: hold right half to fire, left half to aim.", new[] { "SPLIT SCREEN", "BUTTONS" }, () => Settings.Controls, v => Settings.Controls = v);
+            Row(cp, 0, "FIRE CONTROLS", "Split screen: hold right half to fire, left half to aim. Buttons: glass FIRE and AIM buttons that jump under your thumb and follow it.", new[] { "SPLIT SCREEN", "BUTTONS" }, () => Settings.Controls, v => Settings.Controls = v);
             Row(cp, 1, "HANDED", "Which side fires.", new[] { "RIGHT", "LEFT" }, () => Settings.LeftHanded ? 1 : 0, v => Settings.LeftHanded = v == 1);
             Row(cp, 2, "AIM ASSIST", "Near misses on robots still count.", new[] { "OFF", "ON" }, () => Settings.AimAssist ? 1 : 0, v => Settings.AimAssist = v == 1);
             Row(cp, 3, "CROSSHAIR", "Colour of the aim mark.", Settings.CrossNames, () => Settings.Crosshair, v => Settings.Crosshair = v);
@@ -108,41 +108,56 @@ namespace TorchTag
             menu.SetActive(!on);
         }
 
-        /* ---------- button controls (when the player picks BUTTONS instead of split screen) ---------- */
+        /* ---------- button controls (BUTTONS mode): floating glass FIRE and AIM ----------
+           Touch anywhere on the fire side and the FIRE button jumps under your thumb and follows it while held;
+           let go and it drifts back to its resting spot. The aim side works the same way. */
+        RectTransform fireRt, aimRt; Image fireIn, aimIn; Vector2 fireRest, aimRest;
         GameObject fireBtn, aimBtn;
         void BuildControls(Transform play)
         {
-            fireBtn = HoldBtn(play, "FIRE", new Vector2(1, 0), new Vector2(-230, 400), 210, v => g.Weapon.buttonFire = v);
-            aimBtn = HoldBtn(play, "AIM", new Vector2(0, 0), new Vector2(230, 400), 170, v => g.Weapon.buttonAim = v);
+            fireBtn = FloatBtn(play, "FIRE", 220, new Color(1f, .45f, .2f), out fireRt, out fireIn);
+            aimBtn = FloatBtn(play, "AIM", 180, new Color(.3f, .9f, 1f), out aimRt, out aimIn);
         }
-        GameObject HoldBtn(Transform p, string t, Vector2 anchor, Vector2 pos, float size, Action<bool> held)
+        GameObject FloatBtn(Transform p, string t, float size, Color tint, out RectTransform rt, out Image inner)
         {
-            var bg = Img(p, "hold", TT.SRing, new Color(1, 1, 1, .55f), anchor, anchor, pos, Vector2.one * size);
-            Img(bg.transform, "in", TT.SGlow, new Color(1f, .55f, .18f, .35f), new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, Vector2.one * size * .8f);
+            var bg = Img(p, "float", TT.SGlassDisc, Color.white, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.one * size);
+            bg.raycastTarget = false;                  // visual only: the fire / aim side of the screen takes the touch
+            inner = Img(bg.transform, "in", TT.SGlow, new Color(tint.r, tint.g, tint.b, .28f), new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, Vector2.one * size * .78f);
+            inner.raycastTarget = false;
             Label(bg.transform, t, 30, Color.white, new Vector2(.5f, .5f), Vector2.zero, Vector2.one * size);
-            bg.raycastTarget = true;
-            var et = bg.gameObject.AddComponent<EventTrigger>();
-            void Add(EventTriggerType type, bool v)
-            {
-                var e = new EventTrigger.Entry { eventID = type };
-                e.callback.AddListener(_ => { held(v); bg.rectTransform.localScale = Vector3.one * (v ? .92f : 1f); });
-                et.triggers.Add(e);
-            }
-            Add(EventTriggerType.PointerDown, true); Add(EventTriggerType.PointerUp, false); Add(EventTriggerType.PointerExit, false);
+            rt = bg.rectTransform;
             return bg.gameObject;
+        }
+        // screen pixels -> canvas units (canvas scales with height, 1080 tall)
+        static Vector2 ToCanvas(Vector2 px) => px * (1080f / Mathf.Max(1, Screen.height));
+        void TickControls(float dt, Weapon w)
+        {
+            if (!fireBtn || !fireBtn.activeSelf) return;
+            float k = 1 - Mathf.Exp(-dt * 30), back = 1 - Mathf.Exp(-dt * 8);
+            Move(fireRt, fireIn, w.FireDown, w.FirePos, fireRest, w.Firing);
+            Move(aimRt, aimIn, w.AimDown, w.AimPos, aimRest, w.Aim > .5f);
+            void Move(RectTransform rt, Image inner, bool down, Vector2 px, Vector2 rest, bool active)
+            {
+                var target = down ? ToCanvas(px) : rest;
+                rt.anchoredPosition = Vector2.Lerp(rt.anchoredPosition, target, down ? k : back);
+                float s = down ? .94f : 1f; rt.localScale = Vector3.Lerp(rt.localScale, Vector3.one * s, k);
+                var c = inner.color; c.a = Mathf.Lerp(c.a, active ? .55f : down ? .4f : .22f, k); inner.color = c;
+            }
         }
         // called when a game starts: which controls show, and which side fires
         public void ApplyControls()
         {
             bool buttons = Settings.Controls == 1;
-            g.Weapon.HalfScreen = !buttons;
+            g.Weapon.HalfScreen = !buttons; g.Weapon.FloatButtons = buttons;
             if (fireBtn)
             {
                 fireBtn.SetActive(buttons); aimBtn.SetActive(buttons);
                 bool left = Settings.LeftHanded;
-                var fr = fireBtn.GetComponent<RectTransform>(); var ar = aimBtn.GetComponent<RectTransform>();
-                fr.anchorMin = fr.anchorMax = left ? new Vector2(0, 0) : new Vector2(1, 0); fr.anchoredPosition = new Vector2(left ? 230 : -230, 400);
-                ar.anchorMin = ar.anchorMax = left ? new Vector2(1, 0) : new Vector2(0, 0); ar.anchoredPosition = new Vector2(left ? -230 : 230, 400);
+                float wCanvas = Screen.width * 1080f / Mathf.Max(1, Screen.height);
+                // resting spots: lower corners, clear of the bottom-centre glass buttons
+                fireRest = new Vector2(left ? 250 : wCanvas - 250, 330);
+                aimRest = new Vector2(left ? wCanvas - 230 : 230, 330);
+                fireRt.anchoredPosition = fireRest; aimRt.anchoredPosition = aimRest;
             }
         }
     }

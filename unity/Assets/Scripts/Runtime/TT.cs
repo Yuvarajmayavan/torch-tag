@@ -184,6 +184,37 @@ namespace TorchTag
         public static Texture2D Vignette => vignette ? vignette : vignette = Make(128, 128, (u, v) => { float x = (u - .5f) * 2, y = (v - .5f) * 2; float r = Mathf.Sqrt(x * x * .8f + y * y); float a = Mathf.Clamp01((r - .55f) * 1.6f); return new Color(1, 1, 1, a * a); });
         public static Texture2D White => white ? white : white = Make(4, 4, (u, v) => Color.white);
 
+        // glass panels (frosted look): soft light fill brighter at the top, a thin bright rim, rounded corners (9-sliced)
+        static float RoundBox(float px, float py, float w, float h, float r)
+        {
+            float dx = Mathf.Max(Mathf.Abs(px - w * .5f) - (w * .5f - r), 0), dy = Mathf.Max(Mathf.Abs(py - h * .5f) - (h * .5f - r), 0);
+            return Mathf.Sqrt(dx * dx + dy * dy) - r;                 // < 0 inside
+        }
+        static Texture2D glassFill, glassEdge, glassDisc;
+        public static Texture2D GlassFill => glassFill ? glassFill : glassFill = Make(96, 96, (u, v) =>
+        {
+            float d = RoundBox(u * 96, v * 96, 96, 96, 30); float a = Mathf.Clamp01(.5f - d);
+            return new Color(1, 1, 1, a * Mathf.Lerp(.55f, 1f, v));
+        });
+        public static Texture2D GlassEdge => glassEdge ? glassEdge : glassEdge = Make(96, 96, (u, v) =>
+        {
+            float d = RoundBox(u * 96, v * 96, 96, 96, 30); float a = Mathf.Clamp01(1.4f - Mathf.Abs(d + 1.4f));
+            return new Color(1, 1, 1, a * Mathf.Lerp(.35f, 1f, v));
+        });
+        public static Texture2D GlassDisc => glassDisc ? glassDisc : glassDisc = Make(192, 192, (u, v) =>
+        {
+            float r = Vector2.Distance(new Vector2(u, v), new Vector2(.5f, .5f)) * 192, R = 92;
+            float fill = Mathf.Clamp01(R - r) * Mathf.Lerp(.10f, .24f, v);
+            float rim = Mathf.Clamp01(1.6f - Mathf.Abs(r - (R - 2))) * Mathf.Lerp(.35f, .85f, v);
+            float shine = Mathf.Clamp01(R - r) * Mathf.Clamp01((v - .62f) * 3) * .12f;
+            return new Color(1, 1, 1, Mathf.Clamp01(fill + rim + shine));
+        });
+        static Sprite sGlassFill, sGlassEdge, sGlassDisc;
+        static Sprite Sliced(Texture2D t, float b) => Sprite.Create(t, new Rect(0, 0, t.width, t.height), new Vector2(.5f, .5f), 100, 0, SpriteMeshType.FullRect, new Vector4(b, b, b, b));
+        public static Sprite SGlassFill => sGlassFill ? sGlassFill : sGlassFill = Sliced(GlassFill, 34);
+        public static Sprite SGlassEdge => sGlassEdge ? sGlassEdge : sGlassEdge = Sliced(GlassEdge, 34);
+        public static Sprite SGlassDisc => sGlassDisc ? sGlassDisc : sGlassDisc = Spr(GlassDisc);
+
         static Sprite sWhite, sGlow, sRing, sVig;
         public static Sprite Spr(Texture2D t) => Sprite.Create(t, new Rect(0, 0, t.width, t.height), new Vector2(.5f, .5f), 100);
         public static Sprite SWhite => sWhite ? sWhite : sWhite = Spr(White);

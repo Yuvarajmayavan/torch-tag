@@ -1,7 +1,8 @@
 // Room Wars gun paint: the look of a polished game weapon on low-poly models. Lit by the scene's main light and
 // the room's ambient light, plus a studio reflection (bright softboxes above, dark floor), a rim of light on the
 // edges and fine grain. Skins: 0 factory paint, 1 camo (three-colour pattern in model space), 2 polished metal
-// (gold, chrome), 3 neon (dark body with glowing edges).
+// (gold, chrome), 3 neon (dark body with glowing edges), 4 carbon fibre, 5 digital camo, 6 plasma (animated glowing
+// veins), 7 spectre (colour-shifting anodised metal).
 Shader "RoomWars/Gun"
 {
     Properties
@@ -72,7 +73,41 @@ Shader "RoomWars/Gun"
                 {
                     base = _Paint > .5 ? _C1.rgb : _C2.rgb; metal = .95; gloss = .82;
                 }
-                else if (_Skin > 2.5)
+                else if (_Skin > 3.5 && _Skin < 4.5)
+                {
+                    // carbon fibre: a fine 2x2 twill weave, each strand catching the light along its own direction
+                    float2 q = (i.op.zy + i.op.xx * .5) * 90; float2 cell = floor(q); float2 f = frac(q);
+                    float dirA = fmod(cell.x + cell.y, 2) < 1 ? 1 : 0;
+                    float strand = dirA > .5 ? sin(f.x * 3.14159) : sin(f.y * 3.14159);
+                    base = (_Paint > .5 ? lerp(_C2.rgb, _C1.rgb, strand * .8) : _C2.rgb * .8);
+                    metal = .25; gloss = .86;
+                    emis = (_Paint > .5 ? 1 : 0) * _C1.rgb * .12 * pow(saturate(dot(reflect(-v, n), normalize(float3(dirA - .5, .6, .4)))), 6);
+                }
+                else if (_Skin > 4.5 && _Skin < 5.5 && _Paint > .5)
+                {
+                    // digital camo: square pixels in three colours, two sizes
+                    float3 p1 = floor(i.op * _CamoScale * 9), p2 = floor(i.op * _CamoScale * 4.5);
+                    float a1 = hash(p1 + 3.1), a2 = hash(p2 + 7.7);
+                    base = a2 < .33 ? _C1.rgb : (a1 < .5 ? _C2.rgb : _C3.rgb);
+                    gloss = .3; metal = 0;
+                }
+                else if (_Skin > 5.5 && _Skin < 6.5)
+                {
+                    // plasma: dark armour with glowing energy veins flowing along the gun
+                    base = _Paint > .5 ? _C2.rgb : float3(.025,.025,.03); metal = .55; gloss = .78;
+                    float f1 = fbm(i.op * 7 + float3(_Time.y * .35, 0, _Time.y * .6));
+                    float vein = 1 - abs(f1 * 2 - 1); vein = pow(saturate(vein), 10);
+                    float pulse = .75 + .25 * sin(_Time.y * 3 + i.op.z * 20);
+                    emis = lerp(_C1.rgb, _C3.rgb, f1) * vein * 2.4 * pulse * _Paint + _C1.rgb * pow(1 - saturate(abs(dot(n, v))), 4) * .6;
+                }
+                else if (_Skin > 6.5 && _Skin < 7.5)
+                {
+                    // spectre: anodised titanium whose colour shifts with the viewing angle
+                    float t = saturate(dot(n, v)); float ph = t * 3.2 + i.op.z * 2;
+                    float3 film = .5 + .5 * cos(6.2832 * (ph + float3(0, .33, .67)));
+                    base = _Paint > .5 ? lerp(_C1.rgb, film, .85) : _C2.rgb; metal = .9; gloss = .8;
+                }
+                else if (_Skin > 2.5 && _Skin < 3.5)
                 {
                     base = _Paint > .5 ? _C2.rgb : float3(.03,.03,.035); metal = .4; gloss = .7;
                     float edge = pow(1 - saturate(abs(dot(n, v))), 3);

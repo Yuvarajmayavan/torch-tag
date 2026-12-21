@@ -35,13 +35,13 @@ namespace TorchTag
             // skins: a button on the weapon card opens a strip of swatches under the gun
             Btn(card, "SKINS", new Vector2(.5f, 1), new Vector2(150, -40), new Vector2(130, 46), () => { skinStrip.SetActive(!skinStrip.activeSelf); RefreshSkins(); }).fontSize = 22;
             skinStrip = new GameObject("skins", typeof(RectTransform)); skinStrip.transform.SetParent(menuT, false);
-            var sr = skinStrip.GetComponent<RectTransform>(); sr.anchorMin = sr.anchorMax = new Vector2(.5f, 0); sr.anchoredPosition = new Vector2(-40, 135); sr.sizeDelta = new Vector2(900, 170);
+            var sr = skinStrip.GetComponent<RectTransform>(); sr.anchorMin = sr.anchorMax = new Vector2(.5f, 0); sr.anchoredPosition = new Vector2(-40, 135); sr.sizeDelta = new Vector2(Mathf.Max(900, Skins.All.Length * 104 + 40), 170);
             Img(skinStrip.transform, "bg", TT.SWhite, new Color(0, 0, 0, .55f), Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             skinName = Label(skinStrip.transform, "", 24, Color.white, new Vector2(.5f, 1), new Vector2(0, -22), new Vector2(860, 34), TextAnchor.MiddleCenter, true);
             for (int i = 0; i < Skins.All.Length; i++)
             {
                 int k = i; var s = Skins.All[i];
-                var sw = Img(skinStrip.transform, "sw", TT.SWhite, Color.white, new Vector2(.5f, 0), new Vector2(.5f, 0), new Vector2(-385 + i * 110, 62), new Vector2(92, 92));
+                var sw = Img(skinStrip.transform, "sw", TT.SWhite, Color.white, new Vector2(.5f, 0), new Vector2(.5f, 0), new Vector2((i - (Skins.All.Length - 1) * .5f) * 104, 62), new Vector2(88, 88));
                 sw.raycastTarget = true; sw.gameObject.AddComponent<Pop>();
                 var b = sw.gameObject.AddComponent<Button>(); b.targetGraphic = sw;
                 b.onClick.AddListener(() => PickSkin(k));
@@ -50,7 +50,7 @@ namespace TorchTag
                 var half = Img(sw.transform, "c2", TT.SWhite, b2, new Vector2(0, 0), new Vector2(1, .5f), Vector2.zero, Vector2.zero);
                 sw.color = a;
                 if (s.mode == 1) Img(sw.transform, "c3", TT.SGlow, s.c3, c, c, new Vector2(14, 8), new Vector2(50, 40));
-                if (s.mode == 3) Img(sw.transform, "glow", TT.SRing, s.c1, c, c, Vector2.zero, new Vector2(80, 80));
+                if (s.mode == 3 || s.mode == 6) Img(sw.transform, "glow", TT.SRing, s.c1, c, c, Vector2.zero, new Vector2(80, 80));
                 var lk = new GameObject("lock", typeof(RectTransform)); lk.transform.SetParent(sw.transform, false); Stretch(lk.GetComponent<RectTransform>());
                 lk.AddComponent<Image>().color = new Color(0, 0, 0, .65f);
                 Label(lk.transform, "LV " + s.level, 22, Color.white, c, Vector2.zero, new Vector2(92, 40), TextAnchor.MiddleCenter, true);

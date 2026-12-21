@@ -17,6 +17,11 @@ namespace TorchTag
             new Skin { name = "CHROME",    mode = 2, level = 7, c1 = new Color(.86f, .88f, .92f), c2 = new Color(.45f, .47f, .5f) },
             new Skin { name = "NEON",      mode = 3, level = 9, c1 = new Color(.1f, .95f, 1f), c2 = new Color(.05f, .06f, .08f) },
             new Skin { name = "GOLD",      mode = 2, level = 12, c1 = new Color(1f, .76f, .3f), c2 = new Color(.72f, .5f, .18f) },
+            // 0.8 (added at the end: saved choices are stored by position)
+            new Skin { name = "CARBON",    mode = 4, level = 4, c1 = new Color(.34f, .36f, .4f), c2 = new Color(.05f, .055f, .065f) },
+            new Skin { name = "DIGITAL",   mode = 5, level = 6, c1 = new Color(.32f, .36f, .4f), c2 = new Color(.16f, .18f, .21f), c3 = new Color(.55f, .6f, .66f) },
+            new Skin { name = "PLASMA",    mode = 6, level = 10, c1 = new Color(1f, .35f, .08f), c2 = new Color(.04f, .04f, .05f), c3 = new Color(1f, .85f, .3f) },
+            new Skin { name = "SPECTRE",   mode = 7, level = 15, c1 = new Color(.5f, .4f, .9f), c2 = new Color(.08f, .08f, .1f) },
         };
         public static int Of(string gunId) => Mathf.Clamp(PlayerPrefs.GetInt("rw-skin-" + gunId, 0), 0, All.Length - 1);
         public static void Set(string gunId, int i) => PlayerPrefs.SetInt("rw-skin-" + gunId, i);
