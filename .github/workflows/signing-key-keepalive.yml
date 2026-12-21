@@ -1,0 +1,31 @@
+# Keeps the APK signing key alive in the build cache. GitHub empties caches that are not used for 7 days; losing the
+# key would stop in-app updates. Every 3 days the run on the main branch starts this workflow on native-unity
+# (caches made there can only be read there), which just reads the key so its "last used" date stays fresh.
+name: Keep signing key alive
+
+on:
+  schedule:
+    - cron: '23 4 */3 * *'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  kick:
+    if: github.ref_name != 'native-unity'
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh workflow run signing-key-keepalive.yml --ref native-unity -R "${{ github.repository }}"
+        env:
+          GH_TOKEN: ${{ github.token }}
+  touch:
+    if: github.ref_name == 'native-unity'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/cache/restore@v4
+        with:
+          path: unity/Keystore
+          key: torchtag-signing-key-v1
+          fail-on-cache-miss: true
