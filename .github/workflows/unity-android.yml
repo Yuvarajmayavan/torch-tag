@@ -5,6 +5,11 @@ on:
     branches: [native-unity]
     paths: ['unity/**', '.github/workflows/unity-android.yml']
   workflow_dispatch:
+    inputs:
+      new_key:
+        description: 'Make a NEW signing key if the old one is lost (players must uninstall once)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -61,6 +66,12 @@ jobs:
         run: |
           mkdir -p unity/Keystore
           if [ ! -f unity/Keystore/torchtag.keystore ]; then
+            # a new key would stop in-app updates (Android only updates an app signed with the same key):
+            # never make one silently once releases exist
+            if git ls-remote --tags origin 'apk-*' | grep -q . && [ "${{ github.event.inputs.new_key }}" != "true" ]; then
+              echo "::error::The signing key is missing from the build cache. A new key stops in-app updates (players must uninstall once). Run this workflow by hand with new_key = true only if that is acceptable."
+              exit 1
+            fi
             openssl rand -hex 16 > unity/Keystore/pass.txt
             keytool -genkeypair -keystore unity/Keystore/torchtag.keystore -storetype PKCS12 -alias torchtag -keyalg RSA -keysize 2048 -validity 10000 \
               -storepass "$(cat unity/Keystore/pass.txt)" -keypass "$(cat unity/Keystore/pass.txt)" -dname "CN=Torch Tag, O=Torch Tag, C=IN"
