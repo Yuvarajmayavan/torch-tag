@@ -14,10 +14,10 @@ namespace TorchTag
         Camera cam;
 
         class Glow { public Transform t; public MeshRenderer r; public float life, age, s0, s1; public Color c; }
-        class Tracer { public LineRenderer l; public float age, life; }
+        class TracerLine { public LineRenderer l; public float age, life; }
         class Mark { public Transform t; public MeshRenderer r, hot; public float age, life, size; public bool ground; }
         readonly List<Glow> glows = new List<Glow>();
-        readonly List<Tracer> tracers = new List<Tracer>();
+        readonly List<TracerLine> tracers = new List<TracerLine>();
         readonly List<Mark> marks = new List<Mark>();
         int gi, ti, mi;
         MaterialPropertyBlock mpb;
@@ -45,7 +45,7 @@ namespace TorchTag
                 var go = new GameObject("tracer"); go.transform.SetParent(transform);
                 var l = go.AddComponent<LineRenderer>(); l.sharedMaterial = trMat; l.positionCount = 2; l.useWorldSpace = true;
                 l.numCapVertices = 2; l.alignment = LineAlignment.View; l.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; l.receiveShadows = false;
-                l.enabled = false; tracers.Add(new Tracer { l = l });
+                l.enabled = false; tracers.Add(new TracerLine { l = l });
             }
             var markMat = new Material(matAlpha) { mainTexture = TT.Mark };
             var groundMat = new Material(matAlpha) { mainTexture = TT.MarkGround };
