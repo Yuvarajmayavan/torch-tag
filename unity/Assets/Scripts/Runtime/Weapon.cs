@@ -220,7 +220,8 @@ namespace TorchTag
             var gun = G;
             float len = Mathf.Max(.15f, gun.m.muzzle.z - gun.m.offset.z * .2f);
             // distance that keeps every gun about the same size on screen (pistols closer, snipers further)
-            float dist = Mathf.Clamp(.38f + len * .62f, .42f, 1.05f);
+            // x1.5 further away than before: the home gun takes about 2/3 of the old screen space, leaving room for the poster
+            float dist = Mathf.Clamp(.38f + len * .62f, .42f, 1.05f) * 1.5f;
             gun.holder.localPosition = Vector3.Lerp(gun.holder.localPosition, new Vector3(0, -.012f, dist), Mathf.Min(1, dt * 6));
             gun.holder.localRotation = Quaternion.Slerp(gun.holder.localRotation, Quaternion.Euler(pvPitch, pvYaw, 0), Mathf.Min(1, dt * 8));
             gun.pivot.localPosition = new Vector3(0, 0, -gun.m.muzzle.z * .5f);     // spin around the middle of the gun
