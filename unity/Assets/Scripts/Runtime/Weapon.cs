@@ -265,6 +265,15 @@ namespace TorchTag
             if (!got) return 0;
 
             var hb = hit.collider.GetComponent<HitBox>();
+            // a real wall or door in the way stops the shot: it marks the wall instead
+            if (hb && (hb.player != null || (hb.enemy != null && hb.enemy.alive)) && g.floor && g.floor.Blocked(ray, hit.distance, out var wall))
+            {
+                Fx.I.AddMark(wall, -ray.direction, null, s.id == "shotgun" ? .08f : .11f, false);
+                Fx.I.Sparks(wall, -ray.direction, 6, new Color(1, .8f, .55f), 2.5f, .035f);
+                Fx.I.Smoke(wall, 1, .2f, new Color(.5f, .48f, .45f, .3f));
+                if (tracer) Sfx.I.PlayAt("metal" + Random.Range(1, 4), wall, .35f, Random.Range(.8f, .9f));
+                return 0;
+            }
             if (hb && hb.player != null)
             {
                 // another player: the host checks it and keeps the score

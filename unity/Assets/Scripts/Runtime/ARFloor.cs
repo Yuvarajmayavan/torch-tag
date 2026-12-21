@@ -85,6 +85,35 @@ namespace TorchTag
             }
         }
 
+        // a real wall, door or piece of furniture between the shooter and what the shot hit (ARCore planes and depth).
+        // Only called when a shot hits a player or a robot, so it costs nothing the rest of the time.
+        public bool Blocked(Ray ray, float dist, out Vector3 at)
+        {
+            at = Vector3.zero;
+            if (!rays || dist < .8f) return false;
+            float best = float.MaxValue;
+            try
+            {
+                if (rays.Raycast(ray, hits, TrackableType.PlaneWithinPolygon))
+                    foreach (var h in hits) if (h.distance > .3f && h.distance < best) best = h.distance;
+                if (cam && RealWorld)
+                {
+                    var sp = cam.WorldToScreenPoint(ray.origin + ray.direction * 2);
+                    if (sp.z > 0 && sp.x > 0 && sp.y > 0 && sp.x < Screen.width && sp.y < Screen.height &&
+                        rays.Raycast(new Vector2(sp.x, sp.y), hits, TrackableType.Depth))
+                        foreach (var h in hits)
+                        {
+                            float d = Vector3.Dot(h.pose.position - ray.origin, ray.direction);   // along the shot
+                            if (d > .3f && d < best) best = d;
+                        }
+                }
+            }
+            catch (System.Exception e) { Debug.Log("Torch Tag: cover check failed: " + e.Message); return false; }
+            // the margin covers the depth noise and the target's own arms and phone held in front of them
+            if (best < dist - .45f) { at = ray.origin + ray.direction * best; return true; }
+            return false;
+        }
+
         // how far the room goes in a flat direction from the eye (walls and furniture from ARCore planes and depth);
         // float.MaxValue when nothing is known (outdoors, or the room has not been seen yet)
         public float RoomDistance(Vector3 eye, Vector3 dir)
