@@ -18,6 +18,7 @@ namespace TorchTag
             public Transform holder, pivot, model, slide, mag, flash;
             public Vector3 slide0, mag0; public MeshRenderer flashR;
             public int ammo; public Vector3 hip, ads;
+            public Hands hands;
         }
         readonly List<Gun> guns = new List<Gun>();
         public int Cur { get; private set; }
@@ -40,7 +41,7 @@ namespace TorchTag
         public bool HalfScreen = true;               // left half aims, right half fires
         public bool buttonFire, buttonAim;           // from on-screen buttons if half-screen is off
 
-        public void Init(Game game, Camera mainCam, Transform viewRoot, GunModel[] models, Material flashMat)
+        public void Init(Game game, Camera mainCam, Transform viewRoot, GunModel[] models, Material flashMat, Material gloveMat)
         {
             g = game; cam = mainCam; root = viewRoot; mpb = new MaterialPropertyBlock();
             lastCamRot = cam.transform.rotation;
@@ -71,6 +72,11 @@ namespace TorchTag
                 bool pistol = s.id == "pistol";
                 gun.hip = pistol ? new Vector3(.13f, -.12f, .30f) : new Vector3(.15f, -.135f, .30f);
                 gun.ads = pistol ? new Vector3(0, -.018f, .27f) : new Vector3(0, -.012f, .2f);
+                if (gloveMat)
+                {
+                    try { gun.hands = new Hands(gun.holder, root, s.id, gloveMat, gun.hip); }
+                    catch (System.Exception e) { Debug.LogError("Torch Tag: hands failed: " + e); }
+                }
                 TT.SetLayer(gun.holder.gameObject, ViewLayer);
                 gun.holder.gameObject.SetActive(false);
                 guns.Add(gun);
@@ -110,9 +116,19 @@ namespace TorchTag
             preview = on;
             if (guns.Count == 0) return;
             G.holder.gameObject.SetActive(true);
+            foreach (var gun in guns) gun.hands?.Show(!on);        // the menu shows the bare gun
             if (on) { pvAuto = 1; }
         }
         public void PreviewStep(int d) { Select(Cur + d, true); Sfx.I.Play("draw", .6f); SetPreview(true); }
+        public string StatsOf(int i, out float dmg, out float rate, out float mag, out float range)
+        {
+            var s = guns[(i % guns.Count + guns.Count) % guns.Count].s;
+            dmg = Mathf.Clamp01(s.damage * Mathf.Max(1, s.pellets) / 150f);
+            rate = Mathf.Clamp01(.12f / s.rate);
+            mag = Mathf.Clamp01(s.mag / 30f);
+            range = s.id == "sniper" ? 1 : s.id == "rifle" ? .75f : s.id == "pistol" ? .5f : .3f;
+            return s.name;
+        }
 
         void Update()
         {
@@ -209,6 +225,7 @@ namespace TorchTag
             float k = s.kick * (1 - Aim * .45f);
             kickVel += new Vector3(Random.Range(-.04f, .04f), .05f, -.9f) * k;
             kickRotVel += new Vector3(-28 * k, Random.Range(-6f, 6f) * k, Random.Range(-5f, 5f) * k);
+            gun.hands?.Shot();
             flashT = .05f; gun.flash.localRotation = Quaternion.Euler(0, 0, Random.Range(0, 360f));
             if (gun.slide) gun.slide.localPosition = gun.slide0 + new Vector3(0, 0, .03f) / Mathf.Max(.001f, gun.m.scale);
 
@@ -297,7 +314,16 @@ namespace TorchTag
             // reload: dip and tilt, magazine out and back
             float rk = 0;
             if (reloadT > 0) { float t = 1 - reloadT / gun.s.reload; rk = Mathf.Sin(Mathf.Clamp01(t) * Mathf.PI); }
-            if (gun.mag)
+            float magDrop = 0;
+            if (gun.hands != null) gun.hands.Tick(dt, reloadT > 0 ? Mathf.Clamp01(1 - reloadT / gun.s.reload) : -1, out magDrop);
+            if (gun.mag && gun.hands != null)
+            {
+                // the magazine follows the left hand: out, gone while the hand is at the pouch, back in
+                gun.mag.gameObject.SetActive(magDrop >= 0);
+                gun.mag.localPosition = gun.mag0;
+                if (magDrop > 0) gun.mag.position += gun.holder.TransformVector(Vector3.down * magDrop);
+            }
+            else if (gun.mag)
             {
                 float t = reloadT > 0 ? 1 - reloadT / gun.s.reload : 1;
                 float out_ = t < .2f ? t / .2f : t < .65f ? 1 : t < .85f ? 1 - (t - .65f) / .2f : 0;

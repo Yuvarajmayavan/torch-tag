@@ -1,5 +1,8 @@
 // Finds the real floor with ARCore (lowest horizontal plane under the phone), places a hidden floor collider there
 // for bullet marks, matches scene light to the room, and asks ARCore for a 60 fps camera when the phone has one.
+// 0.2: the room's real light (direction, colour, ambient) lights the robots, an invisible floor catches their shadows,
+// real objects hide robots behind them (ARCore Depth), and walls are measured so robots appear inside the room.
+using System.Collections.Generic;
 using Unity.Collections;
 using UnityEngine;
 using UnityEngine.XR.ARFoundation;
@@ -14,6 +17,8 @@ namespace TorchTag
         public ARCameraManager camMgr;
         public Camera cam;
         public Light sun;
+        public AROcclusionManager occlusion;
+        public Material shadowMat;
         public float Y { get; private set; }
         public bool Ready { get; private set; }
         public bool Fallback { get; private set; }
@@ -23,6 +28,14 @@ namespace TorchTag
         Transform floorCol;
         bool cfgTried;
         float lightK = 1, ambK = 1;
+        bool hdr;                                   // ARCore gave us the room's light direction and ambient
+        Vector3 lightDir = new Vector3(.4f, -1f, .3f);
+        Color lightCol = Color.white;
+        Transform shadowPlane; MeshRenderer shadowR;
+        ARRaycastManager rays;
+        static readonly List<ARRaycastHit> hits = new List<ARRaycastHit>();
+        public bool RealWorld { get; private set; } = true;
+        public bool Shadows { get; private set; } = true;
 
         void Awake()
         {
@@ -30,14 +43,79 @@ namespace TorchTag
             var bc = go.AddComponent<BoxCollider>(); bc.size = new Vector3(80, .02f, 80); bc.center = new Vector3(0, -.01f, 0);
             go.AddComponent<FloorTag>();
             floorCol = go.transform; go.SetActive(false);
+
+            if (shadowMat)
+            {
+                var sp = GameObject.CreatePrimitive(PrimitiveType.Quad); Destroy(sp.GetComponent<Collider>());
+                sp.name = "shadowCatcher"; sp.transform.rotation = Quaternion.Euler(90, 0, 0); sp.transform.localScale = new Vector3(40, 40, 1);
+                shadowR = sp.GetComponent<MeshRenderer>(); shadowR.sharedMaterial = shadowMat;
+                shadowR.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; shadowR.receiveShadows = true;   // casting keeps it in the depth texture
+                shadowR.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off; shadowR.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+                shadowPlane = sp.transform; sp.SetActive(false);
+            }
+            rays = FindObjectOfType<ARRaycastManager>();
+            RealWorld = PlayerPrefs.GetInt("tt-real", 1) == 1;
+            Shadows = PlayerPrefs.GetInt("tt-shadows", 1) == 1;
+            ApplyRealWorld();
+            ApplyShadows();
+        }
+
+        /* ---------- settings ---------- */
+        public void SetRealWorld(bool on) { RealWorld = on; PlayerPrefs.SetInt("tt-real", on ? 1 : 0); ApplyRealWorld(); }
+        public void SetShadows(bool on) { Shadows = on; PlayerPrefs.SetInt("tt-shadows", on ? 1 : 0); ApplyShadows(); }
+        void ApplyRealWorld()
+        {
+            if (!occlusion) return;
+            occlusion.requestedEnvironmentDepthMode = RealWorld ? EnvironmentDepthMode.Fastest : EnvironmentDepthMode.Disabled;
+            occlusion.requestedOcclusionPreferenceMode = RealWorld ? OcclusionPreferenceMode.PreferEnvironmentOcclusion : OcclusionPreferenceMode.NoOcclusion;
+            occlusion.environmentDepthTemporalSmoothingRequested = true;
+            occlusion.enabled = RealWorld;
+        }
+        void ApplyShadows()
+        {
+            QualitySettings.shadows = Shadows ? ShadowQuality.HardOnly : ShadowQuality.Disable;
+            QualitySettings.shadowResolution = ShadowResolution.Medium;
+            QualitySettings.shadowCascades = 0;
+            QualitySettings.shadowDistance = 18;
+            QualitySettings.shadowProjection = ShadowProjection.StableFit;
+            if (sun)
+            {
+                sun.shadows = Shadows ? LightShadows.Hard : LightShadows.None;
+                sun.shadowStrength = 1; sun.shadowBias = .06f; sun.shadowNormalBias = .35f;
+            }
+        }
+
+        // how far the room goes in a flat direction from the eye (walls and furniture from ARCore planes and depth);
+        // float.MaxValue when nothing is known (outdoors, or the room has not been seen yet)
+        public float RoomDistance(Vector3 eye, Vector3 dir)
+        {
+            float best = float.MaxValue;
+            if (!rays || dir.sqrMagnitude < 1e-4f) return best;
+            dir.y = 0; dir.Normalize();
+            try
+            {
+                if (rays.Raycast(new Ray(eye, dir), hits, TrackableType.PlaneWithinPolygon))
+                    foreach (var h in hits) { var d = h.pose.position - eye; d.y = 0; if (h.distance > .3f) best = Mathf.Min(best, d.magnitude); }
+                // depth hit along the same flat line, when it is on screen
+                if (cam && RealWorld)
+                {
+                    var sp = cam.WorldToScreenPoint(eye + dir * 3);
+                    if (sp.z > 0 && sp.x > 0 && sp.y > 0 && sp.x < Screen.width && sp.y < Screen.height &&
+                        rays.Raycast(new Vector2(sp.x, sp.y), hits, TrackableType.Depth))
+                        foreach (var h in hits) { var d = h.pose.position - eye; d.y = 0; if (d.magnitude > .5f) best = Mathf.Min(best, d.magnitude); }
+                }
+            }
+            catch (System.Exception e) { Debug.Log("Torch Tag: room raycast failed: " + e.Message); }
+            return best;
         }
 
         void OnEnable()
         {
             if (camMgr) camMgr.frameReceived += OnFrame;
             if (session) session.matchFrameRateRequested = true;
-            if (planes) planes.requestedDetectionMode = PlaneDetectionMode.Horizontal;
-            if (camMgr) camMgr.requestedLightEstimation = LightEstimation.AmbientIntensity | LightEstimation.AmbientColor;
+            if (planes) planes.requestedDetectionMode = PlaneDetectionMode.Horizontal | PlaneDetectionMode.Vertical;
+            // environmental HDR: main light direction and colour, ambient spherical harmonics (and reflections)
+            if (camMgr) camMgr.requestedLightEstimation = LightEstimation.MainLightDirection | LightEstimation.MainLightIntensity | LightEstimation.AmbientSphericalHarmonics;
         }
         void OnDisable() { if (camMgr) camMgr.frameReceived -= OnFrame; }
 
@@ -64,6 +142,25 @@ namespace TorchTag
             if (le.averageBrightness.HasValue) lightK = Mathf.Clamp(le.averageBrightness.Value * 2.2f, .35f, 1.6f);
             else if (le.averageIntensityInLumens.HasValue) lightK = Mathf.Clamp(le.averageIntensityInLumens.Value / 600f, .35f, 1.6f);
             if (le.colorCorrection.HasValue && sun) { var c = le.colorCorrection.Value; sun.color = Color.Lerp(Color.white, new Color(c.r, c.g, c.b), .5f); }
+            if (le.mainLightDirection.HasValue)
+            {
+                var d = le.mainLightDirection.Value;
+                d.y = Mathf.Min(d.y, -.45f);                           // never a light from below or flat along the floor
+                if (d.sqrMagnitude > 1e-4f) lightDir = d.normalized;
+                hdr = true;
+            }
+            if (le.mainLightColor.HasValue)
+            {
+                var c = le.mainLightColor.Value; float m = Mathf.Max(c.r, Mathf.Max(c.g, c.b));
+                if (m > 1e-4f) { lightCol = new Color(c.r / m, c.g / m, c.b / m); lightK = Mathf.Clamp(m * 1.2f, .45f, 1.6f); }
+            }
+            if (le.averageMainLightBrightness.HasValue) lightK = Mathf.Clamp(le.averageMainLightBrightness.Value * 2.2f, .45f, 1.6f);
+            if (le.ambientSphericalHarmonics.HasValue)
+            {
+                RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Skybox;
+                RenderSettings.ambientProbe = le.ambientSphericalHarmonics.Value;
+                hdr = true;
+            }
             if (!cfgTried) { cfgTried = true; TryFastCamera(); }
         }
 
@@ -94,10 +191,27 @@ namespace TorchTag
         void Update()
         {
             float dt = Time.unscaledDeltaTime;
-            if (sun) { sun.intensity = Mathf.Lerp(sun.intensity, 1.05f * lightK, dt * 2); }
+            if (sun)
+            {
+                sun.intensity = Mathf.Lerp(sun.intensity, 1.05f * lightK, dt * 2);
+                if (hdr)
+                {
+                    sun.transform.rotation = Quaternion.Slerp(sun.transform.rotation, Quaternion.LookRotation(lightDir), dt * 3);
+                    sun.color = Color.Lerp(sun.color, lightCol, dt * 3);
+                }
+            }
             ambK = Mathf.Lerp(ambK, lightK, dt * 2);
-            RenderSettings.ambientIntensity = .9f * ambK;
-            RenderSettings.ambientLight = new Color(.55f, .58f, .62f) * ambK;
+            if (!hdr)
+            {
+                RenderSettings.ambientIntensity = .9f * ambK;
+                RenderSettings.ambientLight = new Color(.55f, .58f, .62f) * ambK;
+            }
+            if (shadowPlane && cam)
+            {
+                bool show = Ready && Shadows;
+                if (shadowPlane.gameObject.activeSelf != show) shadowPlane.gameObject.SetActive(show);
+                if (show) shadowPlane.position = new Vector3(cam.transform.position.x, Y + .002f, cam.transform.position.z);
+            }
             if (!cam) return;
 
             // the lowest horizontal plane at least 50 cm under the phone is the floor; keep refining while playing

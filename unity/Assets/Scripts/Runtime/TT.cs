@@ -121,7 +121,15 @@ namespace TorchTag
             t.SetPixels(px); t.Apply(true, true);
             return t;
         }
-        static Texture2D glow, star, mark, markGround, shadow, ring, vignette, white, scorch;
+        static Texture2D glow, star, mark, markGround, shadow, ring, vignette, white, scorch, beam;
+        // a soft vertical column of light: bright core, fading at the sides and towards the top
+        public static Texture2D Beam => beam ? beam : beam = Make(32, 128, (u, v) =>
+        {
+            float x = Mathf.Abs(u - .5f) * 2; float side = Mathf.Clamp01(1 - x); side = side * side * (3 - 2 * side);
+            float core = Mathf.Exp(-x * x * 30);
+            float up = Mathf.Clamp01(1 - v) * Mathf.Clamp01(v * 8);
+            return new Color(1, 1, 1, Mathf.Clamp01((side * .55f + core) * up));
+        });
         public static Texture2D Glow => glow ? glow : glow = Make(64, 64, (u, v) => { float r = Vector2.Distance(new Vector2(u, v), new Vector2(.5f, .5f)) * 2; float a = Mathf.Clamp01(1 - r); a = a * a * (3 - 2 * a); return new Color(1, 1, 1, a * a); });
         public static Texture2D Star => star ? star : star = Make(128, 128, (u, v) =>
         {

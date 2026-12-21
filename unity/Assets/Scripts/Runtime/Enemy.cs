@@ -20,6 +20,7 @@ namespace TorchTag
         public float hp, max;
         public bool alive = true, gone;
         public float shieldHp;
+        public float rangeK = 1;      // < 1 in a small room: robots keep their distance inside it
         public GameObject shield;
         MeshRenderer shieldR;
         float shieldFlash;
@@ -56,7 +57,7 @@ namespace TorchTag
             var bl = new List<Transform>();
             foreach (var s in skins) { s.updateWhenOffscreen = false; if (s.bones != null) foreach (var b in s.bones) if (b && !bl.Contains(b)) bl.Add(b); }
             bones = bl.Count > 0 ? bl.ToArray() : new[] { model };
-            foreach (var r in rends) { r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false; }
+            foreach (var r in rends) { r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; r.receiveShadows = false; }   // real shadows on the floor
 
             // hit spheres (model space, glTF x mirrored for Unity)
             foreach (var h in t.hits)
@@ -239,8 +240,9 @@ namespace TorchTag
                 return;
             }
 
-            float move = d > T.rMax ? 1 : d < T.rMin ? -.6f : 0;
-            bool running = !T.fly && T.run > 0 && d > T.rMax + 5 && shots == 0;
+            float rMax = T.rMax * rangeK, rMin = Mathf.Min(T.rMin * rangeK, Mathf.Max(1.2f, rMax - 1));
+            float move = d > rMax ? 1 : d < rMin ? -.6f : 0;
+            bool running = !T.fly && T.run > 0 && d > rMax + 5 && shots == 0;
             p += fwd * move * T.speed * (running ? 1.9f : 1) * dt;
             strafeT -= dt;
             if (strafeT <= 0) { strafe = strafe > 0 ? 0 : 1; strafeT = strafe > 0 ? .8f + Random.value * 1.4f : .6f + Random.value * 1.6f; if (Random.value < .5f) dir *= -1; }
@@ -287,7 +289,7 @@ namespace TorchTag
             if (!g.Training)
             {
                 fireT -= dt;
-                if (fireT <= 0 && shots == 0 && d < T.rMax + 3 && spawnT >= 1)
+                if (fireT <= 0 && shots == 0 && d < rMax + 3 && spawnT >= 1)
                 {
                     fireT = T.fire * Random.Range(.75f, 1.25f); shots = T.boss ? 2 : 1; shotAt = ph + .45f;
                     Sfx.I.PlayAt("lockon", p, .5f, T.big ? .8f : 1.2f);

@@ -168,7 +168,7 @@ namespace TorchTag.EditorTools
             }
         }
 
-        struct Mats { public Material add, alpha, particle; }
+        struct Mats { public Material add, alpha, particle, shadow, glove; }
         static Material MatAsset(string name, string shader, string fallback)
         {
             string path = $"{Gen}/{name}.mat";
@@ -186,7 +186,26 @@ namespace TorchTag.EditorTools
                 add = MatAsset("FxAdd", "Legacy Shaders/Particles/Additive", "Particles/Additive"),
                 alpha = MatAsset("FxAlpha", "Sprites/Default", "Sprites/Default"),
                 particle = MatAsset("FxSmoke", "Legacy Shaders/Particles/Alpha Blended", "Particles/Alpha Blended"),
+                shadow = OptionalMat("ShadowCatcher", "TorchTag/ShadowCatcher"),
+                glove = Glove(),
             };
+        }
+        static Material OptionalMat(string name, string shader)
+        {
+            try { return MatAsset(name, shader, shader); }
+            catch (Exception e) { Debug.LogWarning("[TorchTag] " + e.Message); return null; }
+        }
+        // tactical glove: dark, slightly rough fabric and leather
+        static Material Glove()
+        {
+            var m = OptionalMat("Glove", "Standard");
+            if (!m) m = OptionalMat("GloveDiffuse", "Legacy Shaders/Diffuse");
+            if (!m) return null;
+            m.color = new Color(.2f, .21f, .23f);
+            if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", .28f);
+            if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0f);
+            EditorUtility.SetDirty(m);
+            return m;
         }
 
         static GameObject PlanePrefab(Material alpha)
@@ -227,6 +246,10 @@ namespace TorchTag.EditorTools
             cam.cullingMask = ~(1 << Weapon.ViewLayer); cam.allowHDR = false; cam.allowMSAA = false; cam.depth = 0;
             var camMgr = camGo.AddComponent<ARCameraManager>();
             camGo.AddComponent<ARCameraBackground>();
+            // real-world depth: robots behind a sofa or a door frame are hidden by it (phones with ARCore Depth)
+            var occl = camGo.AddComponent<AROcclusionManager>();
+            occl.requestedEnvironmentDepthMode = UnityEngine.XR.ARSubsystems.EnvironmentDepthMode.Fastest;
+            occl.requestedOcclusionPreferenceMode = UnityEngine.XR.ARSubsystems.OcclusionPreferenceMode.PreferEnvironmentOcclusion;
             var tpd = camGo.AddComponent<UnityEngine.SpatialTracking.TrackedPoseDriver>();
             tpd.SetPoseSource(UnityEngine.SpatialTracking.TrackedPoseDriver.DeviceType.GenericXRDevice, UnityEngine.SpatialTracking.TrackedPoseDriver.TrackedPose.ColorCamera);
             tpd.trackingType = UnityEngine.SpatialTracking.TrackedPoseDriver.TrackingType.RotationAndPosition;
@@ -236,6 +259,10 @@ namespace TorchTag.EditorTools
             origin.CameraFloorOffsetObject = offset;
             var planes = originGo.AddComponent<ARPlaneManager>(); planes.planePrefab = planePrefab;
             originGo.AddComponent<ARRaycastManager>();
+            // the room's own light reflected on the robots' metal (ARCore environment HDR)
+            var probes = originGo.AddComponent<AREnvironmentProbeManager>();
+            probes.automaticPlacementRequested = true;
+            probes.environmentTextureHDRRequested = true;
 
             // second camera that draws only the gun, on top, so it never sinks into robots or walls
             var viewGo = new GameObject("View Camera"); viewGo.transform.SetParent(camGo.transform, false);
@@ -252,10 +279,11 @@ namespace TorchTag.EditorTools
             var gameGo = new GameObject("Game");
             var floor = gameGo.AddComponent<ARFloor>();
             floor.session = session; floor.planes = planes; floor.camMgr = camMgr; floor.cam = cam; floor.sun = sun;
+            floor.occlusion = occl; floor.shadowMat = mats.shadow;
             gameGo.AddComponent<ViewSync>().Set(cam, view);
             var game = gameGo.AddComponent<Game>();
             game.cam = cam; game.viewCam = view; game.viewRoot = viewRoot.transform; game.sun = sun; game.session = session; game.floor = floor;
-            game.matAdd = mats.add; game.matAlpha = mats.alpha; game.matParticle = mats.particle;
+            game.matAdd = mats.add; game.matAlpha = mats.alpha; game.matParticle = mats.particle; game.matGlove = mats.glove;
             game.font = AssetDatabase.LoadAssetAtPath<Font>("Assets/Fonts/ChakraPetch-Bold.ttf");
             game.fontSemi = AssetDatabase.LoadAssetAtPath<Font>("Assets/Fonts/ChakraPetch-SemiBold.ttf");
             if (!game.font) Debug.LogWarning("[TorchTag] font missing");

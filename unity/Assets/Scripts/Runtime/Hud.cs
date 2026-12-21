@@ -18,7 +18,9 @@ namespace TorchTag
         Image scanRing;
         Text ammoText, magText, gunText, waveText, scoreText, comboText, bannerText, bannerSub, fpsText;
         Image hpFill, hpBack, reloadRing, vignette, hitX; RectTransform[] cross = new RectTransform[4]; Image crossDot;
-        Text soundBtn, musicBtn;
+        Text soundBtn, musicBtn, realBtn, shadowBtn;
+        readonly Image[] statFill = new Image[4]; readonly float[] statTo = new float[4];
+        readonly System.Collections.Generic.List<CanvasGroup> fading = new System.Collections.Generic.List<CanvasGroup>();
         readonly List<RectTransform> arrows = new List<RectTransform>();
         float bannerT, bannerLen, hitT, dmgT, comboT, lowPulse; int hitKind;
         float fpsAcc; int fpsN;
@@ -87,6 +89,7 @@ namespace TorchTag
         GameObject Panel(string n, Color bg)
         {
             var go = new GameObject(n, typeof(RectTransform)); go.transform.SetParent(canvas, false); Stretch(go.GetComponent<RectTransform>());
+            go.AddComponent<CanvasGroup>();
             if (bg.a > 0) { var i = go.AddComponent<Image>(); i.sprite = TT.SWhite; i.color = bg; i.raycastTarget = false; }
             return go;
         }
@@ -114,6 +117,23 @@ namespace TorchTag
                 bool on = PlayerPrefs.GetInt("tt-fps", 0) == 0; PlayerPrefs.SetInt("tt-fps", on ? 1 : 0); fpsText.gameObject.SetActive(on);
             });
             fpsB.fontSize = 28;
+            realBtn = Btn(menu.transform, "", new Vector2(1, 1), new Vector2(-150, -355), new Vector2(230, 80), () => { g.floor.SetRealWorld(!g.floor.RealWorld); RefreshMenu(); });
+            shadowBtn = Btn(menu.transform, "", new Vector2(1, 1), new Vector2(-150, -450), new Vector2(230, 80), () => { g.floor.SetShadows(!g.floor.Shadows); RefreshMenu(); });
+            realBtn.fontSize = shadowBtn.fontSize = 24;
+
+            // gun stats on the left: bars fill in when you change guns
+            var panel = Img(menu.transform, "stats", TT.SWhite, new Color(.04f, .08f, .11f, .55f), new Vector2(0, .5f), new Vector2(0, .5f), new Vector2(250, -10), new Vector2(380, 300));
+            var pol = panel.gameObject.AddComponent<Outline>(); pol.effectColor = new Color(.3f, .9f, 1f, .35f); pol.effectDistance = new Vector2(2, 2);
+            string[] names = { "DAMAGE", "FIRE RATE", "MAGAZINE", "RANGE" };
+            for (int i = 0; i < 4; i++)
+            {
+                float y = 105 - i * 68;
+                Label(panel.transform, names[i], 24, Dim, new Vector2(.5f, .5f), new Vector2(0, y + 14), new Vector2(320, 30), TextAnchor.MiddleLeft, true);
+                Img(panel.transform, "bar", TT.SWhite, new Color(1, 1, 1, .12f), new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(0, y - 14), new Vector2(320, 12));
+                var fill = Img(panel.transform, "fill", TT.SWhite, Cyan, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(0, y - 14), new Vector2(320, 12));
+                fill.type = Image.Type.Filled; fill.fillMethod = Image.FillMethod.Horizontal; fill.fillAmount = 0;
+                statFill[i] = fill;
+            }
         }
         public void RefreshMenu()
         {
@@ -121,6 +141,13 @@ namespace TorchTag
             int best = PlayerPrefs.GetInt("tt-best", 0);
             menuBest.text = best > 0 ? "BEST  " + TT.Commas(best) : "";
             soundBtn.text = Sfx.I.soundOn ? "SOUND ON" : "SOUND OFF";
+            if (realBtn) realBtn.text = g.floor.RealWorld ? "REAL WORLD ON" : "REAL WORLD OFF";
+            if (shadowBtn) shadowBtn.text = g.floor.Shadows ? "SHADOWS ON" : "SHADOWS OFF";
+            if (g.Weapon.Count > 0)
+            {
+                g.Weapon.StatsOf(g.Weapon.Cur, out statTo[0], out statTo[1], out statTo[2], out statTo[3]);
+                foreach (var f in statFill) if (f) f.fillAmount = 0;
+            }
             musicBtn.text = Sfx.I.musicOn ? "MUSIC ON" : "MUSIC OFF";
         }
 
@@ -207,8 +234,15 @@ namespace TorchTag
         }
 
         /* ---------- api ---------- */
+        void FadeIn(GameObject p, bool on)
+        {
+            if (!p) return;
+            bool was = p.activeSelf; p.SetActive(on);
+            if (on && !was) { var cg = p.GetComponent<CanvasGroup>(); if (cg) { cg.alpha = 0; p.transform.localScale = Vector3.one * 1.04f; if (!fading.Contains(cg)) fading.Add(cg); } }
+        }
         public void Show(string which)
         {
+            FadeIn(menu, which == "menu"); FadeIn(over, which == "over"); FadeIn(pause, which == "pause"); FadeIn(scan, which == "scan");
             menu.SetActive(which == "menu"); scan.SetActive(which == "scan"); play.SetActive(which == "play" || which == "pause");
             pause.SetActive(which == "pause"); over.SetActive(which == "over");
             if (which != "play") { scope.SetActive(false); foreach (var a in arrows) a.gameObject.SetActive(false); }
@@ -298,6 +332,16 @@ namespace TorchTag
 
         void Update()
         {
+            float udt = Time.unscaledDeltaTime;
+            for (int i = fading.Count - 1; i >= 0; i--)
+            {
+                var cg = fading[i]; if (!cg) { fading.RemoveAt(i); continue; }
+                cg.alpha = Mathf.MoveTowards(cg.alpha, 1, udt * 4.5f);
+                cg.transform.localScale = Vector3.Lerp(cg.transform.localScale, Vector3.one, udt * 12);
+                if (cg.alpha >= 1) { cg.transform.localScale = Vector3.one; fading.RemoveAt(i); }
+            }
+            if (menu && menu.activeSelf)
+                for (int i = 0; i < 4; i++) if (statFill[i]) statFill[i].fillAmount = Mathf.Lerp(statFill[i].fillAmount, statTo[i], udt * (6 - i));
             if (!fpsText || !fpsText.gameObject.activeSelf) return;
             fpsAcc += Time.unscaledDeltaTime; fpsN++;
             if (fpsAcc >= .5f) { fpsText.text = Mathf.RoundToInt(fpsN / fpsAcc) + " FPS"; fpsAcc = 0; fpsN = 0; }

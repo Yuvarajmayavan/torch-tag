@@ -25,7 +25,7 @@ namespace TorchTag
         public ARFloor floor;
         public RobotAsset[] robots;
         public GunModel[] guns;
-        public Material matAdd, matAlpha, matParticle;
+        public Material matAdd, matAlpha, matParticle, matGlove;
         public Font font, fontSemi;
 
         public Hud Hud { get; private set; }
@@ -54,21 +54,20 @@ namespace TorchTag
         {
             Application.targetFrameRate = 60;
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
-            QualitySettings.shadows = ShadowQuality.Disable;
-            QualitySettings.vSyncCount = 0;
+            QualitySettings.vSyncCount = 0;            // shadows: set by ARFloor from the player's setting
             QualitySettings.antiAliasing = 0;
 
             new GameObject("Sfx").AddComponent<Sfx>().transform.SetParent(transform);
             var fx = new GameObject("Fx").AddComponent<Fx>();
             fx.matAdd = matAdd; fx.matAlpha = matAlpha; fx.matParticle = matParticle; fx.Init(cam);
 
-            ShadowMat = new Material(matAlpha) { mainTexture = TT.Shadow };
+            ShadowMat = new Material(matAlpha) { mainTexture = TT.Shadow, color = new Color(1, 1, 1, .6f) };   // soft contact shadow under the real one
             GlowMat = new Material(matAdd) { mainTexture = TT.Glow };
             ShieldMat = new Material(matAdd) { mainTexture = TT.Glow };
             boltMat = new Material(matAdd) { mainTexture = TT.Glow };
 
             Weapon = viewRoot.gameObject.AddComponent<Weapon>();
-            Weapon.Init(this, cam, viewRoot, guns, matAdd);
+            Weapon.Init(this, cam, viewRoot, guns, matAdd, matGlove);
             Weapon.Select(PlayerPrefs.GetInt("tt-gun", 0), true);
             Hud = gameObject.AddComponent<Hud>();
             Hud.Init(this, font, fontSemi);
@@ -260,12 +259,23 @@ namespace TorchTag
             var a = Asset(t.model);
             if (a == null) { Debug.LogError("Torch Tag: missing model " + t.model); return; }
             var f = cam.transform.forward; f.y = 0; if (f.sqrMagnitude < .01f) f = Vector3.forward; f.Normalize();
-            float ang = UnityEngine.Random.Range(-70f, 70f) * (t.boss ? .3f : 1);
+            // mostly in front of you, so you see them arrive through the portal
+            float ang = UnityEngine.Random.Range(-45f, 45f) * (t.boss ? .3f : 1);
             float dist = t.boss ? UnityEngine.Random.Range(12f, 15f) : UnityEngine.Random.Range(t.rMax - 1, t.rMax + 3);
             var dir = Quaternion.Euler(0, ang, 0) * f;
-            var p = cam.transform.position + dir * dist;
+            var eye = cam.transform.position;
+            // inside the room: never behind a wall or a cupboard the phone has seen
+            float room = floor.RoomDistance(eye, dir);
+            float rangeK = 1;
+            if (room < float.MaxValue)
+            {
+                float fit = Mathf.Max(1.6f, room - .45f);
+                if (fit < dist) { dist = fit; rangeK = Mathf.Clamp(fit / Mathf.Max(1, t.rMax), .25f, 1); }
+            }
+            var p = eye + dir * dist;
             p.y = t.fly ? floor.Y + UnityEngine.Random.Range(1.1f, 2.1f) : floor.Y;
-            SpawnAt(t, p, a);
+            var e = SpawnAt(t, p, a);
+            if (e != null) e.rangeK = rangeK;
         }
         public void SpawnNear(RobotType t, Vector3 near)
         {
@@ -274,14 +284,16 @@ namespace TorchTag
             p.y = floor.Y + UnityEngine.Random.Range(1.2f, 2f);
             SpawnAt(t, p, a);
         }
-        void SpawnAt(RobotType t, Vector3 p, RobotAsset a)
+        Enemy SpawnAt(RobotType t, Vector3 p, RobotAsset a)
         {
             float yaw = Mathf.Atan2(cam.transform.position.x - p.x, cam.transform.position.z - p.z) * Mathf.Rad2Deg;
             var e = new Enemy(t, a.prefab, a.clips, p, yaw, wave, this);
             Enemies.Add(e);
             Fx.I.Flash(p + Vector3.up * (t.fly ? 0 : .6f * t.scale), .2f, 1.6f * Mathf.Max(1, t.scale * .7f), new Color(.3f, .9f, 1f), .5f);
+            Fx.I.Portal(t.fly ? p : new Vector3(p.x, floor.Y, p.z), Mathf.Max(.55f, e.Top * .45f + .25f), !t.fly, t.boss ? new Color(1f, .3f, .25f) : new Color(.3f, .9f, 1f));
             Sfx.I.PlayAt("warp", p, t.boss ? 1 : .7f, t.boss ? .7f : 1);
             if (t.boss) { Hud.Banner("TITAN", "AIM FOR THE GLOWING EYE", 2.6f); }
+            return e;
         }
         RobotAsset Asset(string model) { foreach (var r in robots) if (r != null && r.model == model) return r; return null; }
 

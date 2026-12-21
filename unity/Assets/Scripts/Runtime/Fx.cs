@@ -16,6 +16,10 @@ namespace TorchTag
         class Glow { public Transform t; public MeshRenderer r; public float life, age, s0, s1; public Color c; }
         class TracerLine { public LineRenderer l; public float age, life; }
         class Mark { public Transform t; public MeshRenderer r, hot; public float age, life, size; public bool ground; }
+        // arrival portal: a spinning ring of light on the floor (or in the air for drones) and a column of light
+        class PortalFx { public Transform root, ring, ring2, beam; public MeshRenderer rr, rr2, br; public float age, life, r; public bool flat; public Color c; }
+        readonly List<PortalFx> portals = new List<PortalFx>();
+        int pi;
         readonly List<Glow> glows = new List<Glow>();
         readonly List<TracerLine> tracers = new List<TracerLine>();
         readonly List<Mark> marks = new List<Mark>();
@@ -58,6 +62,19 @@ namespace TorchTag
                 marks.Add(new Mark { t = r.transform, r = r, hot = h });
             }
             groundMark = groundMat; bodyMark = markMat;
+
+            var ringMat = new Material(matAdd) { mainTexture = TT.Ring };
+            var discMat = new Material(matAdd) { mainTexture = TT.Glow };
+            var beamMat = new Material(matAdd) { mainTexture = TT.Beam };
+            for (int i = 0; i < 6; i++)
+            {
+                var root = new GameObject("portal").transform; root.SetParent(transform, false);
+                var r1 = MakeQuad("ring", ringMat); r1.transform.SetParent(root, false);
+                var r2 = MakeQuad("disc", discMat); r2.transform.SetParent(root, false); r2.transform.localPosition = new Vector3(0, 0, .001f);
+                var b = MakeQuad("beam", beamMat); b.transform.SetParent(transform, false);
+                root.gameObject.SetActive(false); b.gameObject.SetActive(false);
+                portals.Add(new PortalFx { root = root, ring = r1.transform, ring2 = r2.transform, beam = b.transform, rr = r1, rr2 = r2, br = b });
+            }
 
             sparks = MakePS("sparks", TT.Glow, 400, .35f, true);
             smoke = MakePS("smoke", TT.Glow, 120, 1.4f, false);
@@ -148,6 +165,18 @@ namespace TorchTag
             t.l.startWidth = width * .5f; t.l.endWidth = width; t.age = 0; t.life = life; t.l.enabled = true;
         }
 
+        // a robot arrives: ring of light opens on the floor (flat) or facing you in the air, with a beam of light
+        public void Portal(Vector3 p, float r, bool flat, Color c)
+        {
+            if (portals.Count == 0) return;
+            var o = portals[pi = (pi + 1) % portals.Count];
+            o.age = 0; o.life = 1.25f; o.r = r; o.flat = flat; o.c = c;
+            o.root.position = p + (flat ? Vector3.up * .01f : Vector3.zero);
+            o.root.gameObject.SetActive(true);
+            o.beam.gameObject.SetActive(flat);
+            o.beam.position = p + Vector3.up * r * 1.6f;
+        }
+
         // bullet mark: a crater with a hot glowing rim that cools over the first seconds; parent = bone or floor
         public void AddMark(Vector3 p, Vector3 n, Transform parent, float size, bool ground)
         {
@@ -185,6 +214,32 @@ namespace TorchTag
                 if (k >= 1) { g.t.gameObject.SetActive(false); continue; }
                 g.t.rotation = cq; g.t.localScale = Vector3.one * Mathf.Lerp(g.s0, g.s1, Mathf.Sqrt(k));
                 var c = g.c; c.a = 1 - k; mpb.SetColor(TintId, c * .5f); mpb.SetColor(ColorId, c); g.r.SetPropertyBlock(mpb);
+            }
+            foreach (var o in portals)
+            {
+                if (!o.root.gameObject.activeSelf) continue;
+                o.age += dt; float k = o.age / o.life;
+                if (k >= 1) { o.root.gameObject.SetActive(false); o.beam.gameObject.SetActive(false); continue; }
+                // opens fast, holds while the robot grows out of it, then closes to a point
+                float open = k < .25f ? 1 - Mathf.Pow(1 - k / .25f, 3) : k > .75f ? 1 - Mathf.Pow((k - .75f) / .25f, 2) : 1;
+                float a = Mathf.Clamp01(open * 1.2f);
+                if (o.flat) o.root.rotation = Quaternion.Euler(90, o.age * 160, 0);
+                else o.root.rotation = cq * Quaternion.Euler(0, 0, o.age * 160);
+                o.ring.localScale = Vector3.one * o.r * 2.2f * open;
+                o.ring2.localScale = Vector3.one * o.r * 2.6f * open;
+                var c = o.c; c.a = a;
+                mpb.SetColor(TintId, c * .5f); mpb.SetColor(ColorId, c); o.rr.SetPropertyBlock(mpb);
+                c.a = a * .45f; mpb.SetColor(TintId, c * .5f); mpb.SetColor(ColorId, c); o.rr2.SetPropertyBlock(mpb);
+                if (o.flat)
+                {
+                    // the column always faces you, turning only around the vertical
+                    var to = cam ? cam.transform.position - o.beam.position : Vector3.forward; to.y = 0;
+                    if (to.sqrMagnitude > 1e-4f) o.beam.rotation = Quaternion.LookRotation(-to.normalized, Vector3.up);
+                    float h = o.r * 3.2f * Mathf.Clamp01(k * 3);
+                    o.beam.localScale = new Vector3(o.r * 1.5f * open, h, 1);
+                    o.beam.position = o.root.position + Vector3.up * h * .5f;
+                    c.a = a * (1 - k) * .9f; mpb.SetColor(TintId, c * .5f); mpb.SetColor(ColorId, c); o.br.SetPropertyBlock(mpb);
+                }
             }
             foreach (var t in tracers)
             {
