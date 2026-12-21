@@ -53,15 +53,12 @@ namespace TorchTag
 
         void Start()
         {
-            Application.targetFrameRate = 60;
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
-            QualitySettings.vSyncCount = 0;            // shadows: set by ARFloor from the player's setting
-            // smooth edges: 4x MSAA is nearly free on phone GPUs (tile-based)
-            QualitySettings.antiAliasing = 4;
-            QualitySettings.pixelLightCount = 2;
             cam.allowMSAA = true; if (viewCam) viewCam.allowMSAA = true;
 
             new GameObject("Sfx").AddComponent<Sfx>().transform.SetParent(transform);
+            // frame rate, anti-aliasing, shadows, volumes and vibration all come from the player's settings
+            Settings.Floor = floor; Settings.Apply();
             var fx = new GameObject("Fx").AddComponent<Fx>();
             fx.matAdd = matAdd; fx.matAlpha = matAlpha; fx.matParticle = matParticle; fx.Init(cam);
 
@@ -111,7 +108,7 @@ namespace TorchTag
         Transform poster; MeshRenderer posterR; float posterAspect = 16f / 9f;
         void MakePoster()
         {
-            var tex = Resources.Load<Texture2D>("rw_poster");
+            var tex = Resources.Load<Texture2D>("rw_studio") ?? Resources.Load<Texture2D>("rw_poster");
             if (!tex || !matPoster || !viewCam) return;
             var go = GameObject.CreatePrimitive(PrimitiveType.Quad); Destroy(go.GetComponent<Collider>());
             go.name = "poster"; go.layer = Weapon.ViewLayer;

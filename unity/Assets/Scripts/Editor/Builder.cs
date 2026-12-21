@@ -332,22 +332,48 @@ namespace TorchTag.EditorTools
             }
             game.robots = robots.ToArray();
 
-            game.guns = new[]
+            // 0.5 arsenal: every weapon uses its own model when it is in Assets/Models (or Models/Guns), otherwise the
+            // model of its family, so the build never breaks while models are being added
+            var fam = new Dictionary<string, (string file, float rotY)>
             {
-                Calibrate("rifle", "Gun_Rifle", 270, .78f),
-                Calibrate("shotgun", "Gun_Shotgun", 90, .82f),
-                Calibrate("sniper", "Gun_Sniper", 270, 1.02f),
-                Calibrate("pistol", "Gun_Pistol", 180, .21f),
-            }.Where(g => g != null).ToArray();
+                { "pistol", ("Gun_Pistol", 180) }, { "smg", ("Gun_Rifle", 270) }, { "rifle", ("Gun_Rifle", 270) },
+                { "shotgun", ("Gun_Shotgun", 90) }, { "sniper", ("Gun_Sniper", 270) },
+            };
+            var len = new Dictionary<string, float>
+            {
+                { "pistol", .21f }, { "magnum", .28f }, { "smg", .46f }, { "spectre", .56f }, { "rifle", .78f }, { "burst", .8f },
+                { "dmr", .96f }, { "lmg", 1.0f }, { "shotgun", .82f }, { "riot", .86f }, { "sniper", 1.02f }, { "goliath", 1.16f },
+            };
+            var gl = new List<GunModel>();
+            foreach (var w in TT.Weapons)
+            {
+                string file = w.model; float rotY = GunRot.TryGetValue(w.model ?? "", out var ry) ? ry : 0;
+                if (string.IsNullOrEmpty(GunPath(file)) || !GunRot.ContainsKey(file)) { file = fam[w.cls].file; rotY = fam[w.cls].rotY; }
+                var gm = Calibrate(w.id, file, rotY, len.TryGetValue(w.id, out var L) ? L : .8f);
+                if (gm != null) gl.Add(gm);
+            }
+            game.guns = gl.ToArray();
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
         }
 
         // measure the gun mesh: scale to a real length, sight line at y = 0, stock end behind the eye, muzzle point
+        // yaw that turns each model's muzzle to +Z (models added to the arsenal are listed here once checked)
+        static readonly Dictionary<string, float> GunRot = new Dictionary<string, float>
+        {
+            { "Gun_Pistol", 180 }, { "Gun_Rifle", 270 }, { "Gun_Shotgun", 90 }, { "Gun_Sniper", 270 },
+        };
+        static string GunPath(string file)
+        {
+            foreach (var d in new[] { "Assets/Models/Guns/", "Assets/Models/" })
+                foreach (var ext in new[] { ".glb", ".fbx", ".FBX" })
+                    if (File.Exists(d + file + ext)) return d + file + ext;
+            return null;
+        }
         static GunModel Calibrate(string id, string file, float rotY, float length)
         {
-            string p = $"Assets/Models/{file}.glb";
+            string p = GunPath(file) ?? $"Assets/Models/{file}.glb";
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(p);
             if (!prefab) { Debug.LogError("[TorchTag] gun missing: " + p); return null; }
             var pts = new List<Vector3>();

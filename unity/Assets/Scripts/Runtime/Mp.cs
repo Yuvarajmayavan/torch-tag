@@ -527,8 +527,7 @@ namespace TorchTag
             var c = ColorOf(id);
             Fx.I.Tracer(a, b, new Color(Mathf.Lerp(c.r, 1, .5f), Mathf.Lerp(c.g, 1, .5f), Mathf.Lerp(c.b, 1, .5f), .9f), .02f, .08f);
             Fx.I.Flash(a, .05f, .3f, new Color(1, .7f, .35f), .07f);
-            string[] names = { "rifle", "shotgun", "sniper", "pistol" };
-            Sfx.I.PlayAt("g_" + names[Mathf.Clamp(gun, 0, 3)] + "1", a, .8f, Random.Range(.95f, 1.05f));
+            Sfx.I.PlayAt("g_" + TT.Weapons[Mathf.Clamp(gun, 0, TT.Weapons.Length - 1)].Snd + Random.Range(1, 4), a, .8f, Random.Range(.95f, 1.05f));
             // a shot that passes close by: whoosh
             var eye = g.Cam.transform.position; var seg = b - a; float t = Mathf.Clamp01(Vector3.Dot(eye - a, seg) / Mathf.Max(1e-4f, seg.sqrMagnitude));
             if ((a + seg * t - eye).magnitude < 1f) Sfx.I.Play("bolt", .5f, 1.3f);

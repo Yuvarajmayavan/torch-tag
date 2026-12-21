@@ -44,19 +44,25 @@ namespace TorchTag
             var c = new Vector2(.5f, .5f);
             /* loading */
             loading = Panel("loading", new Color(0, 0, 0, 1));
-            var poster = Resources.Load<Texture2D>("rw_poster");
-            if (poster)
+            // 0.5: a quiet showroom, the logo in the middle, one thin line of progress (no busy poster)
+            var bgTex = Resources.Load<Texture2D>("rw_studio") ?? Resources.Load<Texture2D>("rw_poster");
+            if (bgTex)
             {
-                var pi = Img(loading.transform, "poster", TT.Spr(poster), Color.white, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-                var fit = pi.gameObject.AddComponent<AspectRatioFitter>(); fit.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent; fit.aspectRatio = poster.width / (float)poster.height;
+                var pi = Img(loading.transform, "bg", TT.Spr(bgTex), Color.white, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+                var fit = pi.gameObject.AddComponent<AspectRatioFitter>(); fit.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent; fit.aspectRatio = bgTex.width / (float)bgTex.height;
             }
-            Img(loading.transform, "shade", TT.SVignette, new Color(0, 0, 0, .6f), Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            Img(loading.transform, "shade", TT.SVignette, new Color(0, 0, 0, .5f), Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             var logoTex = Resources.Load<Texture2D>("rw_logo");
-            if (logoTex) Img(loading.transform, "logo", TT.Spr(logoTex), Color.white, new Vector2(0, 1), new Vector2(0, 1), new Vector2(430, -180), new Vector2(760, 193)).preserveAspect = true;
-            Img(loading.transform, "barbg", TT.SWhite, new Color(1, 1, 1, .12f), new Vector2(.5f, 0), new Vector2(.5f, 0), new Vector2(0, 120), new Vector2(900, 10));
-            loadFill = Img(loading.transform, "bar", TT.SWhite, new Color(1f, .55f, .18f), new Vector2(.5f, 0), new Vector2(.5f, 0), new Vector2(0, 120), new Vector2(900, 10));
+            if (logoTex)
+            {
+                Img(loading.transform, "glow", TT.SGlow, new Color(1f, .5f, .15f, .22f), c, c, new Vector2(0, 60), new Vector2(1300, 520));
+                Img(loading.transform, "logo", TT.Spr(logoTex), Color.white, c, c, new Vector2(0, 60), new Vector2(900, 228)).preserveAspect = true;
+            }
+            Img(loading.transform, "barbg", TT.SWhite, new Color(1, 1, 1, .1f), new Vector2(.5f, 0), new Vector2(.5f, 0), new Vector2(0, 150), new Vector2(620, 4));
+            loadFill = Img(loading.transform, "bar", TT.SWhite, new Color(1f, .6f, .22f), new Vector2(.5f, 0), new Vector2(.5f, 0), new Vector2(0, 150), new Vector2(620, 4));
             loadFill.type = Image.Type.Filled; loadFill.fillMethod = Image.FillMethod.Horizontal; loadFill.fillAmount = 0;
-            loadTip = Label(loading.transform, Tips[Random.Range(0, Tips.Length)], 26, Dim, new Vector2(.5f, 0), new Vector2(0, 170), new Vector2(1300, 40), TextAnchor.MiddleCenter, true);
+            loadTip = Label(loading.transform, Tips[Random.Range(0, Tips.Length)], 24, Dim, new Vector2(.5f, 0), new Vector2(0, 100), new Vector2(1300, 36), TextAnchor.MiddleCenter, true);
+            Label(loading.transform, "v" + Application.version, 20, new Color(1, 1, 1, .3f), new Vector2(1, 0), new Vector2(-110, 40), new Vector2(200, 30), TextAnchor.MiddleRight, true);
             loading.SetActive(false);
 
             /* profile */
@@ -98,7 +104,7 @@ namespace TorchTag
 
         void BuildProfileChip(Transform menuT)
         {
-            var chip = Img(menuT, "chip", TT.SWhite, new Color(.04f, .07f, .11f, .7f), new Vector2(0, 1), new Vector2(0, 1), new Vector2(380, -270), new Vector2(560, 92));
+            var chip = Img(menuT, "chip", TT.SWhite, new Color(1, 1, 1, .06f), new Vector2(0, 1), new Vector2(0, 1), new Vector2(330, -75), new Vector2(540, 96));
             chip.raycastTarget = true;
             var b = chip.gameObject.AddComponent<Button>(); b.targetGraphic = chip;
             b.onClick.AddListener(() => { Sfx.I.Play("tap", .8f); ShowProfile(); });

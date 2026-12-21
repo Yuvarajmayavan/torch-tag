@@ -18,7 +18,6 @@ namespace TorchTag
         Image scanRing;
         Text ammoText, magText, gunText, waveText, scoreText, comboText, bannerText, bannerSub, fpsText;
         Image hpFill, hpBack, reloadRing, vignette, hitX; RectTransform[] cross = new RectTransform[4]; Image crossDot;
-        Text soundBtn, musicBtn, realBtn, shadowBtn;
         readonly Image[] statFill = new Image[4]; readonly float[] statTo = new float[4];
         readonly System.Collections.Generic.List<CanvasGroup> fading = new System.Collections.Generic.List<CanvasGroup>();
         readonly List<RectTransform> arrows = new List<RectTransform>();
@@ -52,7 +51,7 @@ namespace TorchTag
             msg = Panel("msg", new Color(0, 0, 0, .75f)); msgText = Label(msg.transform, "", 40, Color.white, new Vector2(.5f, .5f), new Vector2(0, 40), new Vector2(1400, 300));
             Btn(msg.transform, "OK", new Vector2(.5f, .5f), new Vector2(0, -150), new Vector2(360, 110), () => msg.SetActive(false), true);
             msg.SetActive(false);
-            fpsText = Label(canvas, "", 26, Dim, new Vector2(0, 1), new Vector2(110, -30), new Vector2(200, 40)); fpsText.gameObject.SetActive(PlayerPrefs.GetInt("tt-fps", 0) == 1);
+            fpsText = Label(canvas, "", 26, Dim, new Vector2(0, 1), new Vector2(110, -30), new Vector2(200, 40)); fpsText.gameObject.SetActive(Settings.ShowFps);
             Show("menu");
         }
 
@@ -99,65 +98,94 @@ namespace TorchTag
             return go;
         }
 
+        // 0.5 home screen, laid out like a top shooter's lobby: a top bar (profile, logo, settings), the gun turning
+        // slowly in the middle of a dark showroom, the weapon card on the left and the mode picker with one big
+        // PLAY button on the right.
+        Text menuType, menuCount, playSub; readonly Image[] modeTab = new Image[3]; readonly Text[] modeTxt = new Text[3];
+        int mode;
+        static readonly string[] ModeNames = { "SOLO", "MULTIPLAYER", "TRAINING" };
+        static readonly string[] ModeSubs = { "ROBOT WAVES IN YOUR ROOM", "FRIENDS ON THE SAME WI-FI", "PRACTISE WITH NO RISK" };
         void BuildMenu()
         {
             menu = Panel("menu", new Color(0, 0, 0, 0));
-            // the poster is drawn behind the gun by the game; a soft shade keeps the text readable
-            Img(menu.transform, "shade", TT.SVignette, new Color(0, 0, 0, .55f), Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            var c = new Vector2(.5f, .5f);
+            // soft dark edges so the white text always reads on the showroom
+            Img(menu.transform, "shade", TT.SVignette, new Color(0, 0, 0, .35f), Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            var top = Img(menu.transform, "topbar", TT.SWhite, new Color(0, 0, 0, .38f), new Vector2(0, 1), new Vector2(1, 1), Vector2.zero, Vector2.zero);
+            top.rectTransform.anchorMin = new Vector2(0, 1); top.rectTransform.anchorMax = new Vector2(1, 1); top.rectTransform.pivot = new Vector2(.5f, 1);
+            top.rectTransform.sizeDelta = new Vector2(0, 150); top.rectTransform.anchoredPosition = Vector2.zero;
+            Img(top.transform, "line", TT.SWhite, new Color(1, 1, 1, .08f), new Vector2(0, 0), new Vector2(1, 0), Vector2.zero, Vector2.zero).rectTransform.sizeDelta = new Vector2(0, 2);
             var logoTex = Resources.Load<Texture2D>("rw_logo");
-            if (logoTex) { var lg = Img(menu.transform, "logo", TT.Spr(logoTex), Color.white, new Vector2(0, 1), new Vector2(0, 1), new Vector2(380, -110), new Vector2(660, 167)); lg.preserveAspect = true; }
-            else Label(menu.transform, "ROOM WARS", 110, Color.white, new Vector2(0, 1), new Vector2(380, -110), new Vector2(700, 150));
-            Label(menu.transform, "AR BATTLES IN YOUR OWN ROOM", 26, Cyan, new Vector2(0, 1), new Vector2(380, -205), new Vector2(660, 40), TextAnchor.MiddleCenter, true);
-            menuBest = Label(menu.transform, "", 26, Dim, new Vector2(0, 1), new Vector2(380, -330), new Vector2(660, 36), TextAnchor.MiddleCenter, true);
+            if (logoTex) { var lg = Img(menu.transform, "logo", TT.Spr(logoTex), Color.white, new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(0, -75), new Vector2(380, 96)); lg.preserveAspect = true; }
+            else Label(menu.transform, "ROOM WARS", 60, Color.white, new Vector2(.5f, 1), new Vector2(0, -75), new Vector2(500, 90));
             BuildProfileChip(menu.transform);
-            // gun picker: the gun itself spins in the middle of the screen (drag it)
-            Btn(menu.transform, "<", new Vector2(.5f, .5f), new Vector2(-520, 0), new Vector2(110, 110), () => { g.Weapon.PreviewStep(-1); RefreshMenu(); });
-            Btn(menu.transform, ">", new Vector2(.5f, .5f), new Vector2(520, 0), new Vector2(110, 110), () => { g.Weapon.PreviewStep(1); RefreshMenu(); });
-            menuGun = Label(menu.transform, "", 40, Gold, new Vector2(.5f, 0), new Vector2(0, 330), new Vector2(900, 60));
-            Label(menu.transform, "DRAG TO TURN", 24, Dim, new Vector2(.5f, 0), new Vector2(0, 285), new Vector2(600, 36), TextAnchor.MiddleCenter, true);
-            Btn(menu.transform, "SOLO", new Vector2(.5f, 0), new Vector2(0, 150), new Vector2(380, 120), () => g.StartRun(false), true);
-            Btn(menu.transform, "TRAINING", new Vector2(.5f, 0), new Vector2(-420, 150), new Vector2(380, 120), () => g.StartRun(true));
-            Btn(menu.transform, "MULTIPLAYER", new Vector2(.5f, 0), new Vector2(420, 150), new Vector2(380, 120), () => g.OpenMultiplayer(), true);
-            soundBtn = Btn(menu.transform, "", new Vector2(1, 1), new Vector2(-150, -70), new Vector2(230, 80), () => { Sfx.I.SetSound(!Sfx.I.soundOn); RefreshMenu(); });
-            musicBtn = Btn(menu.transform, "", new Vector2(1, 1), new Vector2(-150, -165), new Vector2(230, 80), () => { Sfx.I.SetMusic(!Sfx.I.musicOn); RefreshMenu(); });
-            soundBtn.fontSize = musicBtn.fontSize = 28;
-            var fpsB = Btn(menu.transform, "FPS", new Vector2(1, 1), new Vector2(-150, -260), new Vector2(230, 80), () =>
-            {
-                bool on = PlayerPrefs.GetInt("tt-fps", 0) == 0; PlayerPrefs.SetInt("tt-fps", on ? 1 : 0); fpsText.gameObject.SetActive(on);
-            });
-            fpsB.fontSize = 28;
-            realBtn = Btn(menu.transform, "", new Vector2(1, 1), new Vector2(-150, -355), new Vector2(230, 80), () => { g.floor.SetRealWorld(!g.floor.RealWorld); RefreshMenu(); });
-            shadowBtn = Btn(menu.transform, "", new Vector2(1, 1), new Vector2(-150, -450), new Vector2(230, 80), () => { g.floor.SetShadows(!g.floor.Shadows); RefreshMenu(); });
-            realBtn.fontSize = shadowBtn.fontSize = 24;
+            var set = Btn(menu.transform, "SETTINGS", new Vector2(1, 1), new Vector2(-170, -75), new Vector2(260, 84), () => ShowSettings(true));
+            set.fontSize = 28;
 
-            // gun stats on the left: bars fill in when you change guns
-            var panel = Img(menu.transform, "stats", TT.SWhite, new Color(.04f, .08f, .11f, .55f), new Vector2(0, .5f), new Vector2(0, .5f), new Vector2(250, -10), new Vector2(380, 300));
-            var pol = panel.gameObject.AddComponent<Outline>(); pol.effectColor = new Color(.3f, .9f, 1f, .35f); pol.effectDistance = new Vector2(2, 2);
+            // weapon card, left
+            var card = Img(menu.transform, "card", TT.SWhite, new Color(.02f, .04f, .06f, .6f), new Vector2(0, .5f), new Vector2(0, .5f), new Vector2(290, -40), new Vector2(460, 520));
+            Img(card.transform, "accent", TT.SWhite, new Color(1f, .55f, .18f, .95f), new Vector2(0, 1), new Vector2(1, 1), Vector2.zero, Vector2.zero).rectTransform.sizeDelta = new Vector2(0, 5);
+            Label(card.transform, "ARMORY", 22, new Color(1, 1, 1, .45f), new Vector2(.5f, 1), new Vector2(-150, -40), new Vector2(120, 30), TextAnchor.MiddleLeft, true);
+            menuCount = Label(card.transform, "", 22, new Color(1, 1, 1, .45f), new Vector2(.5f, 1), new Vector2(150, -40), new Vector2(120, 30), TextAnchor.MiddleRight, true);
+            menuType = Label(card.transform, "", 24, Cyan, new Vector2(.5f, 1), new Vector2(0, -88), new Vector2(400, 34), TextAnchor.MiddleLeft, true);
+            menuGun = Label(card.transform, "", 58, Color.white, new Vector2(.5f, 1), new Vector2(0, -140), new Vector2(400, 70), TextAnchor.MiddleLeft);
             string[] names = { "DAMAGE", "FIRE RATE", "MAGAZINE", "RANGE" };
             for (int i = 0; i < 4; i++)
             {
-                float y = 105 - i * 68;
-                Label(panel.transform, names[i], 24, Dim, new Vector2(.5f, .5f), new Vector2(0, y + 14), new Vector2(320, 30), TextAnchor.MiddleLeft, true);
-                Img(panel.transform, "bar", TT.SWhite, new Color(1, 1, 1, .12f), new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(0, y - 14), new Vector2(320, 12));
-                var fill = Img(panel.transform, "fill", TT.SWhite, Cyan, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(0, y - 14), new Vector2(320, 12));
+                float y = -215 - i * 62;
+                Label(card.transform, names[i], 22, Dim, new Vector2(.5f, 1), new Vector2(0, y), new Vector2(400, 28), TextAnchor.MiddleLeft, true);
+                Img(card.transform, "bar", TT.SWhite, new Color(1, 1, 1, .1f), new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(0, y - 26), new Vector2(400, 8));
+                var fill = Img(card.transform, "fill", TT.SWhite, new Color(1f, .62f, .25f), new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(0, y - 26), new Vector2(400, 8));
                 fill.type = Image.Type.Filled; fill.fillMethod = Image.FillMethod.Horizontal; fill.fillAmount = 0;
                 statFill[i] = fill;
             }
+            Btn(card.transform, "<", new Vector2(.5f, 0), new Vector2(-110, 55), new Vector2(180, 74), () => { g.Weapon.PreviewStep(-1); RefreshMenu(); }).fontSize = 40;
+            Btn(card.transform, ">", new Vector2(.5f, 0), new Vector2(110, 55), new Vector2(180, 74), () => { g.Weapon.PreviewStep(1); RefreshMenu(); }).fontSize = 40;
+
+            // mode picker and PLAY, right
+            for (int i = 0; i < 3; i++)
+            {
+                int k = i;
+                var tab = Img(menu.transform, "mode", TT.SWhite, new Color(.02f, .04f, .06f, .6f), new Vector2(1, 0), new Vector2(1, 0), new Vector2(-470 + i * 0, 0), new Vector2(560, 74));
+                tab.rectTransform.anchoredPosition = new Vector2(-330, 420 - i * 84);
+                tab.raycastTarget = true; tab.gameObject.AddComponent<Pop>();
+                var b = tab.gameObject.AddComponent<Button>(); b.targetGraphic = tab;
+                b.onClick.AddListener(() => { mode = k; Sfx.I.Play("tap", .8f); TT.Vibrate(10); RefreshMenu(); });
+                modeTab[i] = tab;
+                modeTxt[i] = Label(tab.transform, ModeNames[i], 30, Color.white, c, Vector2.zero, new Vector2(520, 70));
+            }
+            var playT = Btn(menu.transform, "PLAY", new Vector2(1, 0), new Vector2(-330, 120), new Vector2(560, 150), () =>
+            {
+                if (mode == 1) g.OpenMultiplayer(); else g.StartRun(mode == 2);
+            }, true);
+            playT.fontSize = 72; playT.rectTransform.anchoredPosition = new Vector2(0, 14);
+            playSub = Label(playT.transform.parent, "", 20, new Color(.08f, .04f, .02f, .75f), c, new Vector2(0, -42), new Vector2(520, 28), TextAnchor.MiddleCenter, true);
+            Destroy(playSub.GetComponent<Shadow>());
+            menuBest = Label(menu.transform, "", 24, Dim, new Vector2(0, 0), new Vector2(290, 70), new Vector2(460, 34), TextAnchor.MiddleCenter, true);
+            BuildSettings();
         }
         public void RefreshMenu()
         {
-            menuGun.text = g.Weapon.Count > 0 ? g.Weapon.NameOf(g.Weapon.Cur) : "";
-            int best = PlayerPrefs.GetInt("tt-best", 0);
-            menuBest.text = best > 0 ? "BEST  " + TT.Commas(best) : "";
-            soundBtn.text = Sfx.I.soundOn ? "SOUND ON" : "SOUND OFF";
-            if (realBtn) realBtn.text = g.floor.RealWorld ? "REAL WORLD ON" : "REAL WORLD OFF";
-            if (shadowBtn) shadowBtn.text = g.floor.Shadows ? "SHADOWS ON" : "SHADOWS OFF";
             if (g.Weapon.Count > 0)
             {
-                g.Weapon.StatsOf(g.Weapon.Cur, out statTo[0], out statTo[1], out statTo[2], out statTo[3]);
+                int cur = g.Weapon.Cur;
+                g.Weapon.StatsOf(cur, out statTo[0], out statTo[1], out statTo[2], out statTo[3]);
                 foreach (var f in statFill) if (f) f.fillAmount = 0;
+                menuGun.text = g.Weapon.NameOf(cur);
+                menuType.text = g.Weapon.TypeOf(cur);
+                menuCount.text = (cur + 1) + " / " + g.Weapon.Count;
             }
-            musicBtn.text = Sfx.I.musicOn ? "MUSIC ON" : "MUSIC OFF";
+            int best = PlayerPrefs.GetInt("tt-best", 0);
+            menuBest.text = best > 0 ? "BEST SCORE  " + TT.Commas(best) : "";
+            for (int i = 0; i < 3; i++)
+            {
+                bool on = i == mode;
+                modeTab[i].color = on ? new Color(1, 1, 1, .92f) : new Color(.02f, .04f, .06f, .6f);
+                modeTxt[i].color = on ? new Color(.06f, .06f, .08f) : new Color(1, 1, 1, .8f);
+                var sh = modeTxt[i].GetComponent<Shadow>(); if (sh) sh.enabled = !on;
+            }
+            playSub.text = ModeSubs[mode];
+            RefreshChip();
         }
 
         void BuildScan()
@@ -216,6 +244,7 @@ namespace TorchTag
             Btn(play.transform, "R", new Vector2(1, 0), new Vector2(-120, 250), new Vector2(120, 100), () => g.Weapon.Reload()).fontSize = 36;
             Btn(play.transform, "SWAP", new Vector2(1, 0), new Vector2(-280, 250), new Vector2(170, 100), () => g.Weapon.Next()).fontSize = 30;
 
+            BuildControls(play.transform);
             for (int i = 0; i < 8; i++)
             {
                 var a = Img(play.transform, "arrow", TT.SGlow, Red, c, c, Vector2.zero, new Vector2(54, 54));
@@ -256,6 +285,8 @@ namespace TorchTag
             pause.SetActive(which == "pause"); over.SetActive(which == "over");
             if (which != "play") { scope.SetActive(false); foreach (var a in arrows) a.gameObject.SetActive(false); }
             if (which == "menu") RefreshMenu();
+            if (which == "play") ApplyControls();
+            if (settings && which != "menu") settings.SetActive(false);
             ShowMp(which);
             ShowFront(which);
         }
@@ -284,7 +315,8 @@ namespace TorchTag
             float ca = (1 - w.Aim * .85f) * (scoped ? 0 : 1);
             cross[0].anchoredPosition = new Vector2(0, gap); cross[1].anchoredPosition = new Vector2(0, -gap);
             cross[2].anchoredPosition = new Vector2(-gap, 0); cross[3].anchoredPosition = new Vector2(gap, 0);
-            foreach (var r in cross) r.GetComponent<Image>().color = new Color(1, 1, 1, .9f * ca);
+            var xc = Settings.CrossColor;
+            foreach (var r in cross) r.GetComponent<Image>().color = new Color(xc.r, xc.g, xc.b, .9f * ca);
             crossDot.color = new Color(Cyan.r, Cyan.g, Cyan.b, scoped ? 0 : 1);
 
             // hit marker: white hit, gold weak spot, red kill

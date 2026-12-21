@@ -63,10 +63,12 @@ namespace TorchTag
         /* ---------- settings ---------- */
         public void SetRealWorld(bool on) { RealWorld = on; PlayerPrefs.SetInt("tt-real", on ? 1 : 0); ApplyRealWorld(); }
         public void SetShadows(bool on) { Shadows = on; PlayerPrefs.SetInt("tt-shadows", on ? 1 : 0); ApplyShadows(); }
+        int quality;
+        public void SetQuality(int q) { quality = q; ApplyRealWorld(); ApplyShadows(); }
         void ApplyRealWorld()
         {
             if (!occlusion) return;
-            occlusion.requestedEnvironmentDepthMode = RealWorld ? EnvironmentDepthMode.Fastest : EnvironmentDepthMode.Disabled;
+            occlusion.requestedEnvironmentDepthMode = RealWorld ? (quality == 2 ? EnvironmentDepthMode.Medium : EnvironmentDepthMode.Fastest) : EnvironmentDepthMode.Disabled;
             occlusion.requestedOcclusionPreferenceMode = RealWorld ? OcclusionPreferenceMode.PreferEnvironmentOcclusion : OcclusionPreferenceMode.NoOcclusion;
             occlusion.environmentDepthTemporalSmoothingRequested = true;
             occlusion.enabled = RealWorld;
@@ -74,7 +76,7 @@ namespace TorchTag
         void ApplyShadows()
         {
             QualitySettings.shadows = Shadows ? ShadowQuality.HardOnly : ShadowQuality.Disable;
-            QualitySettings.shadowResolution = ShadowResolution.Medium;
+            QualitySettings.shadowResolution = quality == 2 ? ShadowResolution.High : ShadowResolution.Medium;
             QualitySettings.shadowCascades = 0;
             QualitySettings.shadowDistance = 18;
             QualitySettings.shadowProjection = ShadowProjection.StableFit;
@@ -141,7 +143,7 @@ namespace TorchTag
         void OnEnable()
         {
             if (camMgr) camMgr.frameReceived += OnFrame;
-            if (session) session.matchFrameRateRequested = true;
+            if (session) session.matchFrameRateRequested = false;      // don't lock the game to the camera's 30 fps
             if (planes) planes.requestedDetectionMode = PlaneDetectionMode.Horizontal | PlaneDetectionMode.Vertical;
             // environmental HDR: main light direction and colour, ambient spherical harmonics (and reflections)
             if (camMgr) camMgr.requestedLightEstimation = LightEstimation.MainLightDirection | LightEstimation.MainLightIntensity | LightEstimation.AmbientSphericalHarmonics;

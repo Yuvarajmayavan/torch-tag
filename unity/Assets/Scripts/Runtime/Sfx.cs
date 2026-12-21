@@ -34,6 +34,7 @@ namespace TorchTag
             musA = gameObject.AddComponent<AudioSource>(); musB = gameObject.AddComponent<AudioSource>();
             foreach (var m in new[] { musA, musB }) { m.loop = true; m.playOnAwake = false; m.volume = 0; m.priority = 0; }
             soundOn = PlayerPrefs.GetInt("tt-sound", 1) == 1; musicOn = PlayerPrefs.GetInt("tt-music", 1) == 1;
+            sfxVol = Settings.SoundVol; musVol = Settings.MusicVol;
         }
 
         public bool Has(string n) => clips.ContainsKey(n);
@@ -69,6 +70,12 @@ namespace TorchTag
         {
             musicOn = on; PlayerPrefs.SetInt("tt-music", on ? 1 : 0);
             if (!on) { musA.Stop(); musB.Stop(); } else { var n = musNow; musNow = ""; Music(n); }
+        }
+        public void ApplyVolumes()
+        {
+            soundOn = sfxVol > .01f;
+            if (musA && musFade >= 1) musA.volume = musVol;
+            if (musVol <= .01f && musicOn) SetMusic(false); else if (musVol > .01f && !musicOn) SetMusic(true);
         }
         public void SetSound(bool on) { soundOn = on; PlayerPrefs.SetInt("tt-sound", on ? 1 : 0); }
 
