@@ -40,8 +40,9 @@ namespace TorchTag
             {
                 int w = r.ReadUInt16(), h = r.ReadUInt16(); float tan = r.ReadSingle(), asp = r.ReadSingle(); var v = new Vector3[w * h]; var uv = new Vector2[w * h]; var eye = HomeCam; var q = Quaternion.LookRotation(HomeLook - HomeCam);
                 for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { float z = r.ReadUInt16() / 1000f * 1.012f; float a = (x / (float)(w - 1) * 2 - 1) * tan * asp, b = (1 - y / (float)(h - 1) * 2) * tan; v[y * w + x] = eye + q * new Vector3(a * z, b * z, z); uv[y * w + x] = new Vector2(x / (float)(w - 1), 1 - y / (float)(h - 1)); }
+                var mv = r.ReadBytes(w * h); var ne = r.ReadBytes(w * h); var co = new Color32[w * h]; for (int i = 0; i < co.Length; i++) co[i] = new Color32(mv[i], ne[i], 0, 255);
                 var t = new int[(w - 1) * (h - 1) * 6]; int o = 0; for (int y = 0; y < h - 1; y++) for (int x = 0; x < w - 1; x++) { int i = y * w + x; t[o++] = i; t[o++] = i + 1; t[o++] = i + w; t[o++] = i + 1; t[o++] = i + w + 1; t[o++] = i + w; }
-                var m = new Mesh { name = "stage-" + n, vertices = v, uv = uv, triangles = t }; m.bounds = new Bounds(new Vector3(0, 0, 20), Vector3.one * 200); var go = new GameObject("room"); go.transform.SetParent(rig, false); go.AddComponent<MeshFilter>().sharedMesh = m; back = new Material(sh) { mainTexture = tx }; back.SetTexture("_Mid", Resources.Load<Texture2D>("Stage/" + n + "_m")); back.SetTexture("_Far", Resources.Load<Texture2D>("Stage/" + n + "_b")); back.SetVector("_Eye", eye); var fw = q * Vector3.forward; back.SetVector("_Fwd", fw); var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = back; mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; mr.receiveShadows = false;
+                var m = new Mesh { name = "stage-" + n, vertices = v, uv = uv, colors32 = co, triangles = t }; m.bounds = new Bounds(new Vector3(0, 0, 20), Vector3.one * 200); var go = new GameObject("room"); go.transform.SetParent(rig, false); go.AddComponent<MeshFilter>().sharedMesh = m; back = new Material(sh) { mainTexture = tx }; back.SetTexture("_Mid", Resources.Load<Texture2D>("Stage/" + n + "_m")); back.SetTexture("_Far", Resources.Load<Texture2D>("Stage/" + n + "_b")); back.SetVector("_Eye", eye); var fw = q * Vector3.forward; back.SetVector("_Fwd", fw); var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = back; mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; mr.receiveShadows = false;
             }
         }
         void Dust()
@@ -102,7 +103,7 @@ namespace TorchTag
         }
         void Place(bool snap)
         {
-            Want(out var p, out var l, out float bl, out float dk, out float _); float dt = snap ? 1 : Time.unscaledDeltaTime; if (snap || !Application.isPlaying) { cp = p; cl = l; blur = bl; dim = dk; } else { cp = Vector3.SmoothDamp(cp, p, ref cpV, .32f, 99, dt); cl = Vector3.SmoothDamp(cl, l, ref clV, .32f, 99, dt); blur = Mathf.MoveTowards(blur, bl, dt * 2.6f); dim = Mathf.MoveTowards(dim, dk, dt * 1.8f); }
+            Want(out var p, out var l, out float bl, out float dk, out float _); float dt = snap ? 1 : Time.unscaledDeltaTime; if (snap || !Application.isPlaying) { cp = p; cl = l; blur = bl; dim = dk; } else { slow = Mathf.Max(0, slow - dt); float st = slow > 0 ? .78f : .32f; cp = Vector3.SmoothDamp(cp, p, ref cpV, st, 99, dt); cl = Vector3.SmoothDamp(cl, l, ref clV, st, 99, dt); blur = Mathf.MoveTowards(blur, bl, dt * (slow > 0 ? .55f : 2.6f)); dim = Mathf.MoveTowards(dim, dk, dt * 1.8f); }
             var q = Quaternion.LookRotation(cl - cp); var eye = cp + q * new Vector3(par.x * .13f, par.y * .06f, 0); q = Quaternion.LookRotation(cl - eye); var iq = Quaternion.Inverse(q); rig.localRotation = iq; rig.localPosition = -(iq * eye); if (back) { back.SetFloat("_Blur", blur); back.SetFloat("_Dim", dim); }
         }
         public void Show(bool on)
@@ -123,8 +124,13 @@ namespace TorchTag
                 s.f.Light(rig.rotation * KeyDir, KeyC, rig.rotation * SunDir, SunC, rig.rotation * FillDir, FillC, SkyC, GroundC);
             }
             if (moodT > 0) { moodT -= dt; if (moodT <= 0) foreach (var s in spots) if (s.f) s.f.Mood = .12f; }
-            Place(false); if (back) back.SetFloat("_Warm", .5f + .5f * Mathf.Sin(now * .5f)); if (glare) { glare.rotation = cam.transform.rotation; glareM.SetColor("_TintColor", new Color(.5f, .24f, .10f, (.20f + .035f * Mathf.Sin(now * .9f)) * (1 - dim * 1.3f))); }
+            Place(false); if (back) { back.SetFloat("_Warm", .5f + .5f * Mathf.Sin(now * .5f)); back.SetFloat("_T", now); back.SetFloat("_Neon", Neon(dt)); } if (glare) { glare.rotation = cam.transform.rotation; glareM.SetColor("_TintColor", new Color(.5f, .24f, .10f, (.20f + .035f * Mathf.Sin(now * .9f)) * (1 - dim * 1.3f))); }
         }
+        // an old neon sign: steady, and now and then a few quick drops
+        float neonAt = 4, neon = 1; int drops;
+        float Neon(float dt) { neonAt -= dt; if (neonAt <= 0) { if (drops > 0) { drops--; neon = drops % 2 == 1 ? UnityEngine.Random.Range(.25f, .6f) : 1.12f; neonAt = UnityEngine.Random.Range(.03f, .11f); } else { neon = 1; drops = UnityEngine.Random.Range(1, 4) * 2; neonAt = UnityEngine.Random.Range(3.5f, 9f); } } return neon * (1 + .03f * Mathf.Sin(now * 7.3f)); }
+        // the way in: starts close to the player's face and draws back while the menu slides in
+        float slow; public void Arrive() { Want(out _, out _, out _, out _, out _); cp = new Vector3(-.34f, 1.60f, -1.5f); cl = new Vector3(-.10f, 1.56f, 0); cpV = clV = Vector3.zero; blur = .85f; dim = .25f; slow = 3.4f; Place(false); }
         // the phone's own tilt, measured against how it is usually held
         void Tilt(float dt)
         {

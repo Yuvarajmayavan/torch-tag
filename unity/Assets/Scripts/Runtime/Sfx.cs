@@ -38,7 +38,9 @@ namespace TorchTag
             musA = gameObject.AddComponent<AudioSource>(); musB = gameObject.AddComponent<AudioSource>();
             foreach (var m in new[] { musA, musB }) { m.loop = true; m.playOnAwake = false; m.volume = 0; m.priority = 0; }
             soundOn = PlayerPrefs.GetInt("tt-sound", 1) == 1; musicOn = PlayerPrefs.GetInt("tt-music", 1) == 1;
-            sfxVol = Settings.SoundVol; musVol = Settings.MusicVol; voiVol = Settings.VoiceVol; gameObject.AddComponent<Voice>();
+            sfxVol = Settings.SoundVol; musVol = Settings.MusicVol; voiVol = Settings.VoiceVol; vol3 = new float[pool3d.Length];
+            // voices have a place of their own: while somebody speaks, everything else is heard as through ear protection
+            var vo = new GameObject("voice"); vo.transform.SetParent(transform, false); vo.AddComponent<Voice>(); muffle = gameObject.AddComponent<AudioLowPassFilter>(); muffle.lowpassResonanceQ = 1; muffle.cutoffFrequency = 22000; muffle.enabled = false;
         }
 
         public bool Has(string n) => clips.ContainsKey(n);
@@ -50,7 +52,7 @@ namespace TorchTag
             s.pitch = pitch; s.PlayOneShot(c, vol * sfxVol);
         }
         // a shot: one of four takes, and the room's answer. Only one answer rings at a time (the newest), so full auto stays clear
-        AudioSource tailA, tailB; int lastTake; float duck, talkK;
+        AudioSource tailA, tailB; int lastTake; float duck, talkK; AudioLowPassFilter muffle; float[] vol3; float Under => 1 - .3f * talkK;
         public void Gun(string snd, bool quiet)
         {
             int k = Random.Range(1, 5); if (k == lastTake) k = k % 4 + 1; lastTake = k;
@@ -59,7 +61,7 @@ namespace TorchTag
             string t = quiet ? "tail_quiet" : snd == "sniper" || snd == "goliath" || snd == "shotgun" || snd == "magnum" ? "tail_big" : snd == "pistol" || snd == "smg" ? "tail_light" : "tail_mid";
             if (clips.TryGetValue(t, out var c))
             {
-                var x = tailA; tailA = tailB; tailB = x; tailA.clip = c; tailA.pitch = Random.Range(.94f, 1.04f); tailA.volume = (quiet ? .25f : .55f) * sfxVol; tailA.Play();
+                var x = tailA; tailA = tailB; tailB = x; tailA.clip = c; tailA.pitch = Random.Range(.94f, 1.04f); tailA.volume = (quiet ? .25f : .55f) * sfxVol * Under; tailA.Play();
             }
             duck = quiet ? .2f : 1;
         }
@@ -72,14 +74,14 @@ namespace TorchTag
         {
             if (!soundOn || !clips.TryGetValue(name, out var c)) return;
             var s = pool3d[i3 = (i3 + 1) % pool3d.Length];
-            s.transform.position = pos; s.pitch = pitch; s.clip = c; s.volume = vol * sfxVol; s.Play();
+            s.transform.position = pos; s.pitch = pitch; s.clip = c; vol3[i3] = vol * sfxVol; s.volume = vol3[i3] * (1 - .55f * talkK); s.Play();
         }
 
         // a sound from somewhere in the room that takes a moment to arrive
         public void Later(string name, Vector3 pos, float vol, float pitch, float delay)
         {
             if (!soundOn || !clips.TryGetValue(name, out var c)) return;
-            var s = pool3d[i3 = (i3 + 1) % pool3d.Length]; s.transform.position = pos; s.pitch = pitch; s.clip = c; s.volume = vol * sfxVol; if (delay > .01f) s.PlayDelayed(delay); else s.Play();
+            var s = pool3d[i3 = (i3 + 1) % pool3d.Length]; s.transform.position = pos; s.pitch = pitch; s.clip = c; vol3[i3] = vol * sfxVol; s.volume = vol3[i3] * (1 - .55f * talkK); if (delay > .01f) s.PlayDelayed(delay); else s.Play();
         }
 
         public void Music(string name)
@@ -107,9 +109,12 @@ namespace TorchTag
         void Update()
         {
             if (tailB && tailB.isPlaying) { tailB.volume = Mathf.MoveTowards(tailB.volume, 0, Time.unscaledDeltaTime * 5); if (tailB.volume <= 0) tailB.Stop(); }
+            // somebody speaks: guns and music lose their bright part (where words live) and step back, the deep part stays
+            float was = talkK; talkK = Mathf.MoveTowards(talkK, talk, Time.unscaledDeltaTime * (talk > talkK ? 9 : 2.6f));
+            if (talkK != was) { bool on = talkK > .01f; if (muffle.enabled != on) muffle.enabled = on; if (on) muffle.cutoffFrequency = 22000 * Mathf.Pow(900f / 22000, talkK); foreach (var s in pool2d) s.volume = Under; for (int i = 0; i < pool3d.Length; i++) if (pool3d[i].isPlaying) pool3d[i].volume = vol3[i] * (1 - .55f * talkK); }
             // the music steps back while you shoot
             duck = Mathf.MoveTowards(duck, 0, Time.unscaledDeltaTime * .9f);
-            if (musFade >= 1 && musA && musicOn) { talkK = Mathf.MoveTowards(talkK, talk, Time.unscaledDeltaTime * 3); musA.volume = musVol * (1 - .45f * Mathf.Clamp01(duck)) * (1 - .55f * talkK); }
+            if (musFade >= 1 && musA && musicOn) musA.volume = musVol * (1 - .45f * Mathf.Clamp01(duck)) * (1 - .5f * talkK);
             if (musFade < 1)
             {
                 musFade = Mathf.Min(1, musFade + Time.unscaledDeltaTime / 1.6f);

@@ -21,7 +21,8 @@ namespace TorchTag
 
     public partial class Hud
     {
-        GameObject loading, profile;
+        GameObject loading, profile; static void Alpha(GameObject go, float a) { var cg = go.GetComponent<CanvasGroup>(); if (!cg) cg = go.AddComponent<CanvasGroup>(); cg.alpha = a; cg.blocksRaycasts = a > .5f; }
+        System.Collections.IEnumerator LoadOff() { for (float t = 0; t < 1; t += Time.unscaledDeltaTime / .55f) { Alpha(loading, 1 - t * t * (3 - 2 * t)); yield return null; } loading.SetActive(false); }
         Image loadFill; Text loadTip, profName, chipName, chipInfo;
         static readonly string[] Tips =
         {
@@ -88,7 +89,7 @@ namespace TorchTag
         void ShowFront(string which)
         {
             FadeIn(profile, which == "profile");
-            if (loading) loading.SetActive(which == "loading");
+            if (loading) { if (which == "loading") { loading.SetActive(true); Alpha(loading, 1); } else if (loading.activeSelf) { if (Application.isPlaying && isActiveAndEnabled) StartCoroutine(LoadOff()); else loading.SetActive(false); } }
             if (which == "menu") RefreshChip();
             if (which == "profile") RefreshProfile();
         }

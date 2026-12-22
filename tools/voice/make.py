@@ -4,6 +4,7 @@
 #   python3 make.py [--all]      needs kokoro.onnx and voices.bin in $TTS, a sherpa-onnx whisper model in $ASR
 import re,os,sys,glob,numpy as np,soundfile as sf
 from scipy.signal import butter,sosfilt,resample_poly,fftconvolve
+from scipy.ndimage import maximum_filter1d,uniform_filter1d
 H=os.path.dirname(os.path.abspath(__file__)); R=H+'/../../unity/Assets/'; OUT=R+'Resources/Voice/'; TTS=os.environ.get('TTS','/tmp/tts/'); ASR=os.environ.get('ASR','/tmp/asr/sherpa-onnx-whisper-base.en/')
 SR=24000
 def lines():
@@ -27,8 +28,11 @@ def comp(x,th=.16,ratio=3.2,at=.004,re=.09):
     e=np.abs(x); env=np.empty_like(e); v=0; ka,kr=np.exp(-1/(at*SR)),np.exp(-1/(re*SR))
     for i,a in enumerate(e): v=ka*v+(1-ka)*a if a>v else kr*v+(1-kr)*a; env[i]=v
     g=np.where(env>th,(th+(env-th)/ratio)/np.maximum(env,1e-6),1); return x*g
-def level(x,rms=.17):
-    fr=x[:len(x)//480*480].reshape(-1,480); r=np.sqrt((fr**2).mean(1)); a=r[r>r.max()*.12]; x=x*rms/max(1e-6,np.sqrt((a**2).mean())); return np.tanh(x*1.05)/np.tanh(1.05)*.97 if abs(x).max()>.92 else x
+# dense and loud like a broadcast (a voice has to stand next to gunfire): brought up to one level, held by a limiter that looks ahead
+def level(x,rms=.30):
+    for _ in range(3):
+        fr=x[:len(x)//480*480].reshape(-1,480); r=np.sqrt((fr**2).mean(1)); a=r[r>r.max()*.12]; x=x*rms/max(1e-6,np.sqrt((a**2).mean())); pk=maximum_filter1d(np.abs(x),int(.006*SR)); x=x*uniform_filter1d(np.minimum(1,.93/np.maximum(pk,1e-6)),int(.004*SR))
+    return np.clip(x,-.97,.97)
 def trim(x,th=.012):
     i=np.where(np.abs(x)>th)[0]; return x if len(i)==0 else x[max(0,i[0]-int(.03*SR)):min(len(x),i[-1]+int(.10*SR))]
 rng=np.random.default_rng(5)
@@ -37,7 +41,7 @@ def radio(x):
 def shift(x,k): y=resample_poly(x,1000,int(1000*k)); return y     # pitch and speed together
 def oracle(x):
     x=trim(x/max(1e-6,abs(x).max())); n=len(x); t=np.arange(n)/SR; low=np.interp(np.arange(n)*.985,np.arange(n),x); a=x+.55*np.roll(low,int(.011*SR))+.40*np.roll(x,int(.019*SR))*np.sin(2*np.pi*31*t); a=flt(a,'high',110); a=peak(a,2900,4.5); a=peak(a,180,4)
-    ir=np.exp(-np.arange(int(.7*SR))/(.16*SR))*rng.normal(0,1,int(.7*SR)); ir=flt(ir,'band',[300,5200]); ir/=np.sqrt((ir**2).sum()); w=fftconvolve(np.concatenate([a,np.zeros(int(.45*SR))]),ir)[:n+int(.45*SR)]; a=np.concatenate([a,np.zeros(int(.45*SR))])/max(1e-6,abs(a).max())+.10*w/max(1e-6,abs(w).max())*2; a=comp(a,.2,2.6); a=level(a,.17); f=int(.02*SR); a[-f:]*=np.linspace(1,0,f); return a
+    ir=np.exp(-np.arange(int(.7*SR))/(.16*SR))*rng.normal(0,1,int(.7*SR)); ir=flt(ir,'band',[300,5200]); ir/=np.sqrt((ir**2).sum()); w=fftconvolve(np.concatenate([a,np.zeros(int(.45*SR))]),ir)[:n+int(.45*SR)]; a=np.concatenate([a,np.zeros(int(.45*SR))])/max(1e-6,abs(a).max())+.10*w/max(1e-6,abs(w).max())*2; a=comp(a,.2,2.6); a=level(a,.27); f=int(.02*SR); a[-f:]*=np.linspace(1,0,f); return a
 norm=lambda s: re.sub(r'[^a-z0-9 ]','',s.lower().replace('-',' ').replace("'",'')).split()
 NUM={'90':'ninety','112':'one hundred and twelve','6':'six','5':'five','3':'three','30':'thirty','10':'ten','2':'two','40':'forty','20':'twenty','1':'one','8':'eight','7':'seven','70':'seventy'}
 def wer(a,b):

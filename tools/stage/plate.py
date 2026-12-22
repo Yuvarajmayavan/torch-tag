@@ -19,4 +19,10 @@ gw,gh=224,96; zz=np.minimum(z,60); q=np.zeros((gh,gw),np.uint16)
 for j in range(gh):
     for i in range(gw):
         x=min(W-1,round(i/(gw-1)*(W-1))); yy=min(H-1,round(j/(gh-1)*(H-1))); w=zz[max(0,yy-3):yy+4,max(0,x-3):x+4]; q[j,i]=int(np.median(w)*1000)
-import math; open(R+'home_d.bytes','wb').write(struct.pack('<HHff',gw,gh,math.tan(math.radians(37/2)),2.4)+q.tobytes()); print(q.min(),q.max(),os.listdir(R))
+# what moves in the picture: palms in the wind (more at the tips, nothing near the door frame), and the neon signs with their glow
+out=(z>12)&(np.arange(H)[:,None]<.60*H); palm=((z>12)&(z<34)&(np.arange(H)[:,None]<.41*H)&out).astype(np.uint8); palm=cv2.dilate(palm,np.ones((15,15),np.uint8)); hgt=np.clip((.47*H-np.arange(H))/(.27*H),0,1)[:,None]**1.3
+ed=cv2.distanceTransform(out.astype(np.uint8),cv2.DIST_L2,5); sway=cv2.GaussianBlur(palm.astype(np.float32),(0,0),14)*hgt*np.clip(ed/26-.15,0,1)
+hsv=cv2.cvtColor(o[...,::-1].copy(),cv2.COLOR_BGR2HSV); X=np.arange(W)[None,:]/W; Yy=np.arange(H)[:,None]/H; neon=((X<.13)&(Yy>.08)&(Yy<.36)&(o.max(2)>215)).astype(np.float32); core=cv2.GaussianBlur(neon,(0,0),7); glow=cv2.GaussianBlur(neon,(0,0),70); neon=np.clip(np.maximum(core*1.6,glow/max(1e-6,glow.max())*.75),0,1)
+gs=lambda a: (np.clip(cv2.resize(a,(gw,gh),interpolation=cv2.INTER_AREA),0,1)*255+.5).astype(np.uint8)
+cv2.imwrite('/tmp/moves.png',np.hstack([(cv2.resize(sway,(1000,417))*255).astype(np.uint8),(cv2.resize(neon.astype(np.float32),(1000,417))*255).astype(np.uint8)]))
+import math; open(R+'home_d.bytes','wb').write(struct.pack('<HHff',gw,gh,math.tan(math.radians(37/2)),2.4)+q.tobytes()+gs(sway).tobytes()+gs(neon).tobytes()); print(q.min(),q.max(),os.listdir(R))

@@ -115,7 +115,7 @@ namespace TorchTag
             while (Time.unscaledTime - t0 < 1.6f) { Hud.ShowLoading((Time.unscaledTime - t0) / 1.6f); yield return null; }
             Hud.ShowLoading(1);
             yield return null;
-            ToMenu();
+            ToMenu(); if (Stage) Stage.Arrive();
             if (!Hud.HasProfile) Hud.ShowProfile();
             if (ARSession.state == ARSessionState.NeedsInstall) yield return ARSession.Install();
             if (ARSession.state == ARSessionState.Unsupported && !Application.isEditor)
