@@ -3,7 +3,7 @@
 #   <set>_d.bytes         the set's depth and where its camera stood
 import sys,os,struct,math,numpy as np,cv2
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); from grade import load
-CAM={'six':((0,1.22,-4.2),(0,1.02,0),37),'sixb':((.42,1.42,2.35),(.02,1.12,-1.6),44),'van':((0,1.30,-3.35),(0,1.10,0),37),'speaker':((0,.235,-.80),(-.035,.088,0),24),'speakerb':((-.080,.170,-.405),(-.060,.106,0),24),'dawn':((0,1.22,-4.2),(0,1.44,0),37)}
+CAM={'garage':((0,1.22,-4.2),(0,1.02,0),37),'six':((0,1.22,-4.2),(0,1.02,0),37),'sixb':((.42,1.42,2.35),(.02,1.12,-1.6),44),'van':((0,1.30,-3.35),(0,1.10,0),37),'speaker':((0,.235,-.80),(-.035,.088,0),24),'speakerb':((-.080,.170,-.405),(-.060,.106,0),24),'dawn':((0,1.22,-4.2),(0,1.44,0),37)}
 R=os.path.join(os.path.dirname(os.path.abspath(__file__)),'../../unity/Assets/Resources/Stage/')
 def enc(x): x=np.maximum(0,x); return (x/(x+.5))**(1/2.2)          # keeps the dark and the very bright; the shader turns it back
 def lens(im,r):

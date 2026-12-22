@@ -17,22 +17,28 @@ namespace TorchTag
         Vector3 cp, cl, cpV, clV; float blur, dim, side, sideV; Vector2 par, parBase; float now, turn, turnV; int finger = -1; Vector2 last; float dragged; public Action<string> OnTap;
         static readonly Vector3 KeyDir = new Vector3(-.50f, .72f, -.62f).normalized, SunDir = new Vector3(.2f, .155f, 1).normalized, FillDir = new Vector3(.92f, .22f, -.42f).normalized;
         static readonly Color KeyC = new Color(1.02f, .93f, .84f), SunC = new Color(1.15f, .56f, .26f), FillC = new Color(.14f, .24f, .40f), SkyC = new Color(.36f, .33f, .40f), GroundC = new Color(.30f, .19f, .15f);
+        // by day the shutter opens to the sunset. From six in the evening it is Deepavali night: light strings, oil lamps, and every
+        // rocket over the bay lights up the garage and whoever stands in it
+        static readonly Vector3 NightDir = new Vector3(.06f, .32f, 1).normalized; static readonly Color KeyN = new Color(1.04f, .85f, .66f), FillN = new Color(.09f, .30f, .44f), SkyN = new Color(.26f, .23f, .31f), GroundN = new Color(.21f, .15f, .13f), BackN = new Color(.36f, .25f, .22f);
+        public static int Hour = -1; static bool Evening { get { int h = Hour >= 0 ? Hour : DateTime.Now.Hour; return h >= 18 || h < 6; } } bool late; SetPiece room; Color Glow => late && sky ? sky.Glow : Color.black;
+        void Lamps(Fighter f, Quaternion R) { if (late) { var c = Glow; f.Light(R * KeyDir, KeyN, R * NightDir, BackN + c * 1.25f, R * FillDir, FillN, SkyN + c * .08f, GroundN + c * .16f); } else f.Light(R * KeyDir, KeyC, R * SunDir, SunC, R * FillDir, FillC, SkyC, GroundC); }
+        void Hours() { if (Evening == late && room != null) return; late = Evening; Room(late ? "garage" : "home"); if (key) key.color = late ? KeyN : KeyC; if (glare) glare.gameObject.SetActive(!late); if (sky) { sky.On = late; sky.Every = 1.0f; } }
         public Vector3 HomeCam = new Vector3(0, 1.22f, -4.2f), HomeLook = new Vector3(0, 1.02f, 0);
 
         public void Init(Game game, Camera view)
         {
-            g = game; cam = view; rig = new GameObject("rig").transform; rig.SetParent(transform, false); cp = HomeCam; cl = HomeLook; Room("home");
+            g = game; cam = view; rig = new GameObject("rig").transform; rig.SetParent(transform, false); cp = HomeCam; cl = HomeLook; Hours();
             // the key light also throws the soft shadows on the person and the floor
             var lg = new GameObject("key"); lg.transform.SetParent(rig, false); lg.transform.localRotation = Quaternion.LookRotation(-KeyDir); key = lg.AddComponent<Light>(); key.type = LightType.Directional; key.color = KeyC; key.intensity = 1.0f; key.shadows = LightShadows.Soft; key.shadowStrength = .85f; key.shadowBias = .015f; key.shadowNormalBias = .25f; key.cullingMask = 1 << Weapon.ViewLayer; key.renderMode = LightRenderMode.ForcePixel;
             var sc = Shader.Find("TorchTag/ShadowCatcher"); if (sc) { var fl = Quad("floor", new Material(sc)); fl.localPosition = new Vector3(0, .003f, .4f); fl.localRotation = Quaternion.Euler(90, 0, 0); fl.localScale = new Vector3(9, 5, 1); fl.GetComponent<MeshRenderer>().sharedMaterial.SetFloat("_ShadowStrength", .5f); fl.GetComponent<MeshRenderer>().receiveShadows = true; }
             glareM = new Material(g.matAdd) { mainTexture = TT.Glow }; glare = Quad("glare", glareM); glare.localPosition = SunDir * 34; glare.localScale = Vector3.one * 15;
-            Dust(); sky = new GameObject("sky").AddComponent<Fireworks>(); sky.transform.SetParent(rig, false); sky.Init(g, Weapon.ViewLayer, new Vector3(1, 7.8f, 44), new Vector3(25, 3.6f, 6), .62f, false); sky.Every = 1.5f; sky.On = true; TT.SetLayer(gameObject, Weapon.ViewLayer); Place(true); Show(false);
+            Dust(); sky = new GameObject("sky").AddComponent<Fireworks>(); sky.transform.SetParent(rig, false); sky.Init(g, Weapon.ViewLayer, new Vector3(1, 7.8f, 44), new Vector3(25, 3.6f, 6), .62f, true); sky.Volume = .34f; sky.Every = 1.0f; sky.On = late; if (glare) glare.gameObject.SetActive(!late); key.color = late ? KeyN : KeyC; TT.SetLayer(gameObject, Weapon.ViewLayer); Place(true); Show(false);
         }
         Transform Quad(string n, Material m) { var q = GameObject.CreatePrimitive(PrimitiveType.Quad); Kill(q.GetComponent<Collider>()); q.name = n; q.transform.SetParent(rig, false); var r = q.GetComponent<MeshRenderer>(); r.sharedMaterial = m; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false; return q.transform; }
         static void Kill(UnityEngine.Object o) { if (!o) return; if (Application.isPlaying) Destroy(o); else DestroyImmediate(o); }
 
         // the picture, laid on a surface with the room's depth (see SetPiece)
-        void Room(string n) { var p = SetPiece.Make(n, rig); if (p != null) { back = p.m; TT.SetLayer(p.go, Weapon.ViewLayer); } }
+        void Room(string n) { var p = SetPiece.Make(n, rig); if (p == null) return; if (room != null) room.Destroy(); room = p; back = p.m; if (!p.old) back.SetFloat("_FlatZ", 12); TT.SetLayer(p.go, Weapon.ViewLayer); }
         void Dust()
         {
             if (!g.matParticle) return; var go = new GameObject("dust"); go.transform.SetParent(rig, false); go.transform.localPosition = new Vector3(0, 1.3f, .6f); dust = go.AddComponent<ParticleSystem>(); dust.Stop(); var m = dust.main; m.loop = true; m.startLifetime = new ParticleSystem.MinMaxCurve(6, 12); m.startSpeed = 0; m.startSize = new ParticleSystem.MinMaxCurve(.006f, .02f); m.startColor = new ParticleSystem.MinMaxGradient(new Color(1, .72f, .42f, .5f), new Color(1, .5f, .3f, .22f)); m.maxParticles = 60; m.simulationSpace = ParticleSystemSimulationSpace.Local; m.prewarm = true;
@@ -60,8 +66,8 @@ namespace TorchTag
         }
         void Dress(Spot s, Person p)
         {
-            bool same = s.f && s.f.Id == p.fighter; if (!same) { if (s.f) Kill(s.f.gameObject); s.f = Fighter.Make(p.fighter, rig, Weapon.ViewLayer, p.me ? 2048 : 1024); if (!s.f) return; s.f.LookAt = cam.transform; s.f.Light(KeyDir, KeyC, SunDir, SunC, FillDir, FillC, SkyC, GroundC); }
-            s.f.SetFace(p.face); var h = g.Weapon ? g.Weapon.Copy(p.gun, p.skin) : null; if (h == null && g.Weapon) h = g.Weapon.Copy("rifle", 0); s.f.Take(h); s.f.Light(KeyDir, KeyC, SunDir, SunC, FillDir, FillC, SkyC, GroundC);
+            bool same = s.f && s.f.Id == p.fighter; if (!same) { if (s.f) Kill(s.f.gameObject); s.f = Fighter.Make(p.fighter, rig, Weapon.ViewLayer, p.me ? 2048 : 1024); if (!s.f) return; s.f.LookAt = cam.transform; Lamps(s.f, Quaternion.identity); }
+            s.f.SetFace(p.face); var h = g.Weapon ? g.Weapon.Copy(p.gun, p.skin) : null; if (h == null && g.Weapon) h = g.Weapon.Copy("rifle", 0); s.f.Take(h); Lamps(s.f, Quaternion.identity);
         }
         // only the player: their fighter, face and first gun
         public void Solo()
@@ -97,13 +103,13 @@ namespace TorchTag
         void Place(bool snap)
         {
             Want(out var p, out var l, out float bl, out float dk, out float _); float dt = snap ? 1 : Time.unscaledDeltaTime; if (snap || Free || !Application.isPlaying) { cp = p; cl = l; blur = bl; dim = dk; } else { slow = Mathf.Max(0, slow - dt); float st = slow > 0 ? .78f : .32f; cp = Vector3.SmoothDamp(cp, p, ref cpV, st, 99, dt); cl = Vector3.SmoothDamp(cl, l, ref clV, st, 99, dt); blur = Mathf.MoveTowards(blur, bl, dt * (slow > 0 ? .55f : 2.6f)); dim = Mathf.MoveTowards(dim, dk, dt * 1.8f); }
-            var q = Quaternion.LookRotation(cl - cp); var eye = cp + q * new Vector3(par.x * .13f, par.y * .06f, 0); q = Quaternion.LookRotation(cl - eye); var iq = Quaternion.Inverse(q); rig.localRotation = iq; rig.localPosition = -(iq * eye); if (back) { back.SetFloat("_Blur", blur); back.SetFloat("_Dim", dim); back.SetFloat("_Flat", Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.15f, .75f, (eye - HomeCam).magnitude))); }
+            var q = Quaternion.LookRotation(cl - cp); var eye = cp + q * new Vector3(par.x * .13f, par.y * .06f, 0); q = Quaternion.LookRotation(cl - eye); var iq = Quaternion.Inverse(q); rig.localRotation = iq; rig.localPosition = -(iq * eye); if (room != null) room.Look(Color.white, Glow * .95f, 1, blur, dim, Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.15f, .75f, (eye - HomeCam).magnitude)));
         }
         // the camera stands where this view wants it (no longer on its way)
         public bool Settled { get { Want(out var p, out _, out _, out _, out _); return (cp - p).sqrMagnitude < .06f; } }
         public void Show(bool on)
         {
-            if (On == on && gameObject.activeSelf == on) return; On = on; gameObject.SetActive(on); if (g.sun) g.sun.enabled = !on; if (on) { QualitySettings.shadows = ShadowQuality.All; QualitySettings.shadowResolution = ShadowResolution.High; QualitySettings.shadowDistance = 9; QualitySettings.skinWeights = SkinWeights.FourBones; if (dust) dust.Play(); foreach (var s in spots) if (s.f) s.f.Refresh(); } else if (g.floor) g.floor.ShadowsAgain();
+            if (On == on && gameObject.activeSelf == on) return; On = on; if (on) Hours(); gameObject.SetActive(on); if (g.sun) g.sun.enabled = !on; if (on) { QualitySettings.shadows = ShadowQuality.All; QualitySettings.shadowResolution = ShadowResolution.High; QualitySettings.shadowDistance = 9; QualitySettings.skinWeights = SkinWeights.FourBones; if (dust) dust.Play(); foreach (var s in spots) if (s.f) s.f.Refresh(); } else if (g.floor) g.floor.ShadowsAgain();
         }
 
         public void Tick(float dt)
@@ -116,7 +122,7 @@ namespace TorchTag
                 else { bool alone = Free && Only != null; s.f.transform.localPosition = alone ? Vector3.zero : s.at; s.f.transform.localRotation = Quaternion.Euler(0, alone ? 180 : s.yaw + (s.p.me ? turn : 0), 0); }
                 s.f.Tick(dt * live); var up = rig.up; s.f.Floor(up, Vector3.Dot(up, rig.position), blur > .3f ? 0 : .34f, blur > .3f ? 0 : .5f);
                 // the lights are fixed to the room, not to the phone
-                s.f.Light(rig.rotation * KeyDir, KeyC, rig.rotation * SunDir, SunC, rig.rotation * FillDir, FillC, SkyC, GroundC);
+                Lamps(s.f, rig.rotation);
             }
             if (moodT > 0) { moodT -= dt; if (moodT <= 0) foreach (var s in spots) if (s.f) s.f.Mood = .12f; }
             if (sky) sky.Tick(dt); Place(false); if (back) { back.SetFloat("_Warm", .5f + .5f * Mathf.Sin(now * .5f)); back.SetFloat("_T", now); back.SetFloat("_Neon", Neon(dt)); } if (glare) { glare.rotation = cam.transform.rotation; glareM.SetColor("_TintColor", new Color(.5f, .24f, .10f, (.20f + .035f * Mathf.Sin(now * .9f)) * (1 - dim * 1.3f))); }
@@ -145,7 +151,7 @@ namespace TorchTag
         // where a person's head is on the screen (0..1), for name tags
         public bool TagAt(string key, out Vector2 v) { v = Vector2.zero; foreach (var s in spots) if (s.f && s.p.key == key && s.f.gameObject.activeSelf) { var q = cam.WorldToViewportPoint(s.f.HeadAt + rig.up * .20f); v = q; return q.z > 0 && s.t >= .9f; } return false; }
 #if UNITY_EDITOR
-        public void CheckShow(StageView v) { On = false; Show(true); View = v; par = Vector2.zero; foreach (var s in spots) { s.t = 1; if (s.f) { s.f.gameObject.SetActive(v != StageView.Guns && v != StageView.Plain); s.f.transform.localPosition = s.at; s.f.transform.localRotation = Quaternion.Euler(0, s.yaw, 0); } } Place(true); foreach (var s in spots) if (s.f && s.f.gameObject.activeSelf) { s.f.Tick(1); var up = rig.up; s.f.Floor(up, Vector3.Dot(up, rig.position), blur > .3f ? 0 : .34f, blur > .3f ? 0 : .5f); s.f.Light(rig.rotation * KeyDir, KeyC, rig.rotation * SunDir, SunC, rig.rotation * FillDir, FillC, SkyC, GroundC); } if (glare) { glare.rotation = cam.transform.rotation; glareM.SetColor("_TintColor", new Color(.5f, .24f, .10f, .2f * (1 - dim * 1.3f))); } if (dust && Application.isPlaying == false) { dust.Simulate(8, true, true); } }
+        public void CheckShow(StageView v) { On = false; Show(true); View = v; par = Vector2.zero; foreach (var s in spots) { s.t = 1; if (s.f) { s.f.gameObject.SetActive(v != StageView.Guns && v != StageView.Plain); s.f.transform.localPosition = s.at; s.f.transform.localRotation = Quaternion.Euler(0, s.yaw, 0); } } Place(true); foreach (var s in spots) if (s.f && s.f.gameObject.activeSelf) { s.f.Tick(1); var up = rig.up; s.f.Floor(up, Vector3.Dot(up, rig.position), blur > .3f ? 0 : .34f, blur > .3f ? 0 : .5f); Lamps(s.f, rig.rotation); } if (glare) { glare.rotation = cam.transform.rotation; glareM.SetColor("_TintColor", new Color(.5f, .24f, .10f, .2f * (1 - dim * 1.3f))); } if (dust && Application.isPlaying == false) { dust.Simulate(8, true, true); } }
 #endif
     }
 

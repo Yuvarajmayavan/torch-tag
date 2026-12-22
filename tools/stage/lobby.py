@@ -1,16 +1,18 @@
 # The home screen's room: "Door Seven", a garage hideout with its shutter open to the sunset. Rendered once with Cycles; the
 # game stands the player's fighter in it with the same lens. Props, textures and sky: Poly Haven (CC0). Guns: tools/arsenal.
 #   python3 lobby.py out.exr width samples [view]
+# NIGHT=a|b: the same place on Deepavali night, for the film and the evenings: a = lamps, light strings, city; b = only what the
+# fireworks light up (white here, the game gives it the colour of every rocket)
 import bpy, math, sys, os, random
 from mathutils import Vector
 PH=os.environ.get('PH','/tmp/rb/ph/'); HD=os.environ.get('HD','/tmp/rb/hd/fire_4k.hdr'); ARS=os.path.join(os.path.dirname(os.path.abspath(__file__)),'../../unity/Assets/Models/Arsenal/')
 OUT,W,SPP=sys.argv[1],int(sys.argv[2]),int(sys.argv[3]); VIEW=sys.argv[4] if len(sys.argv)>4 else 'lobby'
-random.seed(7); bpy.ops.wm.read_factory_settings(use_empty=True); sc=bpy.context.scene; D=bpy.data
+NIGHT=os.environ.get('NIGHT',''); LIT=NIGHT!='b'; random.seed(7); bpy.ops.wm.read_factory_settings(use_empty=True); sc=bpy.context.scene; D=bpy.data
 def link(o): sc.collection.objects.link(o); return o
 def nodes(m): m.use_nodes=True; return m.node_tree.nodes,m.node_tree.links
 def principled(name,col=(.5,.5,.5),rough=.6,metal=0,emit=None,es=0):
     m=D.materials.new(name); n,l=nodes(m); b=n.get('Principled BSDF'); b.inputs['Base Color'].default_value=(*col,1); b.inputs['Roughness'].default_value=rough; b.inputs['Metallic'].default_value=metal
-    if emit: b.inputs['Emission Color'].default_value=(*emit,1); b.inputs['Emission Strength'].default_value=es
+    if emit: b.inputs['Emission Color'].default_value=(*emit,1); b.inputs['Emission Strength'].default_value=es if LIT else 0
     return m
 def tex(i,scale=.5,tint=(1,1,1),rough=(0,1),metal=0,bump=1,dark=1):      # a Poly Haven surface, laid on by position
     m=D.materials.new(i); n,l=nodes(m); b=n.get('Principled BSDF'); tc=n.new('ShaderNodeTexCoord'); mp=n.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value=(scale,)*3; l.new(tc.outputs['Object'],mp.inputs['Vector']); d=PH+i+'/'
@@ -42,8 +44,8 @@ def topof(root):
     return z
 def gltf(path): b=set(D.objects); bpy.ops.import_scene.gltf(filepath=path); return [o for o in D.objects if o not in b]
 def prop(i,loc,yaw=0,size=None,axis=2,**k): return place(gltf(f'{PH}{i}/{i}.gltf'),loc,yaw,size,axis,**k)
-def lamp(kind,loc,power,col,size=.5,rot=None,look=None,spot=None,hide=True):
-    d=D.lights.new('l',kind); d.energy=power; d.color=col; o=link(D.objects.new('l',d)); o.location=loc
+def lamp(kind,loc,power,col,size=.5,rot=None,look=None,spot=None,hide=True,force=False):
+    d=D.lights.new('l',kind); d.energy=power if LIT or force else 0; d.color=col; o=link(D.objects.new('l',d)); o.location=loc
     if kind=='AREA': d.size=size
     if kind in('POINT','SPOT'): d.shadow_soft_size=size
     if spot: d.spot_size=math.radians(spot); d.spot_blend=.6
@@ -79,7 +81,7 @@ for i,x in enumerate((-6.6,-4.4,-2.2,0,2.2,4.4,6.6)): prop('concrete_road_barrie
 sea=principled('sea',(.012,.02,.035),.12); n,l=nodes(sea); bp=n.new('ShaderNodeBump'); ns=n.new('ShaderNodeTexNoise'); tc=n.new('ShaderNodeTexCoord'); mp=n.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value=(.05,.16,.1); l.new(tc.outputs['Object'],mp.inputs[0]); l.new(mp.outputs[0],ns.inputs['Vector']); ns.inputs['Detail'].default_value=6; ns.inputs['Scale'].default_value=3; l.new(ns.outputs[0],bp.inputs['Height']); bp.inputs['Strength'].default_value=.55; bp.inputs['Distance'].default_value=2; l.new(bp.outputs[0],n['Principled BSDF'].inputs['Normal'])
 box((6000,3000,1),(0,1500+30,-24),sea)
 def tower():
-    m=D.materials.new('tower'); n,l=nodes(m); b=n['Principled BSDF']; b.inputs['Base Color'].default_value=(.02,.018,.03,1); b.inputs['Roughness'].default_value=.35; tc=n.new('ShaderNodeTexCoord'); oi=n.new('ShaderNodeObjectInfo'); mp=n.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value=(.72,.72,.42); l.new(tc.outputs['Object'],mp.inputs[0]); fl=n.new('ShaderNodeVectorMath'); fl.operation='FLOOR'; fr=n.new('ShaderNodeVectorMath'); fr.operation='FRACTION'; l.new(mp.outputs[0],fl.inputs[0]); l.new(mp.outputs[0],fr.inputs[0]); wn=n.new('ShaderNodeTexWhiteNoise'); wn.noise_dimensions='4D'; l.new(fl.outputs[0],wn.inputs['Vector']); l.new(oi.outputs['Random'],wn.inputs['W']); gt=n.new('ShaderNodeMath'); gt.operation='GREATER_THAN'; gt.inputs[1].default_value=.86; l.new(wn.outputs['Value'],gt.inputs[0]); sp=n.new('ShaderNodeSeparateXYZ'); l.new(fr.outputs[0],sp.inputs[0]); z=n.new('ShaderNodeMath'); z.operation='GREATER_THAN'; z.inputs[1].default_value=.38; l.new(sp.outputs['Z'],z.inputs[0]); mu=n.new('ShaderNodeMath'); mu.operation='MULTIPLY'; l.new(gt.outputs[0],mu.inputs[0]); l.new(z.outputs[0],mu.inputs[1]); m2=n.new('ShaderNodeMath'); m2.operation='MULTIPLY'; m2.inputs[1].default_value=.62; l.new(mu.outputs[0],m2.inputs[0]); cr=n.new('ShaderNodeMix'); cr.data_type='RGBA'; l.new(wn.outputs['Color'],cr.inputs[0]); cr.inputs[6].default_value=(1,.5,.18,1); cr.inputs[7].default_value=(1,.75,.5,1); l.new(cr.outputs[2],b.inputs['Emission Color']); l.new(m2.outputs[0],b.inputs['Emission Strength']); return m
+    m=D.materials.new('tower'); n,l=nodes(m); b=n['Principled BSDF']; b.inputs['Base Color'].default_value=(.02,.018,.03,1); b.inputs['Roughness'].default_value=.35; tc=n.new('ShaderNodeTexCoord'); oi=n.new('ShaderNodeObjectInfo'); mp=n.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value=(.72,.72,.42); l.new(tc.outputs['Object'],mp.inputs[0]); fl=n.new('ShaderNodeVectorMath'); fl.operation='FLOOR'; fr=n.new('ShaderNodeVectorMath'); fr.operation='FRACTION'; l.new(mp.outputs[0],fl.inputs[0]); l.new(mp.outputs[0],fr.inputs[0]); wn=n.new('ShaderNodeTexWhiteNoise'); wn.noise_dimensions='4D'; l.new(fl.outputs[0],wn.inputs['Vector']); l.new(oi.outputs['Random'],wn.inputs['W']); gt=n.new('ShaderNodeMath'); gt.operation='GREATER_THAN'; gt.inputs[1].default_value=.86 if not NIGHT else .935; l.new(wn.outputs['Value'],gt.inputs[0]); sp=n.new('ShaderNodeSeparateXYZ'); l.new(fr.outputs[0],sp.inputs[0]); z=n.new('ShaderNodeMath'); z.operation='GREATER_THAN'; z.inputs[1].default_value=.38; l.new(sp.outputs['Z'],z.inputs[0]); mu=n.new('ShaderNodeMath'); mu.operation='MULTIPLY'; l.new(gt.outputs[0],mu.inputs[0]); l.new(z.outputs[0],mu.inputs[1]); m2=n.new('ShaderNodeMath'); m2.operation='MULTIPLY'; m2.inputs[1].default_value=.62 if not NIGHT else .60 if LIT else 0; l.new(mu.outputs[0],m2.inputs[0]); cr=n.new('ShaderNodeMix'); cr.data_type='RGBA'; l.new(wn.outputs['Color'],cr.inputs[0]); cr.inputs[6].default_value=(1,.5,.18,1); cr.inputs[7].default_value=(1,.75,.5,1); l.new(cr.outputs[2],b.inputs['Emission Color']); l.new(m2.outputs[0],b.inputs['Emission Strength']); return m
 tw=tower()
 def city(x0,x1,y0,y1,n,h0,h1):
     for i in range(n):
@@ -121,10 +123,35 @@ for y in (-.2,2.2):
     for x in (-1.95,1.95): prop('hanging_industrial_lamp',(x,y+1.0,2.95),0); lamp('SPOT',(x,y+1.0,2.9),110,WARM,.09,look=(x,y+1.0,0),spot=95)
 prop('flood_lights',(3.75,5.3,0),-155); prop('concrete_road_barrier',(3.35,Y1+.9,0),8)
 # ---- light ----
-w=D.worlds.new('w'); sc.world=w; w.use_nodes=True; n,l=w.node_tree.nodes,w.node_tree.links; e=n.new('ShaderNodeTexEnvironment'); e.image=D.images.load(HD); tc=n.new('ShaderNodeTexCoord'); mp=n.new('ShaderNodeMapping'); mp.inputs['Rotation'].default_value=(0,0,math.radians(float(os.environ.get('SKY','-132')))); l.new(tc.outputs['Generated'],mp.inputs[0]); l.new(mp.outputs[0],e.inputs[0]); hs=n.new('ShaderNodeHueSaturation'); hs.inputs['Saturation'].default_value=1.22; hs.inputs['Hue'].default_value=.485; l.new(e.outputs[0],hs.inputs['Color']); bg=n['Background']; l.new(hs.outputs[0],bg.inputs[0]); bg.inputs[1].default_value=.56
-s=lamp('SUN',(0,20,5),3.4,(1,.47,.2)); s.data.angle=math.radians(1.2); s.data.specular_factor=.22; s.rotation_euler=Vector((-.2,-1,-.155)).to_track_quat('-Z','Y').to_euler()
-sm=principled('sund',(0,0,0),.5,0,(1,.5,.2),42); bpy.ops.mesh.primitive_uv_sphere_add(radius=62,location=Vector((.2,1,.150))*3000); so=bpy.context.object; so.data.materials.append(sm); so.visible_diffuse=False; so.visible_glossy=False
-lamp('AREA',(-1.8,-2.9,3.7),190,(1,.86,.74),2.2,look=(0,.4,.7)); lamp('AREA',(3.4,-2.6,2.6),70,(.45,.65,1),2,look=(1,1.4,.6)); lamp('AREA',(-3.2,-2.2,2.2),40,ROSE,1.6,look=(-3.4,2,.8))
+if NIGHT:
+    # a night sky: the glow of the city low down, dark blue above; in b the smoke of the rockets, lit
+    w=D.worlds.new('w'); sc.world=w; w.use_nodes=True; n,l=w.node_tree.nodes,w.node_tree.links; tc=n.new('ShaderNodeTexCoord'); sp=n.new('ShaderNodeSeparateXYZ'); l.new(tc.outputs['Generated'],sp.inputs[0]); cr=n.new('ShaderNodeValToRGB'); l.new(sp.outputs['Z'],cr.inputs[0]); e=cr.color_ramp.elements
+    if LIT: e[0].position=0; e[0].color=(.115,.060,.075,1); e[1].position=.42; e[1].color=(.006,.009,.028,1); q=e.new(.10); q.color=(.050,.032,.070,1)
+    else:
+        e[0].position=0; e[0].color=(.10,.10,.10,1); e[1].position=.55; e[1].color=(.02,.02,.02,1); q=e.new(.16); q.color=(.62,.62,.62,1); q=e.new(.30); q.color=(.20,.20,.20,1)
+    out=cr.outputs[0]; ns=n.new('ShaderNodeTexNoise'); ns.inputs['Scale'].default_value=5.5; ns.inputs['Detail'].default_value=7; l.new(tc.outputs['Generated'],ns.inputs['Vector']); mr=n.new('ShaderNodeMapRange'); mr.inputs['From Min'].default_value=.36; mr.inputs['From Max'].default_value=.66; mr.inputs['To Min'].default_value=.55 if LIT else .12; mr.inputs['To Max'].default_value=1.25; l.new(ns.outputs[0],mr.inputs['Value']); mx=n.new('ShaderNodeMix'); mx.data_type='RGBA'; mx.blend_type='MULTIPLY'; mx.inputs[0].default_value=1; l.new(out,mx.inputs[6]); l.new(mr.outputs[0],mx.inputs[7]); bg=n['Background']; l.new(mx.outputs[2],bg.inputs[0]); bg.inputs[1].default_value=1
+    if LIT:
+        lamp('AREA',(-1.8,-2.9,3.7),70,(1,.80,.62),2.2,look=(0,.4,.7)); lamp('AREA',(3.4,-2.6,2.6),46,(.40,.62,1),2,look=(1,1.4,.6)); lamp('AREA',(-3.2,-2.2,2.2),34,ROSE,1.6,look=(-3.4,2,.8))
+        # light strings across the open door and up in the palms, oil lamps along the threshold
+        bulbs=[principled('bulb%d'%i,(0,0,0),.4,0,c,26) for i,c in enumerate(((1,.60,.18),(1,.12,.08),(.15,1,.30),(.20,.45,1),(1,.25,.70),(1,.80,.35)))]; rb=random.Random(11)
+        def string(p,q,sag,n,r=.019,k=None):
+            for i in range(n+1):
+                t=i/n; v=Vector(p).lerp(Vector(q),t); v.z-=sag*4*t*(1-t); bpy.ops.mesh.primitive_uv_sphere_add(radius=r,location=v,segments=10,ring_count=6); bpy.context.object.data.materials.append(bulbs[(i if k is None else k)%len(bulbs)])
+        for a_,b_,sg in ((OX0+.05,-1.35,.20),(-1.35,.35,.24),(.35,2.0,.22),(2.0,OX1-.05,.20)): string((a_,Y1-.22,OZ-.62),(b_,Y1-.22,OZ-.62),sg,17,.016)
+        for x,y,h,le in ((3.9,15.5,4.0,.5),(6.1,18,4.9,-.4),(-5.0,16.5,4.3,.6),(-.9,24,5.0,.35)):
+            for t in range(26): z=.2+(h-.5)*t/25; a_=t*.9; v=(x+le*((z/h))**2*h*.25+math.cos(a_)*.17,y+math.sin(a_)*.17-.02,z); bpy.ops.mesh.primitive_uv_sphere_add(radius=.030,location=v,segments=8,ring_count=5); bpy.context.object.data.materials.append(bulbs[0 if x>0 else 5])
+        clay=principled('clay',(.32,.10,.04),.7); fl=principled('fl',(0,0,0),.4,0,(1,.52,.14),70)
+        for i in range(15):
+            x=OX0+.35+i*(OX1-OX0-.7)/14; bpy.ops.mesh.primitive_cone_add(radius1=.030,radius2=.052,depth=.026,location=(x,Y1-.42,.013),vertices=18); bpy.context.object.data.materials.append(clay); bpy.ops.mesh.primitive_uv_sphere_add(radius=.0095,location=(x,Y1-.42,.048),segments=10,ring_count=8); o=bpy.context.object; o.scale=(1,1,2.1); o.data.materials.append(fl)
+            if i%2==0: lamp('POINT',(x,Y1-.42,.075),1.5,(1,.50,.16),.02)
+        lamp('AREA',(.3,Y1+9,7),260,(1,.55,.30),9,look=(.3,Y1+2,0))
+    else:
+        s_=lamp('SUN',(0,20,14),1.9,(1,1,1),force=True); s_.data.angle=math.radians(14); s_.data.specular_factor=.16; s_.rotation_euler=Vector((-.10,-1,-.36)).to_track_quat('-Z','Y').to_euler(); g_=lamp('AREA',(.3,Y1+5,8),900,(1,1,1),8,look=(.3,2.5,0),force=True); g_.data.specular_factor=.35
+else:
+    w=D.worlds.new('w'); sc.world=w; w.use_nodes=True; n,l=w.node_tree.nodes,w.node_tree.links; e=n.new('ShaderNodeTexEnvironment'); e.image=D.images.load(HD); tc=n.new('ShaderNodeTexCoord'); mp=n.new('ShaderNodeMapping'); mp.inputs['Rotation'].default_value=(0,0,math.radians(float(os.environ.get('SKY','-132')))); l.new(tc.outputs['Generated'],mp.inputs[0]); l.new(mp.outputs[0],e.inputs[0]); hs=n.new('ShaderNodeHueSaturation'); hs.inputs['Saturation'].default_value=1.22; hs.inputs['Hue'].default_value=.485; l.new(e.outputs[0],hs.inputs['Color']); bg=n['Background']; l.new(hs.outputs[0],bg.inputs[0]); bg.inputs[1].default_value=.56
+    s=lamp('SUN',(0,20,5),3.4,(1,.47,.2)); s.data.angle=math.radians(1.2); s.data.specular_factor=.22; s.rotation_euler=Vector((-.2,-1,-.155)).to_track_quat('-Z','Y').to_euler()
+    sm=principled('sund',(0,0,0),.5,0,(1,.5,.2),42); bpy.ops.mesh.primitive_uv_sphere_add(radius=62,location=Vector((.2,1,.150))*3000); so=bpy.context.object; so.data.materials.append(sm); so.visible_diffuse=False; so.visible_glossy=False
+    lamp('AREA',(-1.8,-2.9,3.7),190,(1,.86,.74),2.2,look=(0,.4,.7)); lamp('AREA',(3.4,-2.6,2.6),70,(.45,.65,1),2,look=(1,1.4,.6)); lamp('AREA',(-3.2,-2.2,2.2),40,ROSE,1.6,look=(-3.4,2,.8))
 # ---- camera, same as the game's ----
 c=D.cameras.new('c'); co=link(D.objects.new('c',c)); sc.camera=co; c.sensor_fit='VERTICAL'; c.sensor_height=24; c.lens=12/math.tan(math.radians(37/2)); c.clip_end=9000
 co.location=(0,-4.2,1.22); tgt=Vector((0,0,1.02)); co.rotation_euler=(tgt-co.location).to_track_quat('-Z','Y').to_euler()
