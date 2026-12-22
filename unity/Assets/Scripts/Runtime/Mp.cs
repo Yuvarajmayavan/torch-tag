@@ -798,6 +798,8 @@ namespace TorchTag
         // for the build's own check: friends who are not really there, and an end
         public void CheckFriends(int n, FacePic face) { string[] nm = { "ARUN", "PRIYA", "SURIYA", "KARTHIK" }, gun = { "smg", "spectre", "sniper", "lmg" }; for (int i = 1; i <= n; i++) { players[(byte)(100 + i)] = new Player { id = (byte)(100 + i), name = nm[i - 1], team = (byte)(i % 2), hp = 100, alive = true, aligned = true, fighter = FighterData.Ids[i], gun = gun[i - 1], level = (byte)(3 * i), kills = (short)(9 - 2 * i), deaths = (short)i }; if (i == 1 && face != null) Faces[101] = face; } }
         public void CheckEnd(string winner) => OnEnd(winner);
+        public void CheckAim(int netId) { foreach (var p in players.Values) if (p.id > 100) p.aim = netId; }
+        public void CheckAlone() { for (int i = 101; i < 110; i++) players.Remove((byte)i); }
 #endif
         /* ---------- co-op (squad vs robots) ---------- */
         public void SendAllMsg(byte[] m) { if (host != null) host.SendAll(m); }
