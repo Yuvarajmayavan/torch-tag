@@ -709,8 +709,10 @@ namespace TorchTag
         void Lone(Seen s, double t)
         {
             if (remotes.Count != 1 || s.n != 1 || s.box[0].score < .5f) return; Remote rm = null; foreach (var x in remotes.Values) rm = x; if (s.box[0].player >= 0) { loneMiss = 0; return; } if (!CanHit(rm) || rm.track.Ahead(t) > .5f || !BodyAt(rm, t, out var body, out var phone, out var q)) return; var b = s.box[0]; if (b.v1 - b.v0 < .08f) return;
-            var dir = (s.rot * new Vector3((b.u0 + b.u1) * .5f, (b.v0 + b.v1) * .5f, 1)).normalized; var to = body.head - s.pos; to.y = 0; var flat = new Vector3(dir.x, 0, dir.z).normalized; if (to.magnitude < .5f || Vector3.Dot(to.normalized, flat) < .2f) return;
-            if (++loneMiss < 5) return; s.box[0].player = rm.id; if (loneMiss % 5 == 0) { rm.align.Widen(); rm.align.See(t, phone, q, rm.track.Vel.magnitude, s.pos, dir); }
+            var dir = (s.rot * new Vector3((b.u0 + b.u1) * .5f, (b.v0 + b.v1) * .5f, 1)).normalized; var to = body.head - s.pos; to.y = 0; var flat = new Vector3(dir.x, 0, dir.z).normalized; float near = Vector3.Dot(to.normalized, flat); if (to.magnitude < .5f || near < .2f) return;
+            // about as tall as your opponent would be there, and the further beside the expected place, the longer it has to stay so: it may be a guest
+            if (!b.cutTop && !b.cutBottom) { float tall = (b.v1 - b.v0) * to.magnitude, real = body.head.y - body.floorY + .13f; if (tall < real * .5f || tall > real * 1.8f) return; } int need = near > .9f ? 5 : 15;
+            if (++loneMiss < need) return; s.box[0].player = rm.id; if (loneMiss % 5 == 0) { rm.align.Widen(); rm.align.See(t, phone, q, rm.track.Vel.magnitude, s.pos, dir); }
         }
         // how badly a seen person fits a player: 0 perfect, above 1 not them
         float Cost(Remote rm, double t, Seen s, SeenBox b, Vector3 dir)

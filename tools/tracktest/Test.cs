@@ -28,7 +28,8 @@ static class T {
   double u=(t%T)/T; double x=u<.5?u*2*w-w/2:w*1.5-u*2*w; x=0; double s=0; // triangle wave smoothed (a person needs ~0.25 s to turn round)
   for(int i=-6;i<=6;i++){double tt=t+i*.02;double uu=((tt%T)+T)%T/T;s+=uu<.5?uu*2*w-w/2:w*1.5-uu*2*w;} x=s/13;
   return new Vector3((float)x,1.45f+.02f*(float)Math.Sin(t*11),4.5f+.6f*(float)Math.Sin(t*.7)); }
- static void Sim(int walk,bool eyes,double yawErr,double shift,string name){
+ // lone: two players only, so one person in the picture must be the opponent (Mp.Lone), however far the maps are apart
+ static void Sim(int walk,bool eyes,double yawErr,double shift,string name,bool lone=false,double seePart=1){ int miss=0;
   double camFps=30, wifi=.006, jit=.012, loss=.03; // Wi-Fi: 6 ms + up to 12 ms jitter each hop, 3 % lost
   var tr=new PlayerTrack(); var al=new AlignFilter(); var oldBuf=new List<Snap>(); var inflight=new List<KeyValuePair<double,Snap>>(); var oldFly=new List<KeyValuePair<double,Snap>>();
   double nextPose=0,nextOld=0,nextDet=0; int shots=0,oh=0,nh=0,lh=0; var oe=new List<double>();var ne=new List<double>(); var pend=new List<object[]>(); var det=new List<object[]>();
@@ -45,8 +46,8 @@ static class T {
    for(int i=0;i<oldFly.Count;i++)if(oldFly[i].Key<=t){oldFly[i].Value.t=t;oldBuf.Add(oldFly[i].Value);oldFly.RemoveAt(i--);}
    double shown=Math.Floor((t-.045)*camFps)/camFps; // the picture on the shooter's screen
    var real=Path(walk,shown); var eye=new Vector3(0,1.5f,0);
-   if(eyes&&t>nextDet&&walk>=0){ det.Add(new object[]{t+.05,shown,(real+new Vector3((float)G()*.04f,0,0)-eye).normalized}); nextDet=t+.07; }
-   for(int i=0;i<det.Count;i++)if((double)det[i][0]<=t){double dt=(double)det[i][1];Vector3 pp;Quaternion qq;float fy;if(tr.Sample(dt,out pp,out qq,out fy))al.See(dt,pp,qq,tr.Vel.magnitude,eye,(Vector3)det[i][2]);det.RemoveAt(i--);}
+   if(eyes&&t>nextDet&&walk>=0&&R.NextDouble()<=seePart){ det.Add(new object[]{t+.05,shown,(real+new Vector3((float)G()*.04f,0,0)-eye).normalized}); nextDet=t+.07; }
+   for(int i=0;i<det.Count;i++)if((double)det[i][0]<=t){double dt=(double)det[i][1];Vector3 pp;Quaternion qq;float fy;if(tr.Sample(dt,out pp,out qq,out fy)){var dr=(Vector3)det[i][2];float sg;float gap=Math.Abs(al.Gap(pp,qq,eye,dr,out sg));bool fits=gap/Math.Min(1.2f,Math.Max(.22f,3*sg))<=1;if(fits&&al.See(dt,pp,qq,tr.Vel.magnitude,eye,dr))miss=0;else if(lone&&++miss>=5&&miss%5==0){al.Widen();al.See(dt,pp,qq,tr.Vel.magnitude,eye,dr);}}det.RemoveAt(i--);}
    if(t<8)continue; // let it settle like the countdown does
    // old: 100 ms before now, by arrival time
    double ot=t-.1; Vector3 o=Vector3.zero;bool have=false; for(int i=oldBuf.Count-1;i>0;i--)if(oldBuf[i-1].t<=ot){float k=(float)Math.Min(1,(ot-oldBuf[i-1].t)/Math.Max(1e-4,oldBuf[i].t-oldBuf[i-1].t));o=Vector3.Lerp(oldBuf[i-1].p,oldBuf[i].p,k);have=true;break;}
@@ -66,6 +67,7 @@ static class T {
   foreach(var e in new[]{false,true}){ double y=e?.05:0,s=e?.12:0; string tag=e?", maps 3 deg + 12 cm off":", maps lined up";
    for(int w=0;w<3;w++) Sim(w,e,y,s,new[]{"standing","walking","fast strafe"}[w]+tag+(e?", camera lock":"")); }
   Sim(1,false,.05,.12,"walking, maps off, camera lock OFF");
+  Sim(1,true,.21,.6,"walking, maps 12 deg + 60 cm off, one rival",true); Sim(2,true,.21,.6,"fast strafe, maps 12 deg + 60 cm off, one rival",true); Sim(2,true,.35,1.5,"fast strafe, maps 20 deg + 1.5 m off, one rival",true); Sim(2,true,.05,.12,"fast strafe, person found in 1 of 4 pictures",false,.25);
   // a stranger 1.5 m beside the player must not pull the hit area away
   var a=new AlignFilter();int taken=0;for(int i=0;i<60;i++)if(a.See(i*.07,new Vector3(0,1.4f,4),Quaternion.Yaw(Math.PI),0,new Vector3(0,1.5f,0),new Vector3(1.5f,1.4f,4.2f)))taken++;
   Ok(taken==0,"someone else 1.5 m away is refused"); 

@@ -165,7 +165,7 @@ namespace TorchTag
         // the camera saw this person at time t in direction seenDir from eye. False = didn't fit (someone else?)
         public bool See(double t, Vector3 phone, Quaternion q, float speed, Vector3 eye, Vector3 seenDir)
         {
-            if (last >= 0) { double el = Math.Min(20, Math.Max(0, t - last)); for (int i = 0; i < 4; i++) P[i, i] = wide > 0 ? P[i, i] : Math.Min(P[i, i] + Drift[i] * Drift[i] * el, Math.Max(Prior[i] * Prior[i] * 1.5, P[i, i] * .999)); }
+            if (last >= 0) { double el = Math.Min(20, Math.Max(0, t - last)); for (int i = 0; i < 4; i++) P[i, i] = Math.Max(P[i, i], Math.Min(P[i, i] + Drift[i] * Drift[i] * el, Prior[i] * Prior[i] * 1.5)); }      // only ever adds: taking away from the diagonal alone would break the matrix
             last = t;
             double[] H; float dist; double r = Measure(phone, q, eye, seenDir, out H, out dist);
             if (dist < .7f) return false;
