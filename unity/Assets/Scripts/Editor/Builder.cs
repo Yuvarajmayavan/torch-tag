@@ -289,7 +289,7 @@ namespace TorchTag.EditorTools
             RenderSettings.skybox = null;
 
             var sessGo = new GameObject("AR Session");
-            var session = sessGo.AddComponent<ARSession>();
+            var session = sessGo.AddComponent<ARSession>(); session.enabled = false;      // the phone camera starts with the game (ARFloor.SetCamera)
             sessGo.AddComponent<ARInputManager>();
 
             var originGo = new GameObject("XR Origin");
@@ -300,7 +300,7 @@ namespace TorchTag.EditorTools
             cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = Color.black; cam.nearClipPlane = .05f; cam.farClipPlane = 120;
             cam.cullingMask = ~(1 << Weapon.ViewLayer); cam.allowHDR = false; cam.allowMSAA = false; cam.depth = 0;
             var camMgr = camGo.AddComponent<ARCameraManager>();
-            camGo.AddComponent<ARCameraBackground>();
+            camGo.AddComponent<ARCameraBackground>().enabled = false;
             // real-world depth: robots behind a sofa or a door frame are hidden by it (phones with ARCore Depth)
             var occl = camGo.AddComponent<AROcclusionManager>();
             occl.requestedEnvironmentDepthMode = UnityEngine.XR.ARSubsystems.EnvironmentDepthMode.Fastest;

@@ -141,7 +141,9 @@ namespace TorchTag
             var m = new GunModel { id = s.id, rotY = 0, scale = size, offset = new Vector3(0, palm.x - c.gripY * size, palm.y - c.gripZ * size), fbx = true };
             LiveGun.Join(model, FindDeep(model.transform, "Mag"));
             Gun gun;
-            try { gun = Build(m, s, model, pose); } catch (System.Exception e) { Debug.LogError("Room Wars: own gun failed: " + e); return false; }
+            // the smg, marksman rifle and assault rifle share the rifle arms, each with its own left hand (ArmHolds)
+            string hands = pose == "rifle" ? (b.id == "smg" || b.id == "dmr" ? "my_" + b.id : "my_rifle") : pose == "shotgun" || pose == "pistol" ? "my_" + pose : pose;
+            try { gun = Build(m, s, model, hands); } catch (System.Exception e) { Debug.LogError("Room Wars: own gun failed: " + e); return false; }
             var bb = BoundsIn(gun.model, gun.holder); if (bb.size.z < .02f || bb.size.z > 3) { model.transform.SetParent(null); Kill(gun.holder.gameObject); return false; }
             var tip = FindDeep(model.transform, "MuzzleTip");
             m.muzzle = tip ? gun.holder.InverseTransformPoint(tip.position) : new Vector3(0, m.offset.y, bb.max.z); m.low = bb.min.y;
@@ -164,6 +166,9 @@ namespace TorchTag
 #if UNITY_EDITOR
         // for the build's own check: hold gun i at the hip (0) or aim (1)
         public Transform CheckPose(int i, float aim) { Select(i, true); G.holder.localPosition = Vector3.Lerp(G.hip, G.ads, aim); G.holder.localRotation = Quaternion.identity; return G.holder; }
+        // gun i as on the home screen, turned sideways (its widest)
+        public void CheckHome(int i) { Select(i, true); SetPreview(true); G.holder.localPosition = new Vector3(0, -.012f, PreviewDist(G)); G.holder.localRotation = Quaternion.Euler(6, -90, 0); G.pivot.localPosition = new Vector3(0, 0, -G.m.muzzle.z * .5f); if (pvLight == null) MakePreviewLights(); pvLight.SetActive(true); }
+        public void CheckHomeEnd() { SetPreview(false); if (pvLight) pvLight.SetActive(false); G.pivot.localPosition = Vector3.zero; }
         public string CheckInfo(int i) { var x = guns[i]; return x.s.name + " (" + x.s.type + ") mag " + x.s.mag + " dmg " + x.s.damage.ToString("0.#") + " muzzle " + x.m.muzzle.ToString("F3") + " box " + BoundsIn(x.model, x.holder).size.ToString("F3") + " magazine " + (x.mag ? "moves" : "fixed") + ", " + x.model.GetComponentsInChildren<Renderer>(false).Length + " pieces"; }
 #endif
         public void SelectId(string id, bool instant) { int i = IndexOf(id); if (i >= 0) Select(i, instant); }
@@ -370,6 +375,10 @@ namespace TorchTag
 
         // the menu: the gun sits in the middle of the showroom on a slow turntable (side-on most of the time, so its
         // shape reads); a drag turns it, and it eases back into the slow turn when you let go
+        // distance that keeps every gun about the same size on screen (pistols closer, snipers further).
+        // PreviewFar: bigger = smaller gun on the home screen
+        const float PreviewFar = 2.4f;
+        static float PreviewDist(Gun gun) => Mathf.Clamp(.38f + Mathf.Max(.15f, gun.m.muzzle.z - gun.m.offset.z * .2f) * .62f, .42f, 1.05f) * PreviewFar;
         void TickPreview(float dt)
         {
             bool dragging = false;
@@ -385,11 +394,7 @@ namespace TorchTag
             if (!dragging) { pvAuto = Mathf.MoveTowards(pvAuto, 1, dt * .6f); pvYaw += dt * 14 * pvAuto; }
             pvPitch = Mathf.Lerp(pvPitch, 6, dt * 3);
             var gun = G;
-            float len = Mathf.Max(.15f, gun.m.muzzle.z - gun.m.offset.z * .2f);
-            // distance that keeps every gun about the same size on screen (pistols closer, snipers further)
-            // x1.5 further away than before: the home gun takes about 2/3 of the old screen space, leaving room for the poster
-            float dist = Mathf.Clamp(.38f + len * .62f, .42f, 1.05f) * 1.5f;
-            gun.holder.localPosition = Vector3.Lerp(gun.holder.localPosition, new Vector3(0, -.012f, dist), Mathf.Min(1, dt * 6));
+            gun.holder.localPosition = Vector3.Lerp(gun.holder.localPosition, new Vector3(0, -.012f, PreviewDist(gun)), Mathf.Min(1, dt * 6));
             gun.holder.localRotation = Quaternion.Slerp(gun.holder.localRotation, Quaternion.Euler(pvPitch, pvYaw, 0), Mathf.Min(1, dt * 8));
             gun.pivot.localPosition = new Vector3(0, 0, -gun.m.muzzle.z * .5f);     // spin around the middle of the gun
             if (pvLight == null) MakePreviewLights();

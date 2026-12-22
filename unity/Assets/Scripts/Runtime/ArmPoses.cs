@@ -7,7 +7,13 @@ namespace TorchTag
         public const float CamY = 1.74316f;   // camera bone height in the rig
         public static readonly string[] Bones = { "f_index.03.R", "f_index.02.R", "f_index.01.R", "thumb.03.R", "thumb.02.R", "thumb.01.R", "palm.01.R", "f_middle.03.R", "f_middle.02.R", "f_middle.01.R", "palm.02.R", "f_ring.03.R", "f_ring.02.R", "f_ring.01.R", "palm.03.R", "f_pinky.03.R", "f_pinky.02.R", "f_pinky.01.R", "palm.04.R", "hand.R", "forearm.R", "upper_arm.R", "shoulder.R", "f_index.03.L", "f_index.02.L", "f_index.01.L", "thumb.03.L", "thumb.02.L", "thumb.01.L", "palm.01.L", "f_middle.03.L", "f_middle.02.L", "f_middle.01.L", "palm.02.L", "f_ring.03.L", "f_ring.02.L", "f_ring.01.L", "palm.03.L", "f_pinky.03.L", "f_pinky.02.L", "f_pinky.01.L", "palm.04.L", "hand.L", "forearm.L", "upper_arm.L", "shoulder.L", "root" };
         public class Set { public Vector3 hip; public Quaternion[] hold, mag, low, pump; }
+        // "my_smg", "my_dmr"...: a Gun Studio gun, held with the first bake's rifle or shotgun arms
         public static Set Get(string id)
+        {
+            string b = id == "my_shotgun" ? "shotgun" : id == "my_pistol" ? "pistol" : id.StartsWith("my_") ? "rifle" : id;
+            var s = Base(b); return s == null ? null : ArmHolds.Fix(id, s);
+        }
+        static Set Base(string id)
         {
             switch (id)
             {

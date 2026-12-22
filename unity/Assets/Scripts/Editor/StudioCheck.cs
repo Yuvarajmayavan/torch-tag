@@ -47,7 +47,25 @@ namespace TorchTag.EditorTools
                 if (!draw) continue;
                 Shot(game, w, i, 0, Path.Combine(to, c.id + "_hip.png")); Shot(game, w, i, 1, Path.Combine(to, c.id + "_aim.png")); Shot(game, w, i, -1, Path.Combine(to, c.id + "_side.png"));
             }
+            if (draw)
+            {
+                // the built-in guns in the hands, and the home screen at a phone's shape
+                foreach (var id in new[] { "smg", "spectre", "rifle", "burst", "dmr", "lmg", "shotgun", "riot", "sniper", "goliath" })
+                    for (int i = 0; i < w.Count; i++) if (w.IdOf(i) == id) { Shot(game, w, i, 0, Path.Combine(to, id + "_hip.png")); Shot(game, w, i, 1, Path.Combine(to, id + "_aim.png")); Shot(game, w, i, -1, Path.Combine(to, id + "_side.png")); }
+                foreach (var i in new[] { 0, 4, 8, w.Count - 1 }) if (i < w.Count) Home(game, w, i, Path.Combine(to, "home_" + i + ".png"));
+            }
             Debug.Log("[StudioCheck] ok, " + cards.Length + " guns, pictures " + draw);
+        }
+
+        static void Home(Game g, Weapon w, int i, string file)
+        {
+            const int W = 1600, H = 720;
+            var cam = g.viewCam; var rt = new RenderTexture(W, H, 24) { antiAliasing = 4 }; cam.targetTexture = rt; cam.nearClipPlane = .01f;
+            g.CheckHome(true, W / (float)H); w.CheckHome(i); cam.Render();
+            RenderTexture.active = rt; var t = new Texture2D(W, H, TextureFormat.RGB24, false); t.ReadPixels(new Rect(0, 0, W, H), 0, 0); t.Apply();
+            File.WriteAllBytes(file, t.EncodeToPNG());
+            RenderTexture.active = null; cam.targetTexture = null; w.CheckHomeEnd(); g.CheckHome(false, 1);
+            UnityEngine.Object.DestroyImmediate(rt); UnityEngine.Object.DestroyImmediate(t);
         }
 
         static void Shot(Game g, Weapon w, int i, int how, string file)

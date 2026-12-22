@@ -150,8 +150,27 @@ namespace TorchTag
         }
         void OnDisable() { if (camMgr) camMgr.frameReceived -= OnFrame; }
 
+        // the phone camera runs only inside the game. Off: ARCore is paused and the camera (and its green dot) goes off.
+        // Every start needs a fresh look at the floor, because the phone may have moved a long way in between
+        bool camOn; float camOnAt; bool camLive;            // camLive: pictures are arriving
+        ARCameraBackground camBack;
+        public void SetCamera(bool on)
+        {
+            if (camOn == on || !session) return;
+            camOn = on; camOnAt = Time.unscaledTime; camLive = false;
+            if (!camBack && camMgr) camBack = camMgr.GetComponent<ARCameraBackground>();
+            if (camBack) camBack.enabled = on;               // so the last picture of the old game never flashes up
+            session.enabled = on;
+            if (on) return;
+            Ready = false; Fallback = false; Scanning = false;
+            // back to plain light: the home gun must not stay dark because the last room was
+            hdr = false; lightK = 1; lightCol = Color.white; lightDir = new Vector3(.4f, -1f, .3f);
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+        }
+
         public void BeginScan()
         {
+            SetCamera(true);
             Ready = false; Fallback = false; ScanTime = 0; Scanning = true;
             if (planes) { planes.enabled = true; SetPlanesVisible(true); }
         }
@@ -187,6 +206,7 @@ namespace TorchTag
 
         void OnFrame(ARCameraFrameEventArgs a)
         {
+            camLive = camOn;
             // room light: robots get darker in a dark room and brighter outdoors
             var le = a.lightEstimation;
             if (le.averageBrightness.HasValue) lightK = Mathf.Clamp(le.averageBrightness.Value * 2.2f, .35f, 1.6f);
@@ -271,6 +291,7 @@ namespace TorchTag
                 foreach (var p in planes.trackables)
                 {
                     if (p.alignment != PlaneAlignment.HorizontalUp || p.trackingState == TrackingState.None) continue;
+                    if (Scanning && (p.trackingState != TrackingState.Tracking || ARSession.state != ARSessionState.SessionTracking)) continue;   // left over from the last game, not seen again yet
                     float y = p.center.y;
                     if (y > camY - .5f) continue;
                     float a = p.size.x * p.size.y;
@@ -280,6 +301,12 @@ namespace TorchTag
 
             if (Scanning)
             {
+                if (!camLive)
+                {
+                    // the camera needs a moment to start (the first time Android also asks for permission)
+                    Hint = ARSession.state == ARSessionState.NeedsInstall || ARSession.state == ARSessionState.Installing ? "GOOGLE AR IS NEEDED TO PLAY" : Time.unscaledTime - camOnAt < 5 ? "STARTING CAMERA" : "ALLOW THE CAMERA TO PLAY";
+                    return;
+                }
                 ScanTime += dt;
                 Hint = ScanTime < 2.5f ? "POINT AT THE FLOOR" : "MOVE THE PHONE SLOWLY";
                 if (found && (area > .25f || ScanTime > 2.5f)) { SetFloor(lowest, false); }
