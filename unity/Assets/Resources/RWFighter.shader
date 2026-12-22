@@ -87,13 +87,37 @@ Shader "RoomWars/Fighter"
             {
                 v2f o; o.pos = UnityObjectToClipPos(v.vertex); o.uv = v.uv; o.w = mul(unity_ObjectToWorld, v.vertex).xyz; o.n = UnityObjectToWorldNormal(v.normal); o.t = UnityObjectToWorldDir(v.tangent.xyz); o.b = cross(o.n, o.t) * v.tangent.w * unity_WorldTransformParams.w; TRANSFER_SHADOW(o); return o;
             }
+            // films and the lobby: the shade has a soft edge, as from a real lamp (16 looks at the shadow in a circle of 1.5 cm)
+            float _RWSoft;
+            half Shade(v2f i, half d)
+            {
+                #if defined(SHADOWS_SCREEN)
+                if (_RWSoft < .5) return SHADOW_ATTENUATION(i);
+                const float2 P[16] = { float2(-.942,-.399), float2(.946,-.769), float2(-.094,-.929), float2(.345,.294), float2(-.916,.458), float2(-.815,-.879), float2(-.383,.277), float2(.975,.756), float2(.443,-.975), float2(.537,-.474), float2(-.265,-.418), float2(.792,.191), float2(-.242,.997), float2(-.814,.914), float2(.199,.786), float2(.143,-.141) };
+                float a = frac(52.9829189 * frac(dot(floor(i.pos.xy), float2(.06711056, .00583715)))) * 6.2832, sa, ca; sincos(a, sa, ca); half s = 0; float4 c = i._ShadowCoord;
+                #if defined(UNITY_NO_SCREENSPACE_SHADOWS)
+                float2 r = .015 * float2(length(unity_WorldToShadow[0][0].xyz), length(unity_WorldToShadow[0][1].xyz)); float b = length(unity_WorldToShadow[0][2].xyz) * (.004 + .012 * (1 - saturate(d)));
+                #if defined(UNITY_REVERSED_Z)
+                c.z += b;
+                #else
+                c.z -= b;
+                #endif
+                #else
+                float2 r = c.w * 7 / _ScreenParams.yy; r.x *= _ScreenParams.y / _ScreenParams.x;
+                #endif
+                for (int j = 0; j < 16; j++) s += unitySampleShadow(c + float4(float2(P[j].x * ca - P[j].y * sa, P[j].x * sa + P[j].y * ca) * r, 0, 0));
+                return s / 16;
+                #else
+                return 1;
+                #endif
+            }
             fixed4 frag (v2f i, fixed face : VFACE) : SV_Target
             {
                 fixed4 c = tex2D(_MainTex, i.uv); if (_Cut > .01) clip(c.a - _Cut);
                 half3 m = tex2D(_SpecMap, i.uv).rgb; half skin = m.g; c.rgb *= lerp(half3(1,1,1), _SkinTint.rgb, skin);
                 half3 t = tex2D(_BumpMap, i.uv).rgb * 2 - 1; t.xy *= _Bump; half3 n = normalize(i.t * t.x + i.b * t.y + i.n * max(.2, t.z)); if (face < 0) n = -n;
                 half3 v = normalize(_WorldSpaceCameraPos - i.w), k = normalize(_KeyDir.xyz), s = normalize(_SunDir.xyz), up = _Floor.xyz;
-                half sh = SHADOW_ATTENUATION(i);
+                half sh = Shade(i, dot(n, k));
                 // skin lets light through: the edge of the shade is wide and red
                 half d = dot(n, k); half3 wrap = lerp(half3(.12,.12,.12), half3(.5,.26,.2), skin); half3 key = saturate((d + wrap) / (1 + wrap)); key *= lerp(half3(1,1,1), half3(1.06,.98,.95), skin); key *= lerp(sh, 1, .12 + .16 * skin * half3(1.4,.8,.7));
                 half ny = dot(n, up); half3 amb = lerp(_GroundCol.rgb, _SkyCol.rgb, ny * .5 + .5) + _FillCol.rgb * saturate(dot(n, normalize(_FillDir.xyz)) * .7 + .3);
