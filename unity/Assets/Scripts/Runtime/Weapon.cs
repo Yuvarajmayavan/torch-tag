@@ -200,7 +200,7 @@ namespace TorchTag
         Gun building;
         static float Num(Material m, string a, string b, float d) => m.HasProperty(a) ? m.GetFloat(a) : m.HasProperty(b) ? m.GetFloat(b) : d;
         // one zone of an arsenal gun: painted steel, polymer, bare metal, rubber, glass or a light
-        Part Zone(Material src, Gun gun)
+        Part ZonePart(Material src, Gun gun)
         {
             string z = src.name.Substring(2); int cut = z.IndexOf(' '); if (cut > 0) z = z.Substring(0, cut);
             var lc = src.HasProperty("baseColorFactor") ? src.GetColor("baseColorFactor") : src.HasProperty("_BaseColor") ? src.GetColor("_BaseColor") : src.HasProperty("_Color") ? src.color : Color.grey;
@@ -231,7 +231,7 @@ namespace TorchTag
                 foreach (var r in inst.GetComponentsInChildren<Renderer>(true))
                 {
                     var src = r.sharedMaterial; if (!src) continue;
-                    if (!map.TryGetValue(src, out var p)) { p = Zone(src, mine); map[src] = p; if (p.col.a > 0) list.Add(p); }
+                    if (!map.TryGetValue(src, out var p)) { p = ZonePart(src, mine); map[src] = p; if (p.col.a > 0) list.Add(p); }
                     r.sharedMaterial = p.m;
                 }
                 ApplySkin(gunId); return;

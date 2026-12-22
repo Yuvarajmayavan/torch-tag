@@ -38,7 +38,7 @@ namespace TorchTag
     // one person in one picture. u/v are slopes from the picture's middle ray: u = right, v = up
     public struct SeenBox { public float u0, u1, v0, v1, score; public bool cutTop, cutBottom, cutSide; public int player, kind; }     // kind: COCO class, 0 = person
     // the exact shape of one person: a 128 x 128 picture of "is this the body", placed by u, v
-    public class Outline
+    public class BodyMask
     {
         public const int N = 128; public readonly byte[] m = new byte[N * N];
         public float au, bu, av, bv;                       // column = au * u + bu, row (from the top) = av * v + bv
@@ -57,7 +57,7 @@ namespace TorchTag
             return sureHips && v < hipV ? Zone.Legs : Zone.Body;
         }
     }
-    public class Seen { public double t; public Vector3 pos; public Quaternion rot; public readonly SeenBox[] box = new SeenBox[8]; public int n; public readonly SeenBox[] thing = new SeenBox[8]; public int things; public readonly Outline shape = new Outline(); }
+    public class Seen { public double t; public Vector3 pos; public Quaternion rot; public readonly SeenBox[] box = new SeenBox[8]; public int n; public readonly SeenBox[] thing = new SeenBox[8]; public int things; public readonly BodyMask shape = new BodyMask(); }
 
     public class Eyes : MonoBehaviour
     {
@@ -263,9 +263,9 @@ namespace TorchTag
             OnSeen?.Invoke(s);
         }
         // the outline model's answer in the shared u, v space
-        void Shape(Outline o)
+        void Shape(BodyMask o)
         {
-            const int N = Outline.N, K = C / N;
+            const int N = BodyMask.N, K = C / N;
             for (int y = 0; y < N; y++) for (int x = 0; x < N; x++)
             {
                 float a = 0; for (int j = 0; j < K; j++) for (int i = 0; i < K; i++) a += mask[(y * K + j) * C + x * K + i];

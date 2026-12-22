@@ -99,7 +99,7 @@ namespace TorchTag
             chips = MakePS("chips", TT.White, 240, .8f, false);
             { var m = chips.main; m.gravityModifier = 1.5f; var z = chips.sizeOverLifetime; z.size = new ParticleSystem.MinMaxCurve(1, AnimationCurve.Linear(0, 1, 1, .7f)); var ro = chips.rotationOverLifetime; ro.enabled = true; ro.z = new ParticleSystem.MinMaxCurve(-9, 9); }
             boom = MakePS("boom", Resources.Load<Texture2D>("rw_boom") ?? TT.Glow, 40, 1.1f, false); Sheet(boom, 8, 8, true);
-            { var c = boom.colorOverLifetime; c.enabled = false; var z = boom.sizeOverLifetime; z.size = new ParticleSystem.MinMaxCurve(1, AnimationCurve.Linear(0, .85f, 1, 1.25f)); var m = boom.main; m.gravityModifier = -.06f; }
+            { var bc = boom.colorOverLifetime; bc.enabled = false; var z = boom.sizeOverLifetime; z.size = new ParticleSystem.MinMaxCurve(1, AnimationCurve.Linear(0, .85f, 1, 1.25f)); var m = boom.main; m.gravityModifier = -.06f; }
         }
         static void Sheet(ParticleSystem ps, int x, int y, bool play)
         {
