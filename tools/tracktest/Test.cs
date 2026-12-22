@@ -15,6 +15,9 @@ static class T {
   for(int i=0;i<120;i++){g.t=NetClock.Now;c[0].SendPose(g);Thread.Sleep(2);while(c[1].Poses.TryDequeue(out p)){n++;lat+=NetClock.Now-p.t;who=p.id;if(p.px!=1.5f||p.gun!=3)Ok(false,"pose damaged");}}
   Ok(n>=115,"client 1 -> host -> client 2: "+n+"/120 poses, "+(lat/n*1000).ToString("0.0")+" ms incl. 2 ms wait"); Ok(who==1,"sender id is the true one, not the claimed 77");
   int hn=0;while(h.Poses.TryDequeue(out p))hn++; Ok(hn>=115,"host got them too: "+hn);
+  // a face (the biggest message there is) must arrive whole, both ways, while poses keep flowing
+  var big=new byte[52000];for(int i=0;i<big.Length;i++)big[i]=(byte)(i*7+(i>>8)); Func<Packet,bool> same=k=>{if(k.type!=Msg.Face)return false;var r=new System.IO.BinaryReader(new System.IO.MemoryStream(k.data));r.ReadByte();int m=r.ReadInt32();if(m!=big.Length)return false;var q=r.ReadBytes(m);for(int i=0;i<m;i++)if(q[i]!=big[i])return false;return true;};
+  Packet pf; h.SendAll(Wire.Make(Msg.Face,w=>{w.Write((byte)1);w.Write(big.Length);w.Write(big);})); c[1].Send(Wire.Make(Msg.Face,w=>{w.Write((byte)1);w.Write(big.Length);w.Write(big);})); for(int i=0;i<50;i++){g.t=NetClock.Now;c[0].SendPose(g);Thread.Sleep(5);} int got=0;for(int i=0;i<2;i++)while(c[i].Inbox.TryDequeue(out pf))if(same(pf))got++; bool up=false;while(h.Inbox.TryDequeue(out pf))if(same(pf))up=true; Ok(got==2&&up,"a face of 52 KB arrives whole at both clients and at the host");
   h.SendAll(Wire.Make(Msg.Bye,null)); h.Dispose(); Thread.Sleep(250); bool bye=false;Packet pk;while(c[0].Inbox.TryDequeue(out pk))if(pk.type==Msg.Bye)bye=true; Ok(bye,"goodbye still arrives when the host closes"); foreach(var x in c)x.Dispose();
   // no fast lane: must fall back to TCP
   h=new LanHost();h.Start(0,false);var d=new LanClient();d.Connect("127.0.0.1",h.Port);Thread.Sleep(200);h.SetPlayer(1,1);
