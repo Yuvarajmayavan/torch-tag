@@ -26,11 +26,11 @@ namespace TorchTag
         public static readonly string[] Chapters = { "DOOR SEVEN", "THE LONG NIGHT", "BOTH WAYS" };
         static Line K(string t) => new Line(0, t); static Line M(string t) => new Line(1, t); static Line A(string t) => new Line(2, t); static Line V(string t) => new Line(3, t); static Line O(string t) => new Line(4, t);
 
-        // tougher cousins of the usual robots, only met in the story
+        // tougher cousins of the usual robots, only met in the story. The bosses are sized to stand under a real ceiling
         public static readonly RobotType Hunter = Make(TT.Walker, "hunter", t => { t.scale = .8f; t.hp = 85; t.speed = 2.7f; t.fire = 1.7f; t.dmg = 5; t.score = 200; t.tint = new Color(1f, .5f, .32f); });
         public static readonly RobotType Seer = Make(TT.Drone, "seer", t => { t.scale = 1.15f; t.hp = 80; t.fire = 1.6f; t.dmg = 6; t.score = 180; t.tint = new Color(.62f, .5f, 1f); t.eye = new Color(.7f, .35f, 1f); });
-        public static readonly RobotType Warden = Make(TT.Brute, "warden", t => { t.scale = 1.7f; t.hp = 1150; t.speed = 1.2f; t.rMin = 5; t.rMax = 9; t.fire = 1.9f; t.dmg = 13; t.score = 1800; t.boss = true; t.tint = new Color(.45f, .55f, .75f); });
-        public static readonly RobotType Gatekeeper = Make(TT.Titan, "gatekeeper", t => { t.scale = 2.7f; t.hp = 2700; t.fire = 1.25f; t.tint = new Color(.95f, .62f, .25f); t.score = 6000; });
+        public static readonly RobotType Warden = Make(TT.Brute, "warden", t => { t.scale = .98f; t.hp = 1150; t.speed = 1.2f; t.rMin = 3.6f; t.rMax = 6.5f; t.fire = 1.9f; t.dmg = 13; t.score = 1800; t.boss = true; t.tint = new Color(.45f, .55f, .75f); });
+        public static readonly RobotType Gatekeeper = Make(TT.Titan, "gatekeeper", t => { t.scale = 1.22f; t.rMin = 4.2f; t.rMax = 7; t.hp = 2700; t.fire = 1.25f; t.tint = new Color(.95f, .62f, .25f); t.score = 6000; });
         static RobotType Make(RobotType b, string id, Action<RobotType> f) { var t = b.Copy(); t.id = id; f(t); return t; }
 
         public static readonly Mission[] All =
@@ -69,19 +69,19 @@ namespace TorchTag
                 talk = new[] { O("The first Warden had brothers."), A("Two of them? That's cheating. Are machines allowed to cheat?") },
                 mid = new[] { K("One down! Turn to the other!"), A("Aim for the eye, seven. Always the eye.") }, end = new[] { M("ORACLE is pulling its machines back. All of them."), K("It isn't retreating. It is getting ready.") } },
 
-            new Mission { chapter = 2, title = "HEAVY WEATHER", place = "YOUR ROOM, 03:33", goal = Goal.Clear, count = 24, alive = 7, level = 5, par = 170, xp = 620, coins = 300, robots = new[] { TT.Brute, Hunter, Seer, TT.Walker, TT.Wasp, Hunter },
+            new Mission { chapter = 2, title = "HEAVY WEATHER", place = "YOUR ROOM, 03:33", goal = Goal.Clear, count = 24, alive = 5, level = 5, par = 170, xp = 620, coins = 300, robots = new[] { TT.Brute, Hunter, Seer, TT.Walker, TT.Wasp, Hunter },
                 brief = "Everything it has left is coming for Door Seven. Hold the room.",
                 talk = new[] { K("This is the storm. Big ones, small ones, all of them."), K("We are two minutes from your street. Hold.") },
                 mid = new[] { A("We can see your window! It is glowing!"), O("Why do you fight for a room?") }, end = new[] { K("Because it is ours. Good work, seven."), M("I have an idea. You will not like it.") } },
-            new Mission { chapter = 2, title = "BOTH WAYS", place = "YOUR ROOM, 04:10", goal = Goal.Cores, count = 6, alive = 6, level = 5, par = 180, xp = 660, coins = 320, robots = new[] { Hunter, Seer, TT.Wasp, TT.Walker },
+            new Mission { chapter = 2, title = "BOTH WAYS", place = "YOUR ROOM, 04:10", goal = Goal.Cores, count = 6, alive = 5, level = 5, par = 180, xp = 660, coins = 320, robots = new[] { Hunter, Seer, TT.Wasp, TT.Walker },
                 brief = "Six cores hold the key to turn your door around. Get them all.",
                 talk = new[] { M("A door that opens in can open out. I need six cores to flip it."), V("Same as before. Walk, grab, do not trip over the sofa.") },
                 mid = new[] { M("Three. The door is starting to turn."), O("Stop. You do not know what is on this side.") }, end = new[] { M("It works. Your door opens both ways."), K("Then we send something through.") } },
-            new Mission { chapter = 2, title = "SIGNAL FIRE", place = "YOUR ROOM, 04:45", goal = Goal.Uplink, count = 1, time = 90, alive = 7, level = 6, par = 125, xp = 740, coins = 360, robots = new[] { Hunter, Seer, TT.Brute, TT.Wasp, Hunter },
+            new Mission { chapter = 2, title = "SIGNAL FIRE", place = "YOUR ROOM, 04:45", goal = Goal.Uplink, count = 1, time = 90, alive = 5, level = 5, par = 125, xp = 740, coins = 360, robots = new[] { Hunter, Seer, TT.Brute, TT.Wasp, Hunter },
                 brief = "Vix is sending a kill code through your door. Hold the circle until it is all the way in.",
                 talk = new[] { V("Kill code loaded. Ninety seconds to send it. You know the drill."), O("Seven. We could share this room.") },
                 mid = new[] { V("Halfway! It is throwing everything at you!"), K("Do not move, seven. We are on your stairs.") }, end = new[] { V("Code is in. ORACLE has one thing left between it and you."), O("Then I will come myself.") } },
-            new Mission { chapter = 2, title = "THE GATEKEEPER", place = "YOUR ROOM, 05:30", goal = Goal.Boss, count = 1, alive = 6, level = 6, par = 200, xp = 1500, coins = 900, robots = new[] { Gatekeeper, Seer, Hunter, TT.Wasp },
+            new Mission { chapter = 2, title = "THE GATEKEEPER", place = "YOUR ROOM, 05:30", goal = Goal.Boss, count = 1, alive = 4, level = 5, par = 200, xp = 1500, coins = 900, robots = new[] { Gatekeeper, Seer, Hunter, TT.Wasp },
                 brief = "ORACLE has built itself a body. End this before sunrise.",
                 talk = new[] { O("Forty million homes. One door that said no."), K("Seven, that is the Gatekeeper. Everything ORACLE is, in one machine."), A("Big eye. Big target. You have got this.") },
                 mid = new[] { M("Its shell is cracking! The code is working!"), O("I only wanted... to be let in.") }, end = new[] { V("Forty million homes just went quiet. It is over."), K("Sun is up. Door Seven is closed."), A("Open the window, seven. We are downstairs. We brought tea.") } },
@@ -104,6 +104,7 @@ namespace TorchTag
         public static void Arm(Game game) { g = game; On = true; over = ended = false; }
         public static void Off() { On = false; Clear(); radio.Clear(); }
 #if UNITY_EDITOR
+        public static float CheckHurt => hurt;
         public static void CheckOn(Game game, string status, float k) { g = game; On = true; Status = status; Progress01 = k; }
 #endif
         static void Clear()
@@ -150,13 +151,13 @@ namespace TorchTag
             if (over) { overT -= dt; if (overT <= 0 && radio.Count == 0 && talkT <= .4f && !ended) { ended = true; Win(); } return; }
 
             // robots keep coming, up to what the mission allows at once
-            spawnT -= dt; bool more = m.goal != Goal.Clear || spawned < m.count;
+            spawnT -= dt; bool more = m.goal != Goal.Clear || done + g.EnemyCount < m.count;          // a wasp that blew itself up is replaced
             if (more && spawnT <= 0 && g.EnemyCount < Mathf.Min(m.alive, 2 + (int)(t / 14)))
             {
                 RobotType type; if (m.goal == Goal.Boss && bosses < m.count && (bosses == 0 || done > 0 || t > 45)) { type = m.robots[bosses]; bosses++; } else { int skip = m.goal == Goal.Boss ? m.count : 0; type = m.robots[skip + (spawned * 7 + UnityEngine.Random.Range(0, 2)) % (m.robots.Length - skip)]; }
                 Gate from = null; if (m.goal == Goal.Gates) { var live = gates.FindAll(x => x && x.Alive && x.wait <= 0); if (live.Count > 0) from = live[UnityEngine.Random.Range(0, live.Count)]; }
                 if (from) { g.SpawnFrom(type, from.transform.position); from.Pulse(); } else g.StorySpawn(type);
-                spawned++; spawnT = m.goal == Goal.Boss ? 5.5f : Mathf.Max(.9f, 2.6f - m.level * .2f);
+                spawned++; spawnT = m.goal == Goal.Boss ? 5.5f : Mathf.Max(1.5f, 2.7f - m.level * .2f);
             }
             switch (m.goal)
             {

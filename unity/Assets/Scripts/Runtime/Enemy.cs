@@ -137,13 +137,14 @@ namespace TorchTag
             if (!alive) return 0;
             if (z == Zone.Shield)
             {
+                if (!shield) return 0;                            // broken by an earlier pellet of the same shot
                 if (puppet) { shieldFlash = 1; return 0; }       // the host decides when a puppet's shield breaks
                 shieldHp -= dmg; shieldFlash = 1;
                 if (shieldHp <= 0)
                 {
                     Sfx.I.PlayAt("shield", at, 1, .8f);
                     Fx.I.Sparks(at, Vector3.up, 30, new Color(.4f, .8f, 1f), 5);
-                    foreach (var c in shield.GetComponentsInChildren<Collider>()) cols.Remove(c);
+                    foreach (var c in shield.GetComponentsInChildren<Collider>()) { c.enabled = false; cols.Remove(c); }
                     Object.Destroy(shield); shield = null;
                 }
                 return 0;
@@ -358,7 +359,7 @@ namespace TorchTag
             if (on && !shield) AddShield(g);
             else if (!on && shield)
             {
-                foreach (var c in shield.GetComponentsInChildren<Collider>()) cols.Remove(c);
+                foreach (var c in shield.GetComponentsInChildren<Collider>()) { c.enabled = false; cols.Remove(c); }
                 Object.Destroy(shield); shield = null;
             }
         }

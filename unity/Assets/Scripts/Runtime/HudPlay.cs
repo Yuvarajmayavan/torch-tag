@@ -119,7 +119,7 @@ namespace TorchTag
 
             float k = game.Hp / game.HpMax; lowPulse += dt * (k < .3f ? 6 : 0); hpText.text = Mathf.CeilToInt(Mathf.Max(0, game.Hp)).ToString();
             for (int i = 0; i < hpSeg.Length; i++) { float f = Mathf.Clamp01(k * hpSeg.Length - i); var on = k < .3f ? Color.Lerp(Red, Color.white, (Mathf.Sin(lowPulse) + 1) * .2f) : Color.Lerp(new Color(.35f, 1f, .75f), new Color(.45f, .9f, 1f), i / 12f); hpSeg[i].color = Color.Lerp(hpSeg[i].color, Color.Lerp(new Color(1, 1, 1, .12f), on, f), Mathf.Min(1, dt * 12)); }
-            dmgT = Mathf.Max(0, dmgT - dt * 1.6f); vignette.color = new Color(1, .06f, .1f, Mathf.Max(dmgT * .7f, k < .3f ? (.25f + .1f * Mathf.Sin(lowPulse)) : 0));
+            dmgT = Mathf.Max(0, dmgT - dt * 1.6f); vignette.color = new Color(1, .06f, .1f, Mathf.Max(dmgT * .4f, k < .3f ? (.13f + .06f * Mathf.Sin(lowPulse)) : 0));
             var ct = game.Cam.transform;
             for (int i = 0; i < 4; i++)
             {

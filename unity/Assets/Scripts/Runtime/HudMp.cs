@@ -72,9 +72,9 @@ namespace TorchTag
             var white = markerGo.AddComponent<Image>(); white.sprite = TT.SWhite; white.color = Color.white; white.raycastTarget = false;
             var tex = Resources.Load<Texture2D>("tt_marker");
             markerImg = Img(markerGo.transform, "m", tex ? TT.Spr(tex) : TT.SWhite, Color.white, c, c, Vector2.zero, Vector2.one * 480);
-            lobbyCode = Label(mpLobby.transform, "", 30, Gold, new Vector2(.75f, 0), new Vector2(0, 95), new Vector2(1000, 110), TextAnchor.MiddleCenter, true);
+            lobbyCode = Label(mpLobby.transform, "", 24, Color.white, new Vector2(0, 0), new Vector2(536, 398), new Vector2(980, 120), TextAnchor.MiddleCenter, true);      // never on the square: it has to stay readable for the cameras
             lobbyCode.supportRichText = true;
-            hostHint = Label(mpLobby.transform, "WHEN EVERY FRIEND SHOWS <color=#7dffb0>READY</color>, TAP START", 24, Dim, new Vector2(0, 0), new Vector2(536, 330), new Vector2(960, 50), TextAnchor.MiddleCenter, true);
+            hostHint = Label(mpLobby.transform, "WHEN EVERY FRIEND SHOWS <color=#7dffb0>READY</color>, TAP START", 24, Dim, new Vector2(0, 0), new Vector2(536, 318), new Vector2(960, 40), TextAnchor.MiddleCenter, true);
             hostHint.supportRichText = true;
             // friends: line-up progress
             alignGo = new GameObject("align", typeof(RectTransform)); alignGo.transform.SetParent(mpLobby.transform, false);
@@ -223,7 +223,7 @@ namespace TorchTag
                     markerImg.rectTransform.sizeDelta = Vector2.one * units;
                     markerGo.GetComponent<RectTransform>().sizeDelta = Vector2.one * units * 1.12f;
                     // the square is the line-up marker: each friend's camera reads it to put everyone's game world in the same place
-                    lobbyCode.text = (string.IsNullOrEmpty(mp.Code) ? "" : "JOIN NUMBER  <size=44>" + mp.Code + "</size>\n") + "FRIENDS: POINT YOUR CAMERA AT THIS SQUARE SO EVERYONE'S GAME LINES UP";
+                    lobbyCode.text = (string.IsNullOrEmpty(mp.Code) ? "" : "<color=#ffb033>JOIN NUMBER  <size=62>" + mp.Code + "</size></color>\n") + "FRIENDS: POINT YOUR CAMERA AT THE SQUARE SO EVERYONE'S GAME LINES UP";
                     alignText.text = "";
                 }
                 else lobbyCode.text = "";

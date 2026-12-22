@@ -318,7 +318,7 @@ namespace TorchTag
         }
 
         /* ---------- story ---------- */
-        bool storyStand;
+        bool storyStand; float calm;
         // the goal is reached: what is left in the room gives up
         public void StoryStand() { storyStand = true; foreach (var e in Enemies) if (e.alive) e.GiveUp(this); }
         public void StorySpawn(RobotType t) => Spawn(t);
@@ -401,6 +401,8 @@ namespace TorchTag
             Hud.Tick(dt, this);
 
             comboT -= dt; if (comboT <= 0 && Combo > 1) { Combo = 1; }
+            // story: catch your breath. Five seconds without a hit and health comes back
+            calm += dt; if (Story.On && calm > 5 && Hp < HpMax) Hp = Mathf.Min(HpMax, Hp + dt * 16);
 
             if (startT <= 0 && !storyStand) TickDrinks(dt);
 
@@ -453,7 +455,7 @@ namespace TorchTag
             var f = cam.transform.forward; f.y = 0; if (f.sqrMagnitude < .01f) f = Vector3.forward; f.Normalize();
             // mostly in front of you, so you see them arrive through the portal
             float ang = UnityEngine.Random.Range(-45f, 45f) * (t.boss ? .3f : 1);
-            float dist = t.boss ? UnityEngine.Random.Range(12f, 15f) : UnityEngine.Random.Range(t.rMax - 1, t.rMax + 3);
+            float dist = t.boss ? (Story.On ? UnityEngine.Random.Range(6.5f, 7.8f) : UnityEngine.Random.Range(12f, 15f)) : UnityEngine.Random.Range(t.rMax - 1, t.rMax + 3);
             var dir = Quaternion.Euler(0, ang, 0) * f;
             var eye = cam.transform.position;
             // inside the room: never behind a wall or a cupboard the phone has seen
@@ -463,6 +465,7 @@ namespace TorchTag
             {
                 float fit = Mathf.Max(1.6f, room - .45f);
                 if (fit < dist) { dist = fit; rangeK = Mathf.Clamp(fit / Mathf.Max(1, t.rMax), .25f, 1); }
+                if (t.boss && t.scale > 1.3f) { t = t.Copy(); t.scale = 1.3f; }          // indoors a boss has to fit under the ceiling, or its eye can't be hit
             }
             var p = eye + dir * dist;
             p.y = t.fly ? floor.Y + UnityEngine.Random.Range(1.1f, 2.1f) : floor.Y;
@@ -548,7 +551,7 @@ namespace TorchTag
         {
             if (Coop != null && Coop.On) { Coop.Blast(from, dmg); return; }
             if (state != State.Play || storyStand) return;
-            Hp -= dmg; Story.Hurt(dmg);
+            Hp -= dmg; calm = 0; Story.Hurt(dmg);
             Hud.Hurt(from);
             Sfx.I.Play("hurt", .9f);
             TT.Vibrate(70);
