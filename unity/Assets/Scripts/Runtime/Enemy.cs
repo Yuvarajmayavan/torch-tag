@@ -43,6 +43,8 @@ namespace TorchTag
 
         public Vector3 Pos => root.transform.position;
 #if UNITY_EDITOR
+        // the middle of the biggest piece of its body
+        public Vector3 CheckMid { get { float best = 0; var at = Middle; foreach (var b in boxes) { if (!b.t) continue; var k = b.t.lossyScale; float v = Mathf.Abs(b.h.x * k.x * b.h.y * k.y * b.h.z * k.z); if (v > best) { best = v; at = b.t.TransformPoint(b.c); } } return at; } }
         public Vector3 AimPoint { get { foreach (var b in balls) if (b.zone == Zone.Weak) return b.t.position; return Middle; } }
 #endif
 

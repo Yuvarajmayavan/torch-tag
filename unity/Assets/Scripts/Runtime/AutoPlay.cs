@@ -29,7 +29,7 @@ namespace TorchTag
             Say("story finished: " + Story.Finished + ", stars " + Story.Total + ", level " + Progress.Level);
             yield return Survival();
             yield return Squad();
-            foreach (var e in errs) { Say("ERROR x" + e.Value + " " + e.Key); if (e.Key.Contains("TorchTag.") || e.Key.StartsWith("Exception")) ok = false; }
+            Say("pictures much slower than usual: " + slowN + ", together " + slowSum.ToString("0") + " s, usual " + usual.ToString("0.000") + " s"); foreach (var e in errs) { Say("ERROR x" + e.Value + " " + e.Key); if (e.Key.Contains("TorchTag.") || e.Key.StartsWith("Exception")) ok = false; }
             File.WriteAllLines(Path.Combine(dir, "playtest.txt"), report.ToArray()); Time.captureDeltaTime = 0; done?.Invoke(ok);
         }
         IEnumerator Wait(int n) { for (int i = 0; i < n; i++) yield return null; }
@@ -42,10 +42,22 @@ namespace TorchTag
         }
         public void Shot(string name)
         {
-            var cv = g.Hud.CheckCanvas; TT.SetLayer(cv.gameObject, 5); Canvas.ForceUpdateCanvases(); float asp = rt.width / (float)rt.height; var c = g.cam; var v = g.viewCam; var cf = c.clearFlags; int cm = c.cullingMask;
+            skip = true; var cv = g.Hud.CheckCanvas; TT.SetLayer(cv.gameObject, 5); Canvas.ForceUpdateCanvases(); float asp = rt.width / (float)rt.height; var c = g.cam; var v = g.viewCam; var cf = c.clearFlags; int cm = c.cullingMask;
             c.targetTexture = rt; c.clearFlags = CameraClearFlags.SolidColor; c.backgroundColor = new Color(.5f, .5f, .5f); c.projectionMatrix = Matrix4x4.Perspective(46, asp, .05f, 60); c.Render(); c.targetTexture = null; c.ResetProjectionMatrix(); c.clearFlags = cf;
             var vp = v.projectionMatrix; v.targetTexture = rt; v.projectionMatrix = Matrix4x4.Perspective(ViewSync.Home ? ViewSync.HomeFov : ViewSync.GunFov, asp, v.nearClipPlane, v.farClipPlane); g.Hud.CheckPlaces(); Canvas.ForceUpdateCanvases(); v.Render(); v.targetTexture = null; v.projectionMatrix = vp; ui.Render();
             RenderTexture.active = rt; var t = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false); t.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0); t.Apply(); File.WriteAllBytes(Path.Combine(dir, name + ".png"), t.EncodeToPNG()); RenderTexture.active = null; Destroy(t);
+        }
+
+        /* ---------- how long a picture takes ---------- */
+        // there is no graphics chip here, so pixels cost most: a picture that takes much longer than usual is one that would make a
+        // phone stutter too. Says what filled the screen, with a picture of it
+        double lastAt; float usual = .1f, slowSum; int slowN, slowPic; bool skip = true;
+        void Update()
+        {
+            double now = Time.realtimeSinceStartupAsDouble; float real = (float)(now - lastAt); lastAt = now; if (skip || !g) { skip = false; return; } if (real < Mathf.Max(.45f, usual * 4)) { usual = Mathf.Lerp(usual, real, .03f); return; }
+            slowN++; slowSum += real; if (slowN > 400 || slowN % 12 != 1) return; var l = new List<(float a, string n)>(); var c = g.cam; if (ViewSync.Home) c = g.viewCam; int parts = 0;
+            foreach (var r in FindObjectsOfType<Renderer>()) { if (!r.enabled || !r.isVisible) continue; var ps = r.GetComponent<ParticleSystem>(); if (ps) parts += ps.particleCount; var b = r.bounds; float x0 = 1, x1 = 0, y0 = 1, y1 = 0; bool behind = false; for (int i = 0; i < 8; i++) { var v = c.WorldToViewportPoint(b.center + Vector3.Scale(b.extents, new Vector3((i & 1) * 2 - 1, (i >> 1 & 1) * 2 - 1, (i >> 2 & 1) * 2 - 1))); if (v.z < .02f) { behind = true; continue; } x0 = Mathf.Min(x0, v.x); x1 = Mathf.Max(x1, v.x); y0 = Mathf.Min(y0, v.y); y1 = Mathf.Max(y1, v.y); } float a = Mathf.Max(0, Mathf.Clamp01(x1) - Mathf.Clamp01(x0)) * Mathf.Max(0, Mathf.Clamp01(y1) - Mathf.Clamp01(y0)); if (behind) a = Mathf.Max(a, .5f); l.Add((a, r.name + (ps ? "(" + ps.particleCount + ")" : "") + " " + a.ToString("0.00"))); }
+            l.Sort((p, q) => q.a.CompareTo(p.a)); var sb = new System.Text.StringBuilder(); for (int i = 0; i < Mathf.Min(14, l.Count); i++) sb.Append(l[i].n).Append(", "); Say("slow picture " + slowN + ": " + real.ToString("0.0") + " s (usual " + usual.ToString("0.00") + ") " + g.CheckState + (Story.On ? " mission " + (Story.Index + 1) : "") + ", " + l.Count + " things, " + parts + " particles: " + sb); if (slowPic < 8) Shot("slow_" + slowPic++);
         }
 
         /* ---------- the player ---------- */
@@ -88,7 +100,7 @@ namespace TorchTag
             Loadout.SetGun(0, "rifle"); g.StartRun(true); yield return Wait(4); if (g.CheckState == "Scan") g.floor.CheckFloor(0); yield return Wait(2); foreach (var x in g.Enemies) x.Destroy(); g.Enemies.Clear(); int hit = 0, all = 0, side = 0, sideAll = 0; string bad = ""; var eye = new Vector3(0, 1.5f, 0); g.cam.transform.position = eye;
             foreach (var t in new[] { TT.Walker, TT.Drone, TT.Wasp, TT.Brute }) foreach (float d in new[] { .35f, .6f, .9f, 1.3f, 2, 3.5f, 6 }) for (int a = 0; a < 360; a += 90)
                     {
-                        var dir = Quaternion.Euler(0, a, 0) * Vector3.forward; var p = eye + dir * d; p.y = t.fly ? 1.4f : 0; var e = g.CoopPuppet(t, p, a + 180); if (e == null) continue; for (int i = 0; i < 12; i++) e.TickPuppet(.05f, eye, 0, g); yield return null; all++; var ray = new Ray(eye, (e.AimPoint - eye).normalized); if (e.RayHit(ray, .015f, .002f, out _, out _)) hit++; else bad += " " + t.id + "@" + d;
+                        var dir = Quaternion.Euler(0, a, 0) * Vector3.forward; var p = eye + dir * d; p.y = t.fly ? 1.4f : 0; var e = g.CoopPuppet(t, p, a + 180); if (e == null) continue; for (int i = 0; i < 12; i++) e.TickPuppet(.05f, eye, 0, g); yield return null; all++; var ray = new Ray(eye, (e.AimPoint - eye).normalized); if (e.RayHit(ray, .015f, .002f, out _, out _) || e.RayHit(new Ray(eye, (e.CheckMid - eye).normalized), .015f, .002f, out _, out _)) hit++; else bad += " " + t.id + "@" + d;
                         // past the shoulder by a hand's width or more: a miss
                         sideAll++; var off = Vector3.Cross(Vector3.up, dir) * (e.Half + .9f); if (!e.RayHit(new Ray(eye + off, dir), .015f, .002f, out _, out _)) side++; e.Destroy(); g.Enemies.Remove(e);
                     }

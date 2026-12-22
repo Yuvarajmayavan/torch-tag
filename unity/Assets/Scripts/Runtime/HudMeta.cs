@@ -126,7 +126,7 @@ namespace TorchTag
         float rewardHideT;
         void TickMeta(float udt)
         {
-            if (rewardText && rewardText.gameObject.activeSelf) { rewardText.rectTransform.anchoredPosition = new Vector2(0, mpOver && mpOver.activeSelf ? -276 : -86); rewardHideT -= udt; if (rewardHideT <= 0 || (menu && menu.activeSelf)) rewardText.gameObject.SetActive(false); }
+            if (rewardText && rewardText.gameObject.activeSelf) { bool mp = mpOver && mpOver.activeSelf; var rr = rewardText.rectTransform; rr.anchorMin = rr.anchorMax = new Vector2(mp ? 0 : .5f, .5f); rr.anchoredPosition = mp ? new Vector2(820, 226) : new Vector2(-322, -86); rewardText.alignment = mp ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter; rewardHideT -= udt; if (rewardHideT <= 0 || (menu && menu.activeSelf)) rewardText.gameObject.SetActive(false); }
         }
     }
 }
