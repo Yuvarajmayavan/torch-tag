@@ -70,11 +70,11 @@ namespace TorchTag
             markMat = ms ? new Material(ms) { mainTexture = sheet } : new Material(matAlpha) { mainTexture = sheet };
             markAdd = ms ? new Material(ms) { mainTexture = sheet } : new Material(matAdd) { mainTexture = sheet };
             if (ms) { markAdd.SetFloat("_Dst", 1); markAdd.SetFloat("_Light", 0); markAdd.SetFloat("_Near", .12f); }
-            var hotMat = ms ? new Material(ms) { mainTexture = TT.Scorch } : new Material(matAdd) { mainTexture = TT.Scorch }; if (ms) { hotMat.SetFloat("_Dst", 1); hotMat.SetFloat("_Light", 0); hotMat.SetFloat("_Near", .062f); }
+            var hotMat = ms ? new Material(ms) { mainTexture = TT.Glow } : new Material(matAdd) { mainTexture = TT.Glow }; if (ms) { hotMat.SetFloat("_Dst", 1); hotMat.SetFloat("_Light", 0); hotMat.SetFloat("_Near", .062f); }
             for (int i = 0; i < 70; i++)
             {
                 var r = MakeQuad("mark", markMat);
-                var h = MakeQuad("hot", hotMat); h.transform.SetParent(r.transform, false); h.transform.localPosition = new Vector3(0, 0, -.002f);
+                var h = MakeQuad("hot", hotMat); h.transform.SetParent(r.transform, false); h.transform.localPosition = new Vector3(0, 0, -.002f); h.transform.localScale = Vector3.one * .62f;
                 r.gameObject.SetActive(false);
                 marks.Add(new Mark { t = r.transform, r = r, hot = h, f = r.GetComponent<MeshFilter>() });
             }
@@ -226,12 +226,15 @@ namespace TorchTag
             m.t.rotation = Quaternion.LookRotation(-n, Mathf.Abs(n.y) > .9f ? Vector3.forward : Vector3.up) * Quaternion.Euler(0, 0, grain ? Random.Range(-14f, 14f) : Random.Range(0, 360f));
             var ls = bone ? bone.lossyScale : Vector3.one; float sc = size * Random.Range(.88f, 1.14f);
             m.t.localScale = new Vector3(sc / Mathf.Max(.0001f, ls.x), sc / Mathf.Max(.0001f, ls.y), sc / Mathf.Max(.0001f, ls.z));
-            m.age = 0; m.life = life; m.size = sc; m.heat = kind == MarkKind.Glass || kind == MarkKind.Person || kind == MarkKind.Cloth ? 0 : bone ? 1.6f : .55f;
+            m.age = 0; m.life = life; m.size = sc; m.heat = kind == MarkKind.Glass || kind == MarkKind.Person || kind == MarkKind.Cloth ? 0 : bone ? 1.3f : .32f;
             m.on = on; if (on) { m.lp = on.InverseTransformPoint(m.t.position); m.lq = Quaternion.Inverse(on.rotation) * m.t.rotation; }
             m.track = track; m.follow = track != null && (track.Person || track.Moving); m.off = track != null && People.I ? m.t.position - track.At(People.I.Clock.T) : Vector3.zero; m.loose = loose;
             m.hot.enabled = m.heat > 0; m.t.gameObject.SetActive(true); Paint(m);
             return m.id;
         }
+#if UNITY_EDITOR
+        public void CheckCool() { foreach (var m in marks) if (m.t.gameObject.activeSelf) { m.age = m.kind == MarkKind.Person ? .1f : 3; Paint(m); } }
+#endif
         public void TakeBack(int id) { foreach (var m in marks) if (m.id == id && m.t.gameObject.activeSelf) { m.t.gameObject.SetActive(false); m.track = null; m.on = null; } }
 
         // everything that happens when a bullet meets something in the real room
@@ -398,7 +401,7 @@ namespace TorchTag
                 mpb.Clear(); mpb.SetColor(ColorId, new Color(c.r, c.g, c.b, fade)); m.r.SetPropertyBlock(mpb); return;
             }
             float heat = m.heat > 0 ? Mathf.Clamp01(1 - m.age / m.heat) : 0;                 // a glowing rim that cools
-            if (heat <= 0) m.hot.enabled = false; else { mpb.Clear(); mpb.SetColor(ColorId, new Color(1, .5f, .15f, heat)); m.hot.SetPropertyBlock(mpb); }
+            if (heat <= 0) m.hot.enabled = false; else { mpb.Clear(); mpb.SetColor(ColorId, new Color(1, .42f, .1f, heat * heat * .8f)); m.hot.SetPropertyBlock(mpb); }
             mpb.Clear(); mpb.SetColor(ColorId, new Color(1, 1, 1, fade)); m.r.SetPropertyBlock(mpb);
         }
 

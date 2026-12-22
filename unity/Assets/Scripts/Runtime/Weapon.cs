@@ -15,8 +15,8 @@ namespace TorchTag
         class Gun
         {
             public GunModel m; public WeaponStats s;
-            public Transform holder, pivot, model, slide, mag, flash;
-            public MeshRenderer flashR;
+            public Transform holder, pivot, model, slide, mag, flash, jet;
+            public MeshRenderer flashR, jetR; public MeshFilter flashF, jetF;
             public GunCard card; public Transform pump;                        // moving parts and where they rest, in gun space
             public Vector3 slide0, mag0, pump0; public Quaternion magR0; public float heat; public List<Material> hot = new List<Material>();
             public int ammo; public Vector3 hip, ads;
@@ -60,7 +60,7 @@ namespace TorchTag
             g = game; cam = mainCam; root = viewRoot; mpb = new MaterialPropertyBlock();
             lastCamRot = cam.transform.rotation;
             vfx = new GameObject("viewFx").AddComponent<ViewFx>(); vfx.Init(root, g.matGun, g.matParticle);
-            flashMatI = new Material(flashMat) { mainTexture = TT.Star }; glove = gloveMat;
+            var ft = Resources.Load<Texture2D>("rw_flash"); flashMatI = new Material(flashMat) { mainTexture = ft ? ft : TT.Star }; if (ft) FlashMeshes(); glove = gloveMat;
             for (int i = 0; i < TT.Weapons.Length; i++)
             {
                 var s = TT.Weapons[i];
@@ -74,7 +74,22 @@ namespace TorchTag
             if (guns.Count == 0) Debug.LogError("Torch Tag: no gun models");
         }
 
-        Material flashMatI, glove;
+        Material flashMatI, glove; readonly Mesh[] starM = new Mesh[4], jetM = new Mesh[2]; float flashRoll, flashSize;
+        // the flash sheet: four stars seen from behind the gun, two flames seen from the side
+        void FlashMeshes()
+        {
+            for (int i = 0; i < 4; i++) { float u = (i % 2) * .5f, v = i < 2 ? 2 / 3f : 1 / 3f; starM[i] = new Mesh { name = "star" + i, vertices = new[] { new Vector3(-.5f, -.5f), new Vector3(.5f, -.5f), new Vector3(.5f, .5f), new Vector3(-.5f, .5f) }, uv = new[] { new Vector2(u, v), new Vector2(u + .5f, v), new Vector2(u + .5f, v + 1 / 3f), new Vector2(u, v + 1 / 3f) }, triangles = new[] { 0, 2, 1, 0, 3, 2, 0, 1, 2, 0, 2, 3 } }; starM[i].RecalculateBounds(); }
+            for (int i = 0; i < 2; i++)
+            {
+                float u = i * .5f; var v = new Vector3[12]; var t = new Vector2[12]; var tr = new int[36];
+                for (int k = 0; k < 3; k++)
+                {
+                    float an = k * Mathf.PI / 3; var d = new Vector3(Mathf.Cos(an), Mathf.Sin(an)) * .5f; v[k * 4] = -d; v[k * 4 + 1] = -d + Vector3.forward; v[k * 4 + 2] = d + Vector3.forward; v[k * 4 + 3] = d;
+                    t[k * 4] = new Vector2(u + .01f, 0); t[k * 4 + 1] = new Vector2(u + .49f, 0); t[k * 4 + 2] = new Vector2(u + .49f, 1 / 3f); t[k * 4 + 3] = new Vector2(u + .01f, 1 / 3f); int q = k * 12, o = k * 4; foreach (var n in new[] { 0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2 }) tr[q++] = o + n;
+                }
+                jetM[i] = new Mesh { name = "jet" + i, vertices = v, uv = t, triangles = tr }; jetM[i].RecalculateBounds();
+            }
+        }
         static void Kill(Object o) { if (Application.isPlaying) Destroy(o); else DestroyImmediate(o); }
         // one gun in the hands: its model (from the prefab, or one read while playing), muzzle flash, light and arms
         Gun Build(GunModel m, WeaponStats s, GameObject inst, string poseId)
@@ -103,7 +118,12 @@ namespace TorchTag
             f.name = "flash"; f.transform.SetParent(gun.holder, false); f.transform.localPosition = m.muzzle + Vector3.forward * .03f;
             gun.flashR = f.GetComponent<MeshRenderer>(); gun.flashR.sharedMaterial = flashMatI; gun.flashR.enabled = false;
             gun.flashR.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            gun.flash = f.transform;
+            gun.flash = f.transform; gun.flashF = f.GetComponent<MeshFilter>();
+            if (jetM[0])
+            {
+                // the flame that leaves the barrel, seen from the side
+                var j = new GameObject("jet"); j.transform.SetParent(gun.holder, false); j.transform.localPosition = m.muzzle; gun.jet = j.transform; gun.jetF = j.AddComponent<MeshFilter>(); gun.jetF.sharedMesh = jetM[0]; gun.jetR = j.AddComponent<MeshRenderer>(); gun.jetR.sharedMaterial = flashMatI; gun.jetR.enabled = false; gun.jetR.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
             var lgo = new GameObject("muzzleLight"); lgo.transform.SetParent(gun.holder, false); lgo.transform.localPosition = m.muzzle + Vector3.forward * .05f;
             gun.light = lgo.AddComponent<Light>(); gun.light.type = LightType.Point; gun.light.range = 3.5f; gun.light.color = new Color(1f, .72f, .42f);
             gun.light.intensity = 0; gun.light.shadows = LightShadows.None; gun.light.renderMode = LightRenderMode.ForcePixel; gun.light.enabled = false;
@@ -161,7 +181,7 @@ namespace TorchTag
             var bb = BoundsIn(gun.model, gun.holder); if (bb.size.z < .02f || bb.size.z > 3) { model.transform.SetParent(null); Kill(gun.holder.gameObject); return false; }
             var tip = FindDeep(model.transform, "MuzzleTip");
             m.muzzle = tip ? gun.holder.InverseTransformPoint(tip.position) : new Vector3(0, m.offset.y, bb.max.z); m.low = bb.min.y;
-            gun.flash.localPosition = m.muzzle + Vector3.forward * .03f; gun.light.transform.localPosition = m.muzzle + Vector3.forward * .05f;
+            if (gun.jet) gun.jet.localPosition = m.muzzle; gun.flash.localPosition = m.muzzle + Vector3.forward * .03f; gun.light.transform.localPosition = m.muzzle + Vector3.forward * .05f;
             // aiming brings the sight itself to the middle of the screen
             gun.ads = new Vector3(0, -(m.offset.y + c.sightY * size), pose == "pistol" ? .34f : gun.hip.z * 1.05f);
             gun.holder.gameObject.SetActive(false);
@@ -184,9 +204,11 @@ namespace TorchTag
         {
             Select(i, true); foreach (var x in guns) x.arms?.Show(true); G.ammo = empty ? 0 : 9; reloadEmpty = empty; reloadLen = 2; reloadT = Mathf.Max(.001f, (1 - r / (empty ? 1 : Arms.TShort)) * 2); lastR = 1; swapT = 0; Aim = 0; jolt = 0; Pose(G, .0001f);
         }
+        public void CheckFire(int i) { CheckIdle(i, 9); FlashOn(G); Pose(G, .0001f); }
         public void CheckIdle(int i, int ammo) { Select(i, true); foreach (var x in guns) x.arms?.Show(true); G.ammo = ammo; reloadT = 0; swapT = 0; Aim = 0; jolt = 0; Pose(G, .0001f); }
         // gun i as on the home screen, turned sideways (its widest)
         public void CheckHome(int i) { Select(i, true); SetPreview(true); G.holder.localPosition = new Vector3(0, -.012f, PreviewDist(G)); G.holder.localRotation = Quaternion.Euler(6, -90, 0); G.pivot.localPosition = new Vector3(0, 0, -G.m.muzzle.z * .5f); if (pvLight == null) MakePreviewLights(); pvLight.SetActive(true); }
+        public void CheckHide(bool hide) { G.pivot.gameObject.SetActive(!hide); }
         public void CheckHomeEnd() { SetPreview(false); if (pvLight) pvLight.SetActive(false); G.pivot.localPosition = Vector3.zero; }
         public string CheckInfo(int i) { var x = guns[i]; return x.s.name + " (" + x.s.type + ") mag " + x.s.mag + " dmg " + x.s.damage.ToString("0.#") + " muzzle " + x.m.muzzle.ToString("F3") + " box " + BoundsIn(x.model, x.holder).size.ToString("F3") + " magazine " + (x.mag ? "moves" : "fixed") + ", " + x.model.GetComponentsInChildren<Renderer>(false).Length + " pieces"; }
 #endif
@@ -310,7 +332,7 @@ namespace TorchTag
             var muzzle = gun.holder.InverseTransformPoint(pivot.TransformPoint(new Vector3(b3.center.x, Mathf.Clamp(oldMuzzleY, b3.min.y, b3.max.y), b3.max.z)));
             gun.m = new GunModel { id = gun.m.id, prefab = null, rotY = rot, scale = sc, offset = wrap.localPosition, muzzle = muzzle, low = b3.min.y, fbx = false };
             gun.slide = null; gun.mag = null;
-            if (gun.flash) gun.flash.localPosition = muzzle + Vector3.forward * .03f;
+            if (gun.flash) gun.flash.localPosition = muzzle + Vector3.forward * .03f; if (gun.jet) gun.jet.localPosition = muzzle;
             if (gun.light) gun.light.transform.localPosition = muzzle + Vector3.forward * .05f;
             if (!string.IsNullOrEmpty(d.name)) gun.s.name = d.name.ToUpperInvariant();
             if (!string.IsNullOrEmpty(d.type)) gun.s.type = d.type.ToUpperInvariant();
@@ -434,7 +456,7 @@ namespace TorchTag
             if (pvLight) pvLight.SetActive(on);
             if (guns.Count == 0) return;
             G.holder.gameObject.SetActive(true);
-            foreach (var gun in guns) { gun.hands?.Show(!on); gun.arms?.Show(!on); }        // the menu shows the bare gun
+            foreach (var gun in guns) { gun.hands?.Show(!on); gun.arms?.Show(!on); if (!on) gun.pivot.gameObject.SetActive(true); }        // the menu shows the bare gun
             if (on) { pvAuto = 1; }
         }
         public void PreviewStep(int d) { Picked = true; Select(Cur + d, true); Sfx.I.Play("draw", .6f); SetPreview(true); }
@@ -475,7 +497,7 @@ namespace TorchTag
             }
             if (!dragging) { pvAuto = Mathf.MoveTowards(pvAuto, 1, dt * .6f); pvYaw += dt * 14 * pvAuto; }
             pvPitch = Mathf.Lerp(pvPitch, 6, dt * 3);
-            var gun = G;
+            var gun = G; { bool show = !(g.Hud && g.Hud.CoversGun); if (gun.pivot.gameObject.activeSelf != show) gun.pivot.gameObject.SetActive(show); }      // no gun behind the campaign map and the results
             gun.holder.localPosition = Vector3.Lerp(gun.holder.localPosition, new Vector3(0, -.012f, PreviewDist(gun)), Mathf.Min(1, dt * 6));
             gun.holder.localRotation = Quaternion.Slerp(gun.holder.localRotation, Quaternion.Euler(pvPitch, pvYaw, 0), Mathf.Min(1, dt * 8));
             gun.pivot.localPosition = new Vector3(0, 0, -gun.m.muzzle.z * .5f);     // spin around the middle of the gun
@@ -589,7 +611,7 @@ namespace TorchTag
                 var muz = root.InverseTransformPoint(gun.holder.TransformPoint(gun.m.muzzle));
                 vfx.Shot(port, muz, s.Base != "magnum" && s.cls != "shotgun", s.cls == "shotgun" || s.cls == "sniper", s.quiet);
             }
-            flashT = .05f; gun.flash.localRotation = Quaternion.Euler(0, 0, Random.Range(0, 360f));
+            FlashOn(gun);
 
             Vector3 muzzleW = MuzzleWorld(gun);
             Physics.SyncTransforms();                          // robots moved this frame: test against where they are now, not up to 20 ms ago
@@ -608,6 +630,12 @@ namespace TorchTag
             }
             if (hits > 0) g.Hud.HitMarker(kills > 0 ? 2 : heads > 0 ? 1 : 0);
             if (gun.ammo == 0) { if (boltT < 0 && pumpT < 0) Reload(); }
+        }
+
+        void FlashOn(Gun gun)
+        {
+            flashT = .05f; flashRoll = Random.Range(0, 360f); var s = gun.s; flashSize = (s.quiet ? .035f : s.cls == "shotgun" ? .2f : s.cls == "sniper" ? .21f : s.cls == "pistol" ? .1f : .13f) * Random.Range(.85f, 1.2f);
+            if (starM[0]) { gun.flashF.sharedMesh = starM[Random.Range(0, 4)]; gun.jetF.sharedMesh = jetM[Random.Range(0, 2)]; gun.jet.localRotation = Quaternion.Euler(0, 0, flashRoll); }
         }
 
         // the gun has its own lens (ViewSync), so where its muzzle shows on the screen is turned into a point in the room
@@ -645,7 +673,7 @@ namespace TorchTag
             {
                 var at = ray.origin + ray.direction * pd;
                 Vector3 stop = at; bool wallHit = g.floor && g.floor.Blocked(ray, pd, out stop); if (wallHit) at = stop;
-                if (tracer) { Fx.I.Tracer(muzzleW, at, new Color(1, .82f, .5f, .9f), s.cls == "sniper" ? .03f : .016f, s.cls == "sniper" ? .12f : .06f); g.Mp.LocalShot(muzzleW, at, TT.WeaponIndex(s.quiet ? "spectre" : s.Base)); }
+                if (tracer) { if (!wallHit) Trace(muzzleW, at, s); g.Mp.LocalShot(muzzleW, at, TT.WeaponIndex(s.quiet ? "spectre" : s.Base)); }
                 if (wallHit) { Room(ray, s, tracer, muzzleW, false); return 0; }
                 PlayerHit(who, pz, s.damage, at);
                 return pz == Zone.Weak ? 2 : 1;
@@ -844,14 +872,13 @@ namespace TorchTag
             // muzzle flash
             if (flashT > 0)
             {
-                flashT -= dt; gun.flashR.enabled = true;
-                float fs = (gun.s.cls == "shotgun" ? .2f : gun.s.cls == "sniper" ? .22f : gun.s.cls == "pistol" ? .11f : gun.s.quiet ? .05f : .14f) * Random.Range(.8f, 1.2f);
-                gun.flash.localScale = Vector3.one * fs;
+                flashT -= dt; gun.flashR.enabled = true; float ft = Mathf.Clamp01(flashT / .05f), fs = flashSize * (.7f + .45f * ft);
+                gun.flash.localScale = Vector3.one * fs * (starM[0] ? 1.5f : 1); if (gun.jetR) { gun.jetR.enabled = true; gun.jet.localScale = new Vector3(fs * .62f, fs * .62f, fs * 1.25f); }
                 if (gun.light) { gun.light.enabled = true; gun.light.intensity = (gun.s.quiet ? .6f : gun.s.cls == "shotgun" ? 4.5f : 3f) * Random.Range(.8f, 1.2f); }
-                mpb.SetColor(TintId, new Color(1, .7f, .35f, .9f)); mpb.SetColor(ColorId, new Color(1, .7f, .35f, 1)); gun.flashR.SetPropertyBlock(mpb);
+                var fc = starM[0] ? new Color(.62f, .56f, .5f, .35f + .3f * ft) : new Color(1, .7f, .35f, .9f); mpb.SetColor(TintId, fc); mpb.SetColor(ColorId, fc); gun.flashR.SetPropertyBlock(mpb); if (gun.jetR) gun.jetR.SetPropertyBlock(mpb);
             }
-            else { gun.flashR.enabled = false; if (gun.light && gun.light.enabled) gun.light.enabled = false; }
-            gun.flash.LookAt(gun.flash.position + cam.transform.forward, cam.transform.up);
+            else { gun.flashR.enabled = false; if (gun.jetR) gun.jetR.enabled = false; if (gun.light && gun.light.enabled) gun.light.enabled = false; }
+            gun.flash.LookAt(gun.flash.position + cam.transform.forward, cam.transform.up); gun.flash.Rotate(0, 0, flashRoll, Space.Self);
         }
     }
 

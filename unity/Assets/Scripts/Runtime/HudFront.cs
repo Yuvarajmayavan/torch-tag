@@ -68,9 +68,9 @@ namespace TorchTag
             loading.SetActive(false);
 
             /* profile */
-            profile = Panel("profile", new Color(0, .02f, .05f, .86f));
+            profile = Panel("profile", new Color(.025f, .015f, .05f, .8f));
             Label(profile.transform, "CREATE YOUR SOLDIER", 76, Color.white, new Vector2(.5f, 1), new Vector2(0, -120), new Vector2(1400, 100));
-            Label(profile.transform, "SAVED ON THIS PHONE. NO ACCOUNT OR PASSWORD NEEDED.", 26, Cyan, new Vector2(.5f, 1), new Vector2(0, -185), new Vector2(1400, 40), TextAnchor.MiddleCenter, true);
+            Label(profile.transform, "SAVED ON THIS PHONE. NO ACCOUNT OR PASSWORD NEEDED.", 26, Sun, new Vector2(.5f, 1), new Vector2(0, -185), new Vector2(1400, 40), TextAnchor.MiddleCenter, true);
             Label(profile.transform, "CALL SIGN", 26, Dim, c, new Vector2(0, 210), new Vector2(600, 36), TextAnchor.MiddleCenter, true);
             profName = Btn(profile.transform, "", c, new Vector2(0, 140), new Vector2(620, 100), () => OpenKb("name", Mp.MyName));
             profName.fontSize = 40;
@@ -107,7 +107,6 @@ namespace TorchTag
         void BuildProfileChip(Transform menuT)
         {
             var chip = Glass(menuT, new Vector2(0, 1), new Vector2(330, -78), new Vector2(540, 100), new Color(.03f, .04f, .075f, .6f));
-            chip.raycastTarget = true;
             chip.raycastTarget = true; var b = chip.gameObject.AddComponent<Button>(); b.targetGraphic = chip;
             b.onClick.AddListener(() => { Sfx.I.Play("tap", .8f); ShowProfile(); });
             chip.gameObject.AddComponent<Pop>();

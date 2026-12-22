@@ -10,7 +10,7 @@ namespace TorchTag
     public partial class Hud
     {
         GameObject mpBrowse, mpLobby, mpOver, mpFight, mpDeath;
-        Text hostHint;
+        Text hostHint, noRooms;
         Text mpStatus, nameBtn, lobbyTitle, lobbyList, lobbyCode, alignText, modeBtn, startBtn, realignBtn, overMpTitle, overMpList, overMpWait;
         Text mpTop, mpTime, mpFeed, deathText;
         GameObject startGo, modeGo, realignGo, againGo, lobbyGo, markerGo, alignGo;
@@ -25,44 +25,47 @@ namespace TorchTag
         {
             var c = new Vector2(.5f, .5f);
             /* browse */
-            mpBrowse = Panel("mpbrowse", new Color(0, 0, 0, .78f));
-            Label(mpBrowse.transform, "MULTIPLAYER", 92, Color.white, new Vector2(.5f, 1), new Vector2(0, -105), new Vector2(1400, 120));
-            Label(mpBrowse.transform, "EVERYONE ON THE SAME WI-FI OR ONE PHONE'S HOTSPOT", 28, Cyan, new Vector2(.5f, 1), new Vector2(0, -180), new Vector2(1500, 44), TextAnchor.MiddleCenter, true);
-            Btn(mpBrowse.transform, "HOST GAME", c, new Vector2(-420, 120), new Vector2(460, 130), () => g.Mp.Host(), true);
-            nameBtn = Btn(mpBrowse.transform, "", c, new Vector2(-420, -40), new Vector2(460, 100), () => OpenKb("name", Mp.MyName));
+            mpBrowse = Panel("mpbrowse", new Color(.025f, .015f, .05f, .84f)); var bt = mpBrowse.transform;
+            Btn(bt, "BACK", new Vector2(0, 1), new Vector2(150, -78), new Vector2(230, 84), () => g.ToMenu()).fontSize = 28;
+            Label(bt, "MULTIPLAYER", 58, Color.white, new Vector2(0, 1), new Vector2(700, -62), new Vector2(800, 72), TextAnchor.MiddleLeft);
+            Label(bt, "EVERYONE ON THE SAME WI-FI, OR ON ONE PHONE'S HOTSPOT", 22, Sun, new Vector2(0, 1), new Vector2(750, -108), new Vector2(900, 32), TextAnchor.MiddleLeft, true);
+            var hc = Glass(bt, c, new Vector2(-690, 80), new Vector2(640, 520)); Slide(hc, new Vector2(-120, 0), .04f);
+            Btn(hc.transform, "HOST GAME", new Vector2(.5f, 1), new Vector2(0, -108), new Vector2(560, 144), () => g.Mp.Host(), true).fontSize = 54;
+            nameBtn = Btn(hc.transform, "", new Vector2(.5f, 1), new Vector2(0, -270), new Vector2(560, 104), () => OpenKb("name", Mp.MyName));
             nameBtn.fontSize = 30;
-            Btn(mpBrowse.transform, "JOIN BY CODE", c, new Vector2(-420, -170), new Vector2(460, 100), () => OpenKb("code", "")).fontSize = 30;
-            Label(mpBrowse.transform, "GAMES NEARBY", 30, Dim, c, new Vector2(330, 210), new Vector2(700, 44), TextAnchor.MiddleCenter, true);
+            Btn(hc.transform, "JOIN BY CODE", new Vector2(.5f, 1), new Vector2(0, -400), new Vector2(560, 104), () => OpenKb("code", "")).fontSize = 30;
+            var nc = Glass(bt, c, new Vector2(350, 80), new Vector2(1380, 520)); Slide(nc, new Vector2(120, 0), .08f);
+            Pic(nc.transform, Icon(Ico.Duo), Sun, new Vector2(0, 1), new Vector2(62, -50), 46); Label(nc.transform, "GAMES NEARBY", 30, Color.white, new Vector2(0, 1), new Vector2(400, -50), new Vector2(600, 44), TextAnchor.MiddleLeft);
+            noRooms = Label(nc.transform, "NO GAME FOUND YET\n<size=24><color=#ffffff99>Tap HOST GAME, or ask a friend to host one.</color></size>", 36, new Color(1, 1, 1, .8f), c, new Vector2(0, -20), new Vector2(1200, 130)); noRooms.supportRichText = true;
             for (int i = 0; i < 4; i++)
             {
                 int k = i;
-                var t = Btn(mpBrowse.transform, "", c, new Vector2(330, 120 - i * 120), new Vector2(700, 104), () => { if (k < shownRooms.Count) g.Mp.Join(shownRooms[k].ip, shownRooms[k].port); });
+                var t = Btn(nc.transform, "", new Vector2(.5f, 1), new Vector2(0, -140 - i * 104), new Vector2(1300, 92), () => { if (k < shownRooms.Count) g.Mp.Join(shownRooms[k].ip, shownRooms[k].port); });
                 t.fontSize = 30; t.transform.parent.gameObject.SetActive(false); roomBtns.Add(t);
             }
             // how to play, in 4 short steps along the bottom
             string[] steps = {
-                "<b>1</b>  ALL PHONES ON THE SAME WI-FI\n<size=22>(or turn on one phone's hotspot and join it)</size>",
-                "<b>2</b>  ONE PLAYER TAPS\nHOST GAME",
-                "<b>3</b>  OTHERS TAP THE GAME ON THE RIGHT,\nOR TAP JOIN BY CODE AND TYPE ITS NUMBER",
-                "<b>4</b>  POINT YOUR CAMERA AT THE SQUARE\nON THE HOST'S PHONE, THEN HOST TAPS START" };
+                "All phones on the same Wi-Fi, or on one phone's hotspot",
+                "One player taps\nHOST GAME",
+                "The others tap the game above, or JOIN BY CODE and type its number",
+                "Point your camera at the square on the host's phone. Then the host taps START" };
             for (int i = 0; i < 4; i++)
             {
-                var st = Label(mpBrowse.transform, steps[i], 24, Color.white, new Vector2(.125f + i * .25f, 0), new Vector2(0, 190), new Vector2(470, 110), TextAnchor.MiddleCenter, true);
-                st.supportRichText = true;
+                var sc = Glass(bt, new Vector2(.5f, 0), new Vector2(-765 + i * 510, 214), new Vector2(490, 138), new Color(1, 1, 1, .07f)); Slide(sc, new Vector2(0, -60), .1f + i * .04f);
+                Label(sc.transform, (i + 1).ToString(), 64, Sun, new Vector2(0, .5f), new Vector2(48, 0), new Vector2(70, 90)); Label(sc.transform, steps[i], 24, Color.white, new Vector2(0, .5f), new Vector2(284, 0), new Vector2(384, 116), TextAnchor.MiddleLeft, true);
             }
-            mpStatus = Label(mpBrowse.transform, "", 30, Gold, new Vector2(.5f, 0), new Vector2(0, 85), new Vector2(1600, 70), TextAnchor.MiddleCenter, true);
-            Btn(mpBrowse.transform, "BACK", new Vector2(0, 1), new Vector2(150, -70), new Vector2(220, 80), () => g.ToMenu()).fontSize = 28;
+            mpStatus = Label(bt, "", 28, Sun, new Vector2(.5f, 0), new Vector2(0, 92), new Vector2(1900, 60), TextAnchor.MiddleCenter, true);
 
             /* lobby */
-            mpLobby = Panel("mplobby", new Color(0, 0, 0, .6f));
-            lobbyTitle = Label(mpLobby.transform, "", 64, Color.white, new Vector2(0, 1), new Vector2(520, -95), new Vector2(900, 90), TextAnchor.MiddleLeft);
-            lobbyList = Label(mpLobby.transform, "", 34, Color.white, new Vector2(0, 1), new Vector2(520, -360), new Vector2(900, 420), TextAnchor.UpperLeft, true);
+            mpLobby = Panel("mplobby", new Color(.025f, .015f, .05f, .62f)); var lc = Glass(mpLobby.transform, new Vector2(0, 1), new Vector2(536, -372), new Vector2(980, 480)); lc.raycastTarget = false;
+            lobbyTitle = Label(mpLobby.transform, "", 58, Color.white, new Vector2(0, 1), new Vector2(740, -78), new Vector2(880, 90), TextAnchor.MiddleLeft);
+            lobbyList = Label(mpLobby.transform, "", 34, Color.white, new Vector2(0, 1), new Vector2(536, -372), new Vector2(900, 420), TextAnchor.UpperLeft, true);
             lobbyList.supportRichText = true;
-            modeBtn = Btn(mpLobby.transform, "", new Vector2(0, 0), new Vector2(300, 300), new Vector2(400, 100), () => g.Mp.SetMode((byte)((g.Mp.mode + 1) % 3)));
+            modeBtn = Btn(mpLobby.transform, "", new Vector2(0, 0), new Vector2(260, 220), new Vector2(430, 124), () => g.Mp.SetMode((byte)((g.Mp.mode + 1) % 3)));
             modeBtn.fontSize = 30; modeGo = modeBtn.transform.parent.gameObject;
-            startBtn = Btn(mpLobby.transform, "START", new Vector2(0, 0), new Vector2(300, 170), new Vector2(400, 120), () => g.Mp.StartMatch(), true);
+            startBtn = Btn(mpLobby.transform, "START", new Vector2(0, 0), new Vector2(770, 220), new Vector2(510, 144), () => g.Mp.StartMatch(), true);
             startGo = startBtn.transform.parent.gameObject;
-            Btn(mpLobby.transform, "LEAVE", new Vector2(0, 1), new Vector2(150, -70), new Vector2(220, 80), () => g.ToMenu()).fontSize = 28;
+            Btn(mpLobby.transform, "LEAVE", new Vector2(0, 1), new Vector2(150, -78), new Vector2(230, 84), () => g.ToMenu()).fontSize = 28;
             // host: the marker friends scan to line up (shown at a real size of 6 cm)
             markerGo = new GameObject("marker", typeof(RectTransform)); markerGo.transform.SetParent(mpLobby.transform, false);
             var mrt = markerGo.GetComponent<RectTransform>(); mrt.anchorMin = mrt.anchorMax = new Vector2(.75f, .52f); mrt.sizeDelta = Vector2.one * 520;
@@ -71,7 +74,7 @@ namespace TorchTag
             markerImg = Img(markerGo.transform, "m", tex ? TT.Spr(tex) : TT.SWhite, Color.white, c, c, Vector2.zero, Vector2.one * 480);
             lobbyCode = Label(mpLobby.transform, "", 30, Gold, new Vector2(.75f, 0), new Vector2(0, 95), new Vector2(1000, 110), TextAnchor.MiddleCenter, true);
             lobbyCode.supportRichText = true;
-            hostHint = Label(mpLobby.transform, "WHEN EVERY FRIEND SHOWS <color=#7dffb0>READY</color>, TAP START", 24, Dim, new Vector2(0, 0), new Vector2(300, 400), new Vector2(560, 60), TextAnchor.MiddleCenter, true);
+            hostHint = Label(mpLobby.transform, "WHEN EVERY FRIEND SHOWS <color=#7dffb0>READY</color>, TAP START", 24, Dim, new Vector2(0, 0), new Vector2(536, 330), new Vector2(960, 50), TextAnchor.MiddleCenter, true);
             hostHint.supportRichText = true;
             // friends: line-up progress
             alignGo = new GameObject("align", typeof(RectTransform)); alignGo.transform.SetParent(mpLobby.transform, false);
@@ -84,9 +87,10 @@ namespace TorchTag
 
             /* fight overlay */
             mpFight = Panel("mpfight", new Color(0, 0, 0, 0));
-            mpTop = Label(mpFight.transform, "", 46, Color.white, new Vector2(.5f, 1), new Vector2(0, -60), new Vector2(1200, 64));
+            { var tpl = Glass(mpFight.transform, new Vector2(.5f, 1), new Vector2(0, -76), new Vector2(880, 116)); tpl.raycastTarget = false; }
+            mpTop = Label(mpFight.transform, "", 40, Color.white, new Vector2(.5f, 1), new Vector2(0, -58), new Vector2(1200, 64));
             mpTop.supportRichText = true;
-            mpTime = Label(mpFight.transform, "", 26, Dim, new Vector2(.5f, 1), new Vector2(0, -112), new Vector2(760, 36), TextAnchor.MiddleCenter, true);
+            mpTime = Label(mpFight.transform, "", 26, Dim, new Vector2(.5f, 1), new Vector2(0, -108), new Vector2(760, 36), TextAnchor.MiddleCenter, true);
             mpFeed = Label(mpFight.transform, "", 26, Color.white, new Vector2(1, 1), new Vector2(-360, -230), new Vector2(620, 200), TextAnchor.UpperRight, true);
             for (int i = 0; i < 7; i++)
             {
@@ -104,8 +108,8 @@ namespace TorchTag
             mpFight.SetActive(false);
 
             /* results */
-            mpOver = Panel("mpover", new Color(0, 0, 0, .78f));
-            overMpTitle = Label(mpOver.transform, "", 96, Gold, new Vector2(.5f, 1), new Vector2(0, -130), new Vector2(1600, 130));
+            mpOver = Panel("mpover", new Color(.02f, .01f, .045f, .84f)); Glass(mpOver.transform, c, new Vector2(0, 30), new Vector2(1240, 500)).raycastTarget = false;
+            overMpTitle = Label(mpOver.transform, "", 92, Color.white, new Vector2(.5f, 1), new Vector2(0, -140), new Vector2(1600, 130));
             overMpList = Label(mpOver.transform, "", 34, Color.white, c, new Vector2(0, 40), new Vector2(1100, 420), TextAnchor.UpperCenter, true);
             overMpList.supportRichText = true;
             var ag = Btn(mpOver.transform, "PLAY AGAIN", new Vector2(.5f, 0), new Vector2(210, 140), new Vector2(400, 120), () => g.Mp.StartMatch(), true); againGo = ag.transform.parent.gameObject;
@@ -179,6 +183,7 @@ namespace TorchTag
             {
                 nameBtn.text = "NAME: " + Mp.MyName;
                 shownRooms.Clear(); shownRooms.AddRange(mp.Rooms());
+                noRooms.enabled = shownRooms.Count == 0;
                 for (int i = 0; i < roomBtns.Count; i++)
                 {
                     bool on = i < shownRooms.Count;
@@ -188,7 +193,7 @@ namespace TorchTag
                 { var myIp = Net.Wire.LocalIPv4();
                   mpStatus.text = !string.IsNullOrEmpty(mp.Status) ? mp.Status
                     : string.IsNullOrEmpty(myIp) ? "THIS PHONE IS NOT ON WI-FI. JOIN THE SAME WI-FI OR HOTSPOT AS YOUR FRIENDS."
-                    : shownRooms.Count == 0 ? "LOOKING FOR GAMES...  ASK YOUR FRIEND TO HOST, OR JOIN WITH THEIR NUMBER   <size=22>(this phone: " + myIp + ")</size>" : ""; mpStatus.supportRichText = true; }
+                    : shownRooms.Count == 0 ? "LOOKING FOR GAMES...   <size=22>(this phone: " + myIp + ")</size>" : ""; mpStatus.supportRichText = true; }
             }
             if (mpLobby.activeSelf)
             {
@@ -214,7 +219,7 @@ namespace TorchTag
                     // 6 cm on the real screen, the size the phones expect
                     float dpi = RealDpi();
                     float px = dpi > 0 ? .06f / .0254f * dpi : Screen.height * .55f;
-                    float units = px / Mathf.Max(.01f, Screen.height / 1080f);
+                    float units = px * CanvasK;          // the same number the canvas is scaled by, or the square would be the wrong real size
                     markerImg.rectTransform.sizeDelta = Vector2.one * units;
                     markerGo.GetComponent<RectTransform>().sizeDelta = Vector2.one * units * 1.12f;
                     // the square is the line-up marker: each friend's camera reads it to put everyone's game world in the same place

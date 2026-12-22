@@ -130,6 +130,8 @@ namespace TorchTag
             ShowMp(which);
             ShowFront(which);
         }
+        // screens that fill the middle, where the home gun would shine through
+        public bool CoversGun => storyMap && (storyMap.activeSelf || storyEnd.activeSelf || over.activeSelf || settings && settings.activeInHierarchy || missionsPanel && missionsPanel.activeInHierarchy || profile && profile.activeSelf || mpBrowse && mpBrowse.activeSelf);
         public void Message(string t) { msgText.text = t; msg.SetActive(true); msg.transform.SetAsLastSibling(); }
         public void Scan(float k, string text) { scanRing.fillAmount = Mathf.Clamp01(k); scanRing.rectTransform.localRotation = Quaternion.Euler(0, 0, -Time.unscaledTime * 90); scanText.text = text; }
         void Update()

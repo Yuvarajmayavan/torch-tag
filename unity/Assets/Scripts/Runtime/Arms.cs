@@ -50,7 +50,7 @@ namespace TorchTag
             {
                 if (Mat) r.sharedMaterial = Mat;
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false;
-                if (r is SkinnedMeshRenderer sk) { sk.updateWhenOffscreen = true; sk.quality = SkinQuality.Bone2; }
+                if (r is SkinnedMeshRenderer sk) { sk.updateWhenOffscreen = true; sk.quality = SkinQuality.Bone2; if (!Application.isPlaying) sk.forceMatrixRecalculationPerRender = true; }
             }
             foreach (var a in inst.GetComponentsInChildren<Animator>(true)) Kill(a);
             foreach (var a in inst.GetComponentsInChildren<Animation>(true)) Kill(a);

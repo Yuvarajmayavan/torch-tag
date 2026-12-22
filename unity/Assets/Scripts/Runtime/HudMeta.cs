@@ -80,18 +80,17 @@ namespace TorchTag
         void BuildMissions()
         {
             var c = new Vector2(.5f, .5f);
-            missionsPanel = Panel("missions", new Color(0, .01f, .02f, .9f));
+            missionsPanel = Panel("missions", new Color(.025f, .015f, .05f, .93f));
             Label(missionsPanel.transform, "DAILY MISSIONS", 60, Color.white, new Vector2(.5f, 1), new Vector2(0, -110), new Vector2(1200, 90));
-            Label(missionsPanel.transform, "NEW MISSIONS EVERY DAY", 24, Cyan, new Vector2(.5f, 1), new Vector2(0, -170), new Vector2(1200, 36), TextAnchor.MiddleCenter, true);
+            Label(missionsPanel.transform, "NEW MISSIONS EVERY DAY", 24, Sun, new Vector2(.5f, 1), new Vector2(0, -170), new Vector2(1200, 36), TextAnchor.MiddleCenter, true);
             for (int i = 0; i < 3; i++)
             {
                 int k = i; float y = 150 - i * 170;
-                var row = Img(missionsPanel.transform, "row", TT.SWhite, new Color(1, 1, 1, .06f), c, c, new Vector2(0, y), new Vector2(1300, 140));
-                Img(row.transform, "accent", TT.SWhite, Orange, new Vector2(0, 0), new Vector2(0, 1), Vector2.zero, Vector2.zero).rectTransform.sizeDelta = new Vector2(8, 0);
+                var row = Glass(missionsPanel.transform, c, new Vector2(0, y), new Vector2(1300, 146));
                 msText[i] = Label(row.transform, "", 34, Color.white, new Vector2(0, .5f), new Vector2(420, 24), new Vector2(780, 50), TextAnchor.MiddleLeft);
                 Img(row.transform, "pbg", TT.SWhite, new Color(1, 1, 1, .1f), new Vector2(0, .5f), new Vector2(0, .5f), new Vector2(340, -30), new Vector2(620, 10));
                 msFill[i] = Img(row.transform, "pf", TT.SWhite, Orange, new Vector2(0, .5f), new Vector2(0, .5f), new Vector2(340, -30), new Vector2(620, 10));
-                msFill[i].type = Image.Type.Filled; msFill[i].fillMethod = Image.FillMethod.Horizontal;
+                Fade(msFill[i], Sun, Rose); msFill[i].type = Image.Type.Filled; msFill[i].fillMethod = Image.FillMethod.Horizontal;
                 msProg[i] = Label(row.transform, "", 24, Dim, new Vector2(0, .5f), new Vector2(760, -30), new Vector2(200, 34), TextAnchor.MiddleLeft, true);
                 msBtn[i] = Btn(row.transform, "", new Vector2(1, .5f), new Vector2(-170, 0), new Vector2(280, 96), () => { if (Missions.Claim(Missions.Today[k])) { Sfx.I.Play("victory", .7f); TT.Vibrate(30); } RefreshMissions(); RefreshMenu(); }, true);
                 msBtn[i].fontSize = 26; msBtnBg[i] = msBtn[i].transform.parent.GetComponent<Image>();

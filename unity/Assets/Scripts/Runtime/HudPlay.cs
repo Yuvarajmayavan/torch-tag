@@ -61,7 +61,7 @@ namespace TorchTag
             /* objective and score, top */
             var tp = Glass(play.transform, tc, new Vector2(0, -62), new Vector2(640, 84)); topPlate = tp.gameObject; waveText = Label(tp.transform, "", 28, Color.white, c, new Vector2(0, 10), new Vector2(610, 40)); Img(tp.transform, "gb", TT.SWhite, new Color(1, 1, 1, .14f), c, c, new Vector2(0, -24), new Vector2(540, 7));
             goalFill = Img(tp.transform, "gf", TT.SWhite, Color.white, c, c, new Vector2(0, -24), new Vector2(540, 7)); goalFill.type = Image.Type.Filled; goalFill.fillMethod = Image.FillMethod.Horizontal; Fade(goalFill, Sun, Rose);
-            scoreText = Label(play.transform, "0", 46, Color.white, tc, new Vector2(-440, -62), new Vector2(220, 60), TextAnchor.MiddleRight); comboBg = Glass(play.transform, tc, new Vector2(402, -62), new Vector2(120, 64), Rose, new Color(1, 1, 1, .5f)); comboText = Label(comboBg.transform, "", 38, Color.white, c, Vector2.zero, new Vector2(120, 60));
+            scoreText = Label(play.transform, "0", 46, Color.white, tc, new Vector2(462, -62), new Vector2(230, 60), TextAnchor.MiddleLeft); comboBg = Glass(play.transform, tc, new Vector2(650, -62), new Vector2(120, 64), Rose, new Color(1, 1, 1, .5f)); comboText = Label(comboBg.transform, "", 38, Color.white, c, Vector2.zero, new Vector2(120, 60));
             bannerText = Label(play.transform, "", 100, Color.white, c, new Vector2(0, 205), new Vector2(1700, 130)); bannerSub = Label(play.transform, "", 34, Sun, c, new Vector2(0, 128), new Vector2(1200, 50), TextAnchor.MiddleCenter, true); bannerText.gameObject.AddComponent<Outline>().effectColor = new Color(1f, .45f, .3f, .35f);
 
             /* radio, top left */
@@ -147,7 +147,7 @@ namespace TorchTag
             {
                 bool first = shownGun == null; shownGun = s.name; gunPic.sprite = GunPic(s.Base); gunText.text = s.name + "  <size=17><color=#ffffff88>" + s.type + "</color></size>"; gunPop.text = "<b>" + s.name + "</b>\n<size=26><color=#ffb033>" + s.type + "</color></size>"; gunPopT = first ? 1.6f : 1.2f; lastAmmo = -1;
             }
-            gunPopT = Mathf.Max(0, gunPopT - dt); gunPop.color = new Color(1, 1, 1, Mathf.Clamp01(gunPopT * 2.5f)); boostText.text = w.BoostLeft > 0 ? "FAST RELOAD  " + Mathf.CeilToInt(w.BoostLeft) + "s" : "";
+            gunPopT = Mathf.Max(0, gunPopT - dt); gunPop.canvasRenderer.SetAlpha(Mathf.Clamp01(gunPopT * 2.5f)); boostText.text = w.BoostLeft > 0 ? "FAST RELOAD  " + Mathf.CeilToInt(w.BoostLeft) + "s" : "";
             // the magazine: slides out with what was left, comes back full, snaps in with a flash, and the count runs up
             float y = 0, tilt = 0, a = 1; int shown = w.Ammo; bool full = false;
             if (re)

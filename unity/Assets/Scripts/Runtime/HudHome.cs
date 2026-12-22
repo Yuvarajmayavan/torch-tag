@@ -24,7 +24,7 @@ namespace TorchTag
             IconBtn(menu.transform, Ico.Gear, new Vector2(1, 1), new Vector2(-92, -78), 96, () => ShowSettings(true));
 
             /* weapon card, left */
-            var card = Glass(menu.transform, new Vector2(0, .5f), new Vector2(300, -40), new Vector2(480, 520)); Slide(card, new Vector2(-120, 0), .05f); var bar = Img(card.transform, "accent", TT.SWhite, Color.white, new Vector2(0, 1), new Vector2(1, 1), Vector2.zero, Vector2.zero); bar.rectTransform.sizeDelta = new Vector2(-60, 4); bar.rectTransform.anchoredPosition = new Vector2(0, -2); Fade(bar, Sun, Rose);
+            var card = Glass(menu.transform, new Vector2(0, .5f), new Vector2(300, -40), new Vector2(480, 520), new Color(.05f, .035f, .09f, .8f)); Slide(card, new Vector2(-120, 0), .05f); var bar = Img(card.transform, "accent", TT.SWhite, Color.white, new Vector2(0, 1), new Vector2(1, 1), Vector2.zero, Vector2.zero); bar.rectTransform.sizeDelta = new Vector2(-60, 4); bar.rectTransform.anchoredPosition = new Vector2(0, -2); Fade(bar, Sun, Rose);
             Label(card.transform, "ARMORY", 22, new Color(1, 1, 1, .5f), new Vector2(0, 1), new Vector2(110, -44), new Vector2(140, 30), TextAnchor.MiddleLeft, true); menuCount = Label(card.transform, "", 22, new Color(1, 1, 1, .6f), new Vector2(.5f, 0), new Vector2(0, 58), new Vector2(110, 30), TextAnchor.MiddleCenter, true);
             menuType = Label(card.transform, "", 23, Sun, new Vector2(.5f, 1), new Vector2(0, -92), new Vector2(400, 34), TextAnchor.MiddleLeft, true); menuGun = Label(card.transform, "", 58, Color.white, new Vector2(.5f, 1), new Vector2(0, -140), new Vector2(400, 70), TextAnchor.MiddleLeft); menuGun.resizeTextForBestFit = true; menuGun.resizeTextMaxSize = 58; menuGun.resizeTextMinSize = 28;
             string[] names = { "DAMAGE", "FIRE RATE", "MAGAZINE", "RANGE" };
@@ -38,7 +38,7 @@ namespace TorchTag
             /* modes, right */
             for (int i = 0; i < 5; i++)
             {
-                int k = i; float h = i == 0 ? 124 : 84, y = i == 0 ? 716 : 706 - 20 - i * 94 + 0; var tab = Glass(menu.transform, new Vector2(1, 0), new Vector2(-350, y), new Vector2(600, h)); Slide(tab, new Vector2(140, 0), .05f + i * .035f); modeTab[i] = tab; modeEdge[i] = tab.transform.GetChild(0).GetComponent<Image>();
+                int k = i; float h = i == 0 ? 124 : 84, y = i == 0 ? 716 : 686 - i * 94; var tab = Glass(menu.transform, new Vector2(1, 0), new Vector2(-350, y), new Vector2(600, h)); Slide(tab, new Vector2(140, 0), .05f + i * .035f); modeTab[i] = tab; modeEdge[i] = tab.transform.GetChild(0).GetComponent<Image>();
                 Pic(tab.transform, Icon(ModeIco[i]), Color.white, new Vector2(0, .5f), new Vector2(i == 0 ? 66 : 58, 0), i == 0 ? 70 : 50); modeTxt[i] = Label(tab.transform, ModeNames[i], i == 0 ? 42 : 30, Color.white, new Vector2(0, .5f), new Vector2(350, i == 0 ? 20 : 12), new Vector2(460, 48), TextAnchor.MiddleLeft); modeSub[i] = Label(tab.transform, ModeSubs[i], i == 0 ? 22 : 18, Dim, new Vector2(0, .5f), new Vector2(350, i == 0 ? -18 : -17), new Vector2(460, 30), TextAnchor.MiddleLeft, true);
                 Tap(tab, () => { mode = k; PlayerPrefs.SetInt("rw-mode", k); RefreshMenu(); });
             }
@@ -64,7 +64,7 @@ namespace TorchTag
             }
             int best = PlayerPrefs.GetInt("tt-best", 0), nx = Story.NextUp; var m = Story.All[nx]; menuBest.text = best > 0 ? "SURVIVAL BEST  " + TT.Commas(best) : "";
             modeSub[0].text = Story.Finished ? "COMPLETE  ·  " + Story.Total + " / " + Story.All.Length * 3 + " STARS" : "CHAPTER " + (m.chapter + 1) + "  ·  " + m.title; storyBar.fillAmount = Story.Finished ? 1 : nx / (float)Story.All.Length;
-            for (int i = 0; i < 5; i++) { bool on = i == mode; modeTab[i].color = on ? new Color(1f, .42f, .3f, .5f) : Ink; modeEdge[i].color = on ? new Color(1f, .8f, .5f, .95f) : Rim; modeTxt[i].color = on ? Color.white : new Color(1, 1, 1, .82f); }
+            for (int i = 0; i < 5; i++) { bool on = i == mode; modeTab[i].color = on ? new Color(.86f, .25f, .22f, .88f) : new Color(.05f, .035f, .09f, .84f); modeSub[i].color = on ? new Color(1, 1, 1, .92f) : new Color(1, 1, 1, .66f); modeEdge[i].color = on ? new Color(1f, .8f, .5f, .95f) : Rim; modeTxt[i].color = on ? Color.white : new Color(1, 1, 1, .82f); }
             playTxt.text = mode == 0 ? (nx == 0 && Story.Total == 0 ? "START" : "CONTINUE") : "PLAY"; playSub.text = mode == 0 ? (Story.Finished ? "REPLAY ANY MISSION" : "MISSION " + (nx + 1) + "  ·  " + m.title) : ModeSubs[mode];
             RefreshChip(); RefreshMeta(); if (skinStrip && skinStrip.activeSelf) RefreshSkins();
         }
@@ -111,8 +111,8 @@ namespace TorchTag
             if (fresh && !storyPicked) pick = Story.NextUp; storyPicked = false; stStars.text = Story.Total + " / " + Story.All.Length * 3;
             for (int i = 0; i < 12; i++)
             {
-                bool open = Story.Open(i), on = i == pick; int st = Story.Stars(i); var m = Story.All[i]; tile[i].color = on ? new Color(1f, .42f, .3f, .5f) : open ? new Color(.07f, .07f, .12f, .86f) : new Color(.03f, .03f, .05f, .7f); tileEdge[i].color = on ? new Color(1f, .8f, .5f, .95f) : open ? Rim : new Color(1, 1, 1, .06f);
-                tileIco[i].sprite = Icon(open ? GoalIco[(int)m.goal] : Ico.Lock); tileIco[i].color = new Color(1, 1, 1, open ? 1 : .3f); tileTxt[i].text = (open ? "<color=#ffb033>" : "<color=#ffffff44>") + (i + 1).ToString("00") + "</color>  " + (open ? m.title : "<color=#ffffff55>LOCKED</color>"); for (int s = 0; s < 3; s++) { tileStar[i, s].enabled = open; tileStar[i, s].color = s < st ? Sun : new Color(1, 1, 1, .16f); }
+                bool open = Story.Open(i), on = i == pick; int st = Story.Stars(i); var m = Story.All[i]; tile[i].color = on ? new Color(.86f, .25f, .22f, .88f) : open ? new Color(.07f, .07f, .12f, .86f) : new Color(.03f, .03f, .05f, .7f); tileEdge[i].color = on ? new Color(1f, .8f, .5f, .95f) : open ? Rim : new Color(1, 1, 1, .06f);
+                tileIco[i].sprite = Icon(open ? GoalIco[(int)m.goal] : Ico.Lock); tileIco[i].color = new Color(1, 1, 1, open ? 1 : .3f); tileTxt[i].text = (open ? "<color=#ffb033>" : "<color=#ffffff44>") + (i + 1).ToString("00") + "</color>  " + (open ? m.title : "<color=#ffffff55>LOCKED</color>"); for (int s = 0; s < 3; s++) { tileStar[i, s].enabled = open; tileStar[i, s].color = s < st ? Sun : new Color(1, 1, 1, on ? .34f : .16f); }
             }
             var x = Story.All[pick]; brTitle.text = x.title; brPlace.text = x.place; brText.text = x.brief; brGoal.text = GoalText(x); brGoalIco.sprite = Icon(GoalIco[(int)x.goal]); brFace.sprite = Face(x.talk[0].who); bool first = Story.Stars(pick) == 0; brXp.text = (first ? x.xp : x.xp / 4) + " XP"; brCoin.text = (first ? x.coins : x.coins / 5) + " COINS"; brGo.text = first ? "DEPLOY" : "PLAY AGAIN";
         }
