@@ -616,7 +616,7 @@ namespace TorchTag
         void Shoot(Gun gun)
         {
             var s = gun.s;
-            gun.ammo--; cool = s.rate; Missions.Add("shots"); bloom = Mathf.Min(1, bloom + (s.auto ? .12f : .35f));
+            gun.ammo--; cool = s.rate; Missions.Add("shots"); Report.Fired(); bloom = Mathf.Min(1, bloom + (s.auto ? .12f : .35f));
             Sfx.I.Gun(s.Snd, s.quiet);
             gun.heat = Mathf.Min(1, gun.heat + (s.auto ? .035f : .07f) * (s.pellets > 1 ? 1.6f : 1)); slideKick = 1; Kick = s.kick;
             if (gun.card.Bolt && s.cls == "sniper") boltT = 0; else if (gun.pump && !s.auto) pumpT = 0;
@@ -698,10 +698,10 @@ namespace TorchTag
                 Vector3 stop = at; bool wallHit = g.floor && g.floor.Blocked(ray, pd, out stop); if (wallHit) at = stop;
                 if (tracer) { if (!wallHit) Trace(muzzleW, at, s); g.Mp.LocalShot(muzzleW, at, TT.WeaponIndex(s.quiet ? "spectre" : s.Base)); }
                 if (wallHit) { Room(ray, s, tracer, muzzleW, false); return 0; }
-                PlayerHit(who, pz, s.damage, at);
+                Report.Player(false); PlayerHit(who, pz, s.damage, at);
                 return pz == Zone.Weak ? 2 : 1;
             }
-            if (pvp) g.Mp.Missed(ray, s.damage);
+            if (pvp) { Report.PlayerMiss(); g.Mp.Missed(ray, s.damage); }
             // robots: tested against the shape of their own body, from any distance, even when they stand right in front of the lens
             Enemy e = null; float ed = 1e9f; var ez = Zone.Body; foreach (var x in g.Enemies) if (x.RayHit(ray, .015f, .002f, out float d0, out var z0) && d0 < ed) { ed = d0; e = x; ez = z0; }
             // gentle aim help: a near miss that passes very close to a robot still counts
@@ -711,12 +711,13 @@ namespace TorchTag
             // something of the game was hit, or a real person, or the real room: whichever is nearest. A robot you can see always counts
             float gd = e != null ? ed : got ? hit.distance : 14; if (g.People.Working && g.People.Playing && g.People.Hit(ray, g.People.Clock.T, Settings.AimAssist ? .03f : .01f, e != null ? Mathf.Max(0, gd - .8f) : gd, out var man, out var mz, out float md) && !(g.floor && g.floor.Surface(ray, out var cover) && cover.d < md - .65f))
             {
-                var mp = ray.origin + ray.direction * md; if (tracer) Trace(muzzleW, mp, s); ManHit(man, mz, s.damage, mp); return -1;
+                var mp = ray.origin + ray.direction * md; if (tracer) Trace(muzzleW, mp, s); Report.Person(false); ManHit(man, mz, s.damage, mp); return -1;
             }
-            if (e == null && !got) { Room(ray, s, tracer, muzzleW, true); return 0; }
+            if (e == null && !got) { if (AimRobot != null && s.pellets <= 1) Report.AimedMiss(); Room(ray, s, tracer, muzzleW, true); return 0; }
             if (e == null) { if (tracer) Trace(muzzleW, hit.point, s); var drink = hit.collider.GetComponent<EnergyDrink>(); if (drink) { drink.Collect(); return 1; } var tgt = hit.collider.GetComponent<Target>(); return tgt ? tgt.Shot(s.damage, hit.point, hit.normal, ray, g) : 0; }
             // a real wall or door clearly in front of it stops the shot: it marks the wall instead
-            if (g.floor && g.floor.Covered(ray, ed, out _)) { Room(ray, s, tracer, muzzleW, false); return 0; }
+            if (g.floor && g.floor.Covered(ray, ed, out _)) { Report.Robot(ed, false); Room(ray, s, tracer, muzzleW, false); return 0; }
+            Report.Robot(ed, true);
             Vector3 p = ray.origin + ray.direction * ed, n = -ray.direction; bool exact = false; if (ez != Zone.Shield && e.RaySurface(ray, ed + 3, out var sp, out var sn)) { exact = true; p = sp; n = sn; } if (tracer) Trace(muzzleW, p, s, e);
             // co-op: puppets tell the host; the host remembers who hit last (for the kill credit)
             float dmg = s.damage * (g.Coop.On ? g.Coop.Together(e) : 1); if (e.puppet) g.Coop.LocalHit(e, ez, s.damage); else if (g.Coop.On) { e.lastHitBy = g.Mp.myId; e.lastWeak = ez == Zone.Weak; g.Coop.Struck(e, g.Mp.myId); }
@@ -779,7 +780,7 @@ namespace TorchTag
             if (who.hp <= 0) { who.hp = 0; who.downT = 4; g.Hud.PersonHit("PERSON DOWN", z, false); Sfx.I.Play("hm_kill", .9f); g.Hud.Call("person", 60); }
             else g.Hud.PersonHit(z == Zone.Weak ? "HEAD HIT" : z == Zone.Legs ? "LEG HIT" : "BODY HIT", z, false);
         }
-        public void LateMan(Track who, Zone z, float dmg, Vector3 at, People.Late l) { Fx.I.TakeBack(l.mark); ManHit(who, z, dmg, at); }
+        public void LateMan(Track who, Zone z, float dmg, Vector3 at, People.Late l) { Report.Person(true); Fx.I.TakeBack(l.mark); ManHit(who, z, dmg, at); }
 
         static float Ease(float t) { t = Mathf.Clamp01(t); return t * t * (3 - 2 * t); }
         static readonly int HeatId = Shader.PropertyToID("_Heat");

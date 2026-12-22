@@ -44,7 +44,7 @@ namespace TorchTag
         {
             var cv = g.Hud.CheckCanvas; TT.SetLayer(cv.gameObject, 5); Canvas.ForceUpdateCanvases(); float asp = rt.width / (float)rt.height; var c = g.cam; var v = g.viewCam; var cf = c.clearFlags; int cm = c.cullingMask;
             c.targetTexture = rt; c.clearFlags = CameraClearFlags.SolidColor; c.backgroundColor = new Color(.5f, .5f, .5f); c.projectionMatrix = Matrix4x4.Perspective(46, asp, .05f, 60); c.Render(); c.targetTexture = null; c.ResetProjectionMatrix(); c.clearFlags = cf;
-            var vp = v.projectionMatrix; v.targetTexture = rt; v.projectionMatrix = Matrix4x4.Perspective(ViewSync.Home ? ViewSync.HomeFov : ViewSync.GunFov, asp, v.nearClipPlane, v.farClipPlane); v.Render(); v.targetTexture = null; v.projectionMatrix = vp; ui.Render();
+            var vp = v.projectionMatrix; v.targetTexture = rt; v.projectionMatrix = Matrix4x4.Perspective(ViewSync.Home ? ViewSync.HomeFov : ViewSync.GunFov, asp, v.nearClipPlane, v.farClipPlane); g.Hud.CheckPlaces(); Canvas.ForceUpdateCanvases(); v.Render(); v.targetTexture = null; v.projectionMatrix = vp; ui.Render();
             RenderTexture.active = rt; var t = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false); t.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0); t.Apply(); File.WriteAllBytes(Path.Combine(dir, name + ".png"), t.EncodeToPNG()); RenderTexture.active = null; Destroy(t);
         }
 
@@ -119,6 +119,7 @@ namespace TorchTag
                 g.Mp.SetMode(mode); yield return Wait(5); g.Mp.StartMatch(); yield return Wait(30); g.floor.CheckFloor(0); float t = 0; bool pic = false; while (t < 45 && g.CheckState == "Mp") { if (mode == 2) Play(); else { frame++; Look(g.cam.transform.position + Quaternion.Euler(4, frame * .8f, 0) * Vector3.forward * 3, true); } yield return null; t += Time.deltaTime; if (!pic && t > 14) { pic = true; Shot("play_mp" + mode); } }
                 Say("match, mode " + mode + ": " + g.CheckState + " after " + t.ToString("0") + " s, squad score " + g.Coop.Score); Fire = false; g.Mp.BackToLobby(); yield return Wait(10);
             }
+            { var fp = Path.GetFullPath(Path.Combine(Application.dataPath, "../../tools/studiocheck/face.rwf")); g.Mp.CheckFriends(4, File.Exists(fp) ? FacePic.From(File.ReadAllBytes(fp)) : null); yield return Wait(200); Shot("play_lobby5"); if (g.Mp.Me != null) g.Mp.Me.kills = 8; g.Mp.CheckEnd(Mp.MyName + " WINS"); yield return Wait(120); Shot("play_results"); }
             g.ToMenu(); yield return Wait(10); Say("back home: " + g.CheckState);
         }
     }

@@ -84,6 +84,7 @@ def rings():
         cur={w for v in cur for w in nb[v] if r[w]>k+1}; k+=1
     return r
 RING=rings()
+MIR=np.array([int((((CV-np.array([-v[0],v[1],v[2]]))**2).sum(1)).argmin()) for v in CV])      # the same place on the other half of the face
 FACE_UV=(200,60,824,640)
 def prep(F,tex):                       # where every face point sits on this fighter: texture place and 3D place
     im,I=head(F,tex); L,sc=landmarks(im); px,Z,T=I['px'],I['Z'],I['T']; U=F['U']; uvp=np.stack([U[:,0]*1024,(1-U[:,1])*1024],1); c=uvp[T].mean(1); ok=(c[:,0]>FACE_UV[0])&(c[:,1]>FACE_UV[1])&(c[:,0]<FACE_UV[2])&(c[:,1]<FACE_UV[3]); TT=T[ok]; A,B,C=px[TT[:,0]],px[TT[:,1]],px[TT[:,2]]; d=(B[:,0]-A[:,0])*(C[:,1]-A[:,1])-(B[:,1]-A[:,1])*(C[:,0]-A[:,0]); nz=((F['N'][TT]).mean(1))[:,2]
@@ -110,7 +111,7 @@ def morph(F,R,Lp,k=.9,kz=.6):          # the head bent to this person's proporti
     P[vs]+=dv; return P,D
 
 def write(out,tex,res):
-    s=lambda t: bytes([len(t)])+t.encode(); open(res+'faces.bytes','wb').write(s('RWC1')+struct.pack('<i',CF.size)+CF.astype('<u2').tobytes()+np.minimum(RING,3).astype('u1').tobytes())
+    s=lambda t: bytes([len(t)])+t.encode(); open(res+'faces.bytes','wb').write(s('RWC1')+struct.pack('<i',CF.size)+CF.astype('<u2').tobytes()+np.minimum(RING,3).astype('u1').tobytes()+MIR.astype('<u2').tobytes())
     for id in ['seven','kabir','arjun','vix','meera','ghost','major']:
         F=fighter(f'{out}ft_{id}.bytes'); t=np.asarray(Image.open(f'{tex}{id}_head_c.jpg').resize((1024,1024),Image.LANCZOS))
         try: R=prep(F,t)

@@ -12,7 +12,7 @@ namespace TorchTag
     {
         public const int N = 468;
         public string name = ""; public byte[] jpg; public Vector3[] pts = new Vector3[N];      // points in the photo: 0..1 from the left and from the top, z in the same unit (towards the back)
-        public Color skin = Color.white; Texture2D tex; Color[] soft; int softN; public int hash;
+        public Color skin = Color.white; Texture2D tex; Color[] soft, fine; int softN; public int hash;
 
         /* ---------- keeping it ---------- */
         static string PathOf(int slot) => Path.Combine(Application.persistentDataPath, "face" + slot + ".rwf");
@@ -49,13 +49,13 @@ namespace TorchTag
         public Texture2D Photo { get { if (!tex) { tex = new Texture2D(2, 2, TextureFormat.RGB24, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear }; tex.LoadImage(jpg, false); } return tex; } }
 
         /* ---------- shared tables ---------- */
-        static int[] tris; static byte[] ring; static readonly float[] RingA = { 0, .45f, .85f, 1 };
+        static int[] tris, mir; static byte[] ring; static readonly float[] RingA = { 0, .45f, .85f, 1 };
         class Fit { public Vector2[] uv = new Vector2[N]; public Vector3[] at = new Vector3[N], front = new Vector3[N]; public Color[] col = new Color[N]; }
         static readonly Dictionary<string, Fit> fits = new Dictionary<string, Fit>();
         static bool Tables()
         {
             if (tris != null) return true; var ta = Resources.Load<TextAsset>("Fighters/faces"); if (!ta) return false;
-            using (var r = new BinaryReader(new MemoryStream(ta.bytes))) { int L = r.ReadByte(); r.ReadBytes(L); int c = r.ReadInt32(); tris = new int[c]; for (int i = 0; i < c; i++) tris[i] = r.ReadUInt16(); ring = r.ReadBytes(N); } return true;
+            using (var r = new BinaryReader(new MemoryStream(ta.bytes))) { int L = r.ReadByte(); r.ReadBytes(L); int c = r.ReadInt32(); tris = new int[c]; for (int i = 0; i < c; i++) tris[i] = r.ReadUInt16(); ring = r.ReadBytes(N); mir = new int[N]; for (int i = 0; i < N; i++) mir[i] = r.ReadUInt16(); } return true;
         }
         static Fit FitOf(string id)
         {
@@ -74,10 +74,14 @@ namespace TorchTag
         {
             if (soft != null) return; var t = Photo; const int S = 48; softN = S; var px = t.GetPixels32(); int w = t.width, h = t.height; var c = new Color[S * S]; var m = new float[S * S];
             var inside = Mask(S); for (int y = 0; y < S; y++) for (int x = 0; x < S; x++) { if (inside[y * S + x] == 0) continue; int x0 = x * w / S, x1 = Mathf.Max(x0 + 1, (x + 1) * w / S), y0 = (S - 1 - y) * h / S, y1 = Mathf.Max(y0 + 1, (S - y) * h / S); float r = 0, g = 0, b = 0; int n = 0; for (int j = y0; j < y1; j += 2) for (int i = x0; i < x1; i += 2) { var q = px[j * w + i]; r += q.r; g += q.g; b += q.b; n++; } c[y * S + x] = new Color(r / n / 255, g / n / 255, b / n / 255); m[y * S + x] = 1; }
-            // the face covers most of the photo; blur by about a tenth of it
-            soft = new Color[S * S]; float sg = S * .085f; int R = (int)(sg * 2.6f); var kx = new float[R + 1]; for (int i = 0; i <= R; i++) kx[i] = Mathf.Exp(-i * i / (2 * sg * sg)); var t1 = new Color[S * S]; var m1 = new float[S * S];
+            // the face covers most of the photo. soft: blurred by about a tenth of it (the tone); fine: half as much (the light from one side)
+            soft = Blur(c, m, S, S * .085f); fine = Blur(c, m, S, S * .042f);
+        }
+        static Color[] Blur(Color[] c, float[] m, int S, float sg)
+        {
+            var o = new Color[S * S]; int R = Mathf.Max(1, (int)(sg * 2.6f)); var kx = new float[R + 1]; for (int i = 0; i <= R; i++) kx[i] = Mathf.Exp(-i * i / (2 * sg * sg)); var t1 = new Color[S * S]; var m1 = new float[S * S];
             for (int y = 0; y < S; y++) for (int x = 0; x < S; x++) { Color a = Color.clear; float s = 0; for (int i = -R; i <= R; i++) { int q = x + i; if (q < 0 || q >= S) continue; float k = kx[Mathf.Abs(i)] * m[y * S + q]; a += c[y * S + q] * k; s += k; } t1[y * S + x] = a; m1[y * S + x] = s; }
-            for (int y = 0; y < S; y++) for (int x = 0; x < S; x++) { Color a = Color.clear; float s = 0; for (int i = -R; i <= R; i++) { int q = y + i; if (q < 0 || q >= S) continue; float k = kx[Mathf.Abs(i)]; a += t1[q * S + x] * k; s += m1[q * S + x] * k; } soft[y * S + x] = s > 1e-4f ? a / s : new Color(.5f, .4f, .33f); }
+            for (int y = 0; y < S; y++) for (int x = 0; x < S; x++) { Color a = Color.clear; float s = 0; for (int i = -R; i <= R; i++) { int q = y + i; if (q < 0 || q >= S) continue; float k = kx[Mathf.Abs(i)]; a += t1[q * S + x] * k; s += m1[q * S + x] * k; } o[y * S + x] = s > 1e-4f ? a / s : new Color(.5f, .4f, .33f); } return o;
         }
         // which cells of an S x S grid over the photo are face
         byte[] Mask(int S)
@@ -90,7 +94,8 @@ namespace TorchTag
             }
             return o;
         }
-        Color SoftAt(Vector2 p) { int x = Mathf.Clamp((int)(p.x * softN), 0, softN - 1), y = Mathf.Clamp((int)(p.y * softN), 0, softN - 1); return soft[y * softN + x]; }
+        Color At(Color[] a, Vector2 p) { int x = Mathf.Clamp((int)(p.x * softN), 0, softN - 1), y = Mathf.Clamp((int)(p.y * softN), 0, softN - 1); return a[y * softN + x]; }
+        static Color Mid(Color a, Color b) => new Color(Mathf.Sqrt(Mathf.Max(.02f, a.r) * Mathf.Max(.02f, b.r)), Mathf.Sqrt(Mathf.Max(.02f, a.g) * Mathf.Max(.02f, b.g)), Mathf.Sqrt(Mathf.Max(.02f, a.b) * Mathf.Max(.02f, b.b)));
         static float Lum(Color c) => c.r * .299f + c.g * .587f + c.b * .114f;
         static Color Median(List<Color> l) { var r = new List<float>(); var g = new List<float>(); var b = new List<float>(); foreach (var c in l) { r.Add(c.r); g.Add(c.g); b.Add(c.b); } r.Sort(); g.Sort(); b.Sort(); int k = l.Count / 2; return new Color(r[k], g[k], b[k]); }
 
@@ -111,12 +116,17 @@ namespace TorchTag
             var rt = old; if (!rt || rt.width != size) { if (rt) rt.Release(); rt = new RenderTexture(size, size, 0, RenderTextureFormat.ARGB32) { useMipMap = true, autoGenerateMips = false, filterMode = FilterMode.Trilinear, anisoLevel = 4, wrapMode = TextureWrapMode.Repeat, name = "face-" + id }; }
             rt.Create(); var tint = Tint(id); var mat = new Material(sh); mat.SetTexture("_MainTex", head); mat.SetTexture("_Mask", mask); mat.SetColor("_Tint", new Color(tint.r / 2, tint.g / 2, tint.b / 2, 1)); mat.SetTexture("_Photo", Photo);
             var was = RenderTexture.active; Graphics.Blit(head, rt, mat, 0);
-            var v = new Vector3[N]; var uv = new Vector2[N]; var col = new Color[N];
+            var v = new Vector3[N]; var uv = new Vector2[N]; var col = new Color[N]; var tone = new Color[N]; var skinB = new Color[N];
+            // the two halves of a face are alike: where one is darker, that is the lamp, not the person, so they meet in the middle.
+            // Then the whole face is brought to the fighter's light; beards and shadows under the brow stay
+            for (int i = 0; i < N; i++) { tone[i] = Mid(At(soft, pts[i]), At(soft, pts[mir[i]])); skinB[i] = new Color(f.col[i].r * tint.r, f.col[i].g * tint.g, f.col[i].b * tint.b); }
+            var ks = new List<float>(); foreach (int i in Cheek) ks.Add(Lum(skinB[i]) / Mathf.Max(.03f, Lum(tone[i]))); ks.Sort(); float G = ks[ks.Count / 2];
             for (int i = 0; i < N; i++)
             {
-                v[i] = new Vector3(f.uv[i].x * 2 - 1, f.uv[i].y * 2 - 1, 0); uv[i] = new Vector2(pts[i].x, 1 - pts[i].y);
-                Color p = SoftAt(pts[i]), b = new Color(f.col[i].r * tint.r, f.col[i].g * tint.g, f.col[i].b * tint.b); float lp = Mathf.Max(.03f, Lum(p)), lb = Lum(b), q = Mathf.Pow(Mathf.Clamp(lb / lp, .5f, 2.2f), .8f), lr = lb / lp;
-                Color g = new Color(q * Mathf.Sqrt(Mathf.Clamp(b.r / Mathf.Max(.03f, p.r) / lr, .75f, 1.33f)), q * Mathf.Sqrt(Mathf.Clamp(b.g / Mathf.Max(.03f, p.g) / lr, .75f, 1.33f)), q * Mathf.Sqrt(Mathf.Clamp(b.b / Mathf.Max(.03f, p.b) / lr, .75f, 1.33f))); col[i] = new Color(g.r / 3, g.g / 3, g.b / 3, RingA[ring[i]]);
+                v[i] = new Vector3(f.uv[i].x * 2 - 1, f.uv[i].y * 2 - 1, 0); uv[i] = new Vector2(pts[i].x, 1 - pts[i].y); Color p = At(fine, pts[i]), m = Mid(p, At(fine, pts[mir[i]])), b = skinB[i], t = tone[i];
+                var side = new Color(Mathf.Clamp(m.r / Mathf.Max(.02f, p.r), .35f, 2.8f), Mathf.Clamp(m.g / Mathf.Max(.02f, p.g), .35f, 2.8f), Mathf.Clamp(m.b / Mathf.Max(.02f, p.b), .35f, 2.8f)); float r = Lum(b) / Mathf.Max(.03f, Lum(t)), q = G * Mathf.Pow(Mathf.Clamp(r / G, .4f, 2.5f), .35f);
+                float H(float bc, float tc) => Mathf.Pow(Mathf.Clamp(bc / Mathf.Max(.03f, tc) / r, .6f, 1.65f), .8f); float keep = 1 - .6f * Mathf.Clamp01(Lum(side) - 1.55f);       // a very dark half is mostly noise: the clean skin below shows through
+                col[i] = new Color(Mathf.Min(1, side.r * q * H(b.r, t.r) / 3), Mathf.Min(1, side.g * q * H(b.g, t.g) / 3), Mathf.Min(1, side.b * q * H(b.b, t.b) / 3), RingA[ring[i]] * keep);
             }
             var me = new Mesh { vertices = v, uv = uv, colors = col, triangles = tris }; RenderTexture.active = rt; if (mat.SetPass(1)) Graphics.DrawMeshNow(me, Matrix4x4.identity); RenderTexture.active = was; rt.GenerateMips();
             if (Application.isPlaying) { UnityEngine.Object.Destroy(me); UnityEngine.Object.Destroy(mat); } else { UnityEngine.Object.DestroyImmediate(me); UnityEngine.Object.DestroyImmediate(mat); } return rt;

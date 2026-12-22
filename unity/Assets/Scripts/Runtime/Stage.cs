@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace TorchTag
 {
-    public enum StageView { Home, Hero, Face, Guns, Squad, SquadLeft, SquadRight, Plain }
+    public enum StageView { Home, Hero, Face, Guns, Squad, SquadLeft, SquadRight, Win, Plain }
 
     public class Stage : MonoBehaviour
     {
@@ -38,11 +38,16 @@ namespace TorchTag
             var tx = Resources.Load<Texture2D>("Stage/" + n + "_c"); var ta = Resources.Load<TextAsset>("Stage/" + n + "_d"); var sh = Shader.Find("RoomWars/Backdrop"); if (!tx || !ta || !sh) { Debug.LogError("Room Wars: no stage " + n); return; }
             using (var r = new BinaryReader(new MemoryStream(ta.bytes)))
             {
-                int w = r.ReadUInt16(), h = r.ReadUInt16(); float tan = r.ReadSingle(), asp = r.ReadSingle(); var v = new Vector3[w * h]; var uv = new Vector2[w * h]; var eye = HomeCam; var q = Quaternion.LookRotation(HomeLook - HomeCam);
-                for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { float z = r.ReadUInt16() / 1000f * 1.012f; float a = (x / (float)(w - 1) * 2 - 1) * tan * asp, b = (1 - y / (float)(h - 1) * 2) * tan; v[y * w + x] = eye + q * new Vector3(a * z, b * z, z); uv[y * w + x] = new Vector2(x / (float)(w - 1), 1 - y / (float)(h - 1)); }
-                var mv = r.ReadBytes(w * h); var ne = r.ReadBytes(w * h); var co = new Color32[w * h]; for (int i = 0; i < co.Length; i++) co[i] = new Color32(mv[i], ne[i], 0, 255);
-                var t = new int[(w - 1) * (h - 1) * 6]; int o = 0; for (int y = 0; y < h - 1; y++) for (int x = 0; x < w - 1; x++) { int i = y * w + x; t[o++] = i; t[o++] = i + 1; t[o++] = i + w; t[o++] = i + 1; t[o++] = i + w + 1; t[o++] = i + w; }
-                var m = new Mesh { name = "stage-" + n, vertices = v, uv = uv, colors32 = co, triangles = t }; m.bounds = new Bounds(new Vector3(0, 0, 20), Vector3.one * 200); var go = new GameObject("room"); go.transform.SetParent(rig, false); go.AddComponent<MeshFilter>().sharedMesh = m; back = new Material(sh) { mainTexture = tx }; back.SetTexture("_Mid", Resources.Load<Texture2D>("Stage/" + n + "_m")); back.SetTexture("_Far", Resources.Load<Texture2D>("Stage/" + n + "_b")); back.SetVector("_Eye", eye); var fw = q * Vector3.forward; back.SetVector("_Fwd", fw); var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = back; mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; mr.receiveShadows = false;
+                int w = r.ReadUInt16(), h = r.ReadUInt16(); float tan = r.ReadSingle(), asp = r.ReadSingle(); var z = new float[w * h]; for (int i = 0; i < z.Length; i++) z[i] = r.ReadUInt16() / 1000f * 1.012f; var mv = r.ReadBytes(w * h); var ne = r.ReadBytes(w * h);
+                // one more ring of points outside the picture: the floor and walls go on (mirrored) when the camera steps back
+                int W = w + 2, H = h + 2; var v = new Vector3[W * H]; var uv = new Vector2[W * H]; var co = new Color32[W * H]; var eye = HomeCam; var q = Quaternion.LookRotation(HomeLook - HomeCam);
+                for (int y = 0; y < H; y++) for (int x = 0; x < W; x++)
+                    {
+                        int i = Mathf.Clamp(y - 1, 0, h - 1) * w + Mathf.Clamp(x - 1, 0, w - 1); float u = x == 0 ? -.35f : x == W - 1 ? 1.35f : (x - 1) / (float)(w - 1), t0 = y == 0 ? -.35f : y == H - 1 ? 1.7f : (y - 1) / (float)(h - 1), d0 = z[i]; var dir = q * new Vector3((u * 2 - 1) * tan * asp, (1 - t0 * 2) * tan, 1);
+                        if (y == H - 1 && dir.y < -.01f) d0 = Mathf.Min(d0, eye.y / -dir.y); v[y * W + x] = eye + dir * d0; uv[y * W + x] = new Vector2(u, 1 - t0); co[y * W + x] = x == 0 || y == 0 || x == W - 1 || y == H - 1 ? new Color32(0, 0, 0, 255) : new Color32(mv[i], ne[i], 0, 255);
+                    }
+                tx.wrapMode = TextureWrapMode.Mirror; w = W; h = H; var t = new int[(w - 1) * (h - 1) * 6]; int o = 0; for (int y = 0; y < h - 1; y++) for (int x = 0; x < w - 1; x++) { int i = y * w + x; t[o++] = i; t[o++] = i + 1; t[o++] = i + w; t[o++] = i + 1; t[o++] = i + w + 1; t[o++] = i + w; }
+                var m = new Mesh { name = "stage-" + n, vertices = v, uv = uv, colors32 = co, triangles = t }; m.bounds = new Bounds(new Vector3(0, 0, 20), Vector3.one * 200); var go = new GameObject("room"); go.transform.SetParent(rig, false); go.AddComponent<MeshFilter>().sharedMesh = m; back = new Material(sh) { mainTexture = tx }; foreach (var (nm, su) in new[] { ("_Mid", "_m"), ("_Far", "_b") }) { var so = Resources.Load<Texture2D>("Stage/" + n + su); if (so) so.wrapMode = TextureWrapMode.Mirror; back.SetTexture(nm, so); } back.SetVector("_Eye", eye); var fw = q * Vector3.forward; back.SetVector("_Fwd", fw); var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = back; mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; mr.receiveShadows = false;
             }
         }
         void Dust()
@@ -98,6 +103,7 @@ namespace TorchTag
                 case StageView.Squad: p = new Vector3(0, 1.30f, -4.75f); l = new Vector3(0, .92f, 0); break;
                 case StageView.SquadLeft: p = new Vector3(1.75f, 1.30f, -6.1f); l = new Vector3(1.75f, .80f, 0); break;
                 case StageView.SquadRight: p = new Vector3(-1.45f, 1.28f, -5.3f); l = new Vector3(-1.45f, .86f, 0); break;
+                case StageView.Win: p = new Vector3(-1.16f, 1.22f, -3.75f); l = new Vector3(-1.16f, .98f, 0); bl = .34f; dk = .1f; break;
                 case StageView.Plain: bl = 1; dk = .55f; break;
             }
         }
@@ -176,7 +182,7 @@ namespace TorchTag
             string k = fighter + "|" + (face != null ? face.Id : 0); if (done.TryGetValue(k, out var rt) && rt && rt.IsCreated()) return rt; var f = Fighter.Make(fighter, null, Layer, 1024); if (!f) return null; f.transform.position = Far; f.SetFace(face); Lit(f); f.Mood = .15f; f.Tick(1); rt = new RenderTexture(256, 256, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4, name = "portrait " + k }; Shoot(f, rt, new Color(.16f, .13f, .20f)); if (Application.isPlaying) UnityEngine.Object.Destroy(f.gameObject); else UnityEngine.Object.DestroyImmediate(f.gameObject); done[k] = rt; return rt;
         }
         public static void Lit(Fighter f) { f.Light(new Vector3(-.5f, .55f, .75f).normalized, new Color(1.02f, .94f, .86f), new Vector3(.8f, .35f, -.6f).normalized, new Color(1.1f, .5f, .24f), new Vector3(.9f, .1f, .5f).normalized, new Color(.16f, .24f, .42f), new Color(.38f, .36f, .44f), new Color(.28f, .2f, .18f)); }
-        public static void Shoot(Fighter f, RenderTexture rt, Color bg) { var c = Eye; var h = f.HeadAt - f.transform.up * .045f; c.transform.position = h + f.transform.rotation * new Vector3(-.16f, .02f, 1.16f); c.transform.rotation = Quaternion.LookRotation(h - c.transform.position); c.backgroundColor = bg; c.targetTexture = rt; c.aspect = 1; c.Render(); c.targetTexture = null; }
+        public static void Shoot(Fighter f, RenderTexture rt, Color bg) { var c = Eye; var sh = QualitySettings.shadows; QualitySettings.shadows = ShadowQuality.Disable; var h = f.HeadAt - f.transform.up * .045f; c.transform.position = h + f.transform.rotation * new Vector3(-.16f, .02f, 1.16f); c.transform.rotation = Quaternion.LookRotation(h - c.transform.position); c.backgroundColor = bg; c.targetTexture = rt; c.aspect = 1; c.Render(); c.targetTexture = null; QualitySettings.shadows = sh; }
         public static void Clear() { foreach (var r in done.Values) if (r) r.Release(); done.Clear(); }
     }
 }

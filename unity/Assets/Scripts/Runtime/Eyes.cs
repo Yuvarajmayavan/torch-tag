@@ -264,7 +264,7 @@ namespace TorchTag
 
         void Read()
         {
-            Ms = Ms <= 0 ? ms : Mathf.Lerp(Ms, ms, .2f);
+            Ms = Ms <= 0 ? ms : Mathf.Lerp(Ms, ms, .2f); Report.Look(hasShape);
             var s = ring[rw]; rw = (rw + 1) % ring.Length; s.t = picT; s.pos = picP; s.rot = picQ; s.n = s.things = 0; s.shape.box = -1;
             for (int i = 0; i < 20; i++)           // best score first
             {

@@ -643,7 +643,7 @@ namespace TorchTag
                 else if (who == null) continue;
                 else late.RemoveAt(i);
                 if (g.floor && g.floor.Blocked(s.ray, dist, out _)) continue;
-                g.Weapon.PlayerHit(who, zone, s.dmg, s.ray.origin + s.ray.direction * dist);
+                Report.Player(true); g.Weapon.PlayerHit(who, zone, s.dmg, s.ray.origin + s.ray.direction * dist);
             }
         }
         // is the shot inside the outline of a player the camera saw at that moment?
@@ -794,6 +794,11 @@ namespace TorchTag
             Sfx.I.Play(won ? "victory" : "defeat", 1);
             g.MpOver();
         }
+#if UNITY_EDITOR
+        // for the build's own check: friends who are not really there, and an end
+        public void CheckFriends(int n, FacePic face) { string[] nm = { "ARUN", "PRIYA", "SURIYA", "KARTHIK" }, gun = { "smg", "spectre", "sniper", "lmg" }; for (int i = 1; i <= n; i++) { players[(byte)(100 + i)] = new Player { id = (byte)(100 + i), name = nm[i - 1], team = (byte)(i % 2), hp = 100, alive = true, aligned = true, fighter = FighterData.Ids[i], gun = gun[i - 1], level = (byte)(3 * i), kills = (short)(9 - 2 * i), deaths = (short)i }; if (i == 1 && face != null) Faces[101] = face; } }
+        public void CheckEnd(string winner) => OnEnd(winner);
+#endif
         /* ---------- co-op (squad vs robots) ---------- */
         public void SendAllMsg(byte[] m) { if (host != null) host.SendAll(m); }
         public void SendToHost(byte[] m) { if (client != null) client.Send(m); }

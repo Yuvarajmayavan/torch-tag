@@ -34,7 +34,7 @@ namespace TorchTag
         Transform shadowPlane; MeshRenderer shadowR;
         ARRaycastManager rays;
         static readonly List<ARRaycastHit> hits = new List<ARRaycastHit>();
-        public bool RealWorld { get; private set; } = true;
+        public bool RealWorld { get; private set; } = true; public bool DepthSeen { get; private set; }       // the phone really gave depth
         public bool Shadows { get; private set; } = true;
 
         void Awake()
@@ -128,7 +128,7 @@ namespace TorchTag
             {
                 covAt = Time.frameCount; covP = v; covOk = true; covFar = 0; covMid = 0; try { for (int i = 0; i < Around.Length && covOk; i++) { float d = float.MaxValue; if (!rays.Raycast(new Vector2((v.x + Around[i].x) * Screen.width, (v.y + Around[i].y) * Screen.height), hits, TrackableType.Depth)) { covOk = false; break; } foreach (var h in hits) d = Mathf.Min(d, Vector3.Dot(h.pose.position - ray.origin, ray.direction)); if (d < .2f || d > 1e6f) { covOk = false; break; } if (i == 0) covMid = d; covFar = Mathf.Max(covFar, d); } } catch (System.Exception e) { covOk = false; Debug.Log("Room Wars: cover check failed: " + e.Message); }
             }
-            if (!covOk || covFar > dist - (.55f + dist * .07f)) return false; at = ray.origin + ray.direction * covMid; return true;
+            if (covOk) DepthSeen = true; if (!covOk || covFar > dist - (.55f + dist * .07f)) return false; at = ray.origin + ray.direction * covMid; return true;
         }
 
         // what a shot at the room hits: ARCore's flat surfaces (exact, steady) and its depth picture (everything else)

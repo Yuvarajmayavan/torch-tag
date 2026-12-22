@@ -153,7 +153,7 @@ namespace TorchTag
             if (which != "play") { scope.SetActive(false); foreach (var a in arrows) a.gameObject.SetActive(false); }
             if (which != "play" && which != "pause") ClearDamage();
             armory.SetActive(which == "armory"); FadeIn(hero, which == "hero"); if (which != "hero") { if (faceBox.activeSelf) CloseFace(); keepBox.SetActive(false); fresh = null; castMode = false; noteT = 0; } if (modePanel) modePanel.SetActive(false); if (which == "pause") OpenPause();
-            if (g.Stage) g.Stage.Look(which == "menu" || which == "profile" || which == "loading" ? StageView.Home : which == "hero" ? StageView.Hero : which == "armory" ? StageView.Guns : which == "mplobby" ? StageView.Squad : which == "mpover" ? StageView.SquadRight : StageView.Plain); if (g.Stage && which == "menu") g.Stage.Solo();
+            if (g.Stage) g.Stage.Look(which == "menu" || which == "profile" || which == "loading" ? StageView.Home : which == "hero" ? StageView.Hero : which == "armory" ? StageView.Guns : which == "mplobby" ? StageView.Squad : which == "mpover" ? StageView.SquadRight : which == "storyend" || which == "over" ? StageView.Win : StageView.Plain); if (g.Stage && which == "menu") g.Stage.Solo();
             if (which == "menu") RefreshMenu(); if (which == "story") RefreshStory(); if (which == "hero") RefreshHero(); if (which == "armory") { g.Weapon.SelectId(Loadout.Gun(0), true); g.Weapon.SetPreview(true); RefreshArmory(); ShowTile(); }
             if (which == "play") ApplyControls();
             if (settings) settings.SetActive(false);

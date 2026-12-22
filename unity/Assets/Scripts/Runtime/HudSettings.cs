@@ -39,6 +39,7 @@ namespace TorchTag
             }
             Img(settings.transform, "div", TT.SWhite, new Color(1, 1, 1, .08f), new Vector2(0, 0), new Vector2(0, 1), Vector2.zero, Vector2.zero).rectTransform.offsetMin = new Vector2(440, 80);
 
+            Label(settings.transform, "Something not right? Play one fight, then send its numbers (no pictures, no names).", 20, Dim, new Vector2(0, 0), new Vector2(230, 216), new Vector2(360, 100), TextAnchor.LowerCenter, true); Btn(settings.transform, "SEND TEST REPORT", new Vector2(0, 0), new Vector2(230, 116), new Vector2(360, 84), () => Report.Send(g)).fontSize = 24;
             var gp = setPages[0].transform;
             Row(gp, 0, "QUALITY", "SMOOTH keeps 60 fps on most phones. ULTRA looks best.", new[] { "SMOOTH", "BALANCED", "ULTRA" }, () => Settings.Quality, v => Settings.Quality = v);
             Row(gp, 1, "FRAME RATE", "60 is smoother, 30 saves battery.", new[] { "30 FPS", "60 FPS" }, () => Settings.Fps >= 60 ? 1 : 0, v => Settings.Fps = v == 1 ? 60 : 30);

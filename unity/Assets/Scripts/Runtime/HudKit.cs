@@ -50,6 +50,7 @@ namespace TorchTag
         static void Gone(UnityEngine.Object o) { if (!o) return; if (Application.isPlaying) UnityEngine.Object.Destroy(o); else UnityEngine.Object.DestroyImmediate(o); }
 
         // a cut-corner glass panel with a thin lit edge
+        static Text OneLine(Text t, int min = 18) { t.horizontalOverflow = HorizontalWrapMode.Overflow; float w = t.rectTransform.sizeDelta.x; while (t.fontSize > min && t.preferredWidth > w) t.fontSize--; return t; }
         Image Glass(Transform p, Vector2 anchor, Vector2 pos, Vector2 size, Color? fill = null, Color? edge = null)
         {
             var i = Img(p, "glass", SPanel, fill ?? Ink, anchor, anchor, pos, size); i.type = Image.Type.Sliced; i.pixelsPerUnitMultiplier = 1.35f;
@@ -72,6 +73,7 @@ namespace TorchTag
 #if UNITY_EDITOR
         public void CheckMissions(bool on) => ShowMissions(on); public void CheckModes(bool on) => ShowModes(on); public void CheckPause() { play.SetActive(true); pause.SetActive(true); pause.transform.SetAsLastSibling(); OpenPause(); }
         public void CheckTick(float dt) => TickStory(dt);
+        public void CheckPlaces() { TickHome(0); if (mpLobby && mpLobby.activeSelf) TickLobby(g.Mp); }
         public Canvas CheckCanvas => canvas.GetComponent<Canvas>();
 #endif
         static string Clock(float s) => Mathf.FloorToInt(s / 60) + ":" + Mathf.FloorToInt(s % 60).ToString("00");

@@ -21,8 +21,8 @@ namespace TorchTag
         // a wide menu button with an icon, a lit edge on its left, and an optional line under the name
         Text NavBtn(Transform p, Ico ico, string t, string sub, Vector2 anchor, Vector2 pos, Vector2 size, Action click, float delay)
         {
-            var b = Glass(p, anchor, pos, size, new Color(.04f, .03f, .075f, .66f)); Slide(b, new Vector2(-150, 0), delay); Fade(b, Color.white, new Color(1, 1, 1, .35f)); var bar = Img(b.transform, "bar", TT.SWhite, Sun, new Vector2(0, 0), new Vector2(0, 1), Vector2.zero, Vector2.zero); bar.rectTransform.sizeDelta = new Vector2(5, -34); bar.rectTransform.anchoredPosition = new Vector2(3, 0);
-            Pic(b.transform, Icon(ico), Color.white, new Vector2(0, .5f), new Vector2(58, 0), 50); var l = Label(b.transform, t, 31, Color.white, new Vector2(0, .5f), new Vector2(100 + (size.x - 110) * .5f, sub == null ? 0 : 12), new Vector2(size.x - 110, 44), TextAnchor.MiddleLeft); if (sub != null) Label(b.transform, sub, 17, Dim, new Vector2(0, .5f), new Vector2(100 + (size.x - 110) * .5f, -20), new Vector2(size.x - 110, 26), TextAnchor.MiddleLeft, true); Tap(b, click); return l;
+            var b = Glass(p, anchor, pos, size, new Color(.04f, .03f, .075f, .84f)); Slide(b, new Vector2(-150, 0), delay); Fade(b, Color.white, new Color(1, 1, 1, .62f)); var bar = Img(b.transform, "bar", TT.SWhite, Sun, new Vector2(0, 0), new Vector2(0, 1), Vector2.zero, Vector2.zero); bar.rectTransform.sizeDelta = new Vector2(5, -34); bar.rectTransform.anchoredPosition = new Vector2(3, 0);
+            Pic(b.transform, Icon(ico), Color.white, new Vector2(0, .5f), new Vector2(58, 0), 50); var l = Label(b.transform, t, 31, Color.white, new Vector2(0, .5f), new Vector2(100 + (size.x - 110) * .5f, sub == null ? 0 : 12), new Vector2(size.x - 118, 44), TextAnchor.MiddleLeft); OneLine(l); if (sub != null) Label(b.transform, sub, 17, Dim, new Vector2(0, .5f), new Vector2(100 + (size.x - 110) * .5f, -20), new Vector2(size.x - 110, 26), TextAnchor.MiddleLeft, true); Tap(b, click); return l;
         }
 
         void BuildMenu()
@@ -66,7 +66,7 @@ namespace TorchTag
             {
                 int k = i; var b = Glass(t, Mid, new Vector2((i - 2) * 420, -50), new Vector2(400, 780), new Color(.05f, .04f, .09f, .95f)); Slide(b, new Vector2(0, -90), .03f * i); modeTab[i] = b; modeEdge[i] = b.transform.GetChild(0).GetComponent<Image>(); var a = Img(b.transform, "art", ModeArt(i), Color.white, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero); a.rectTransform.offsetMin = new Vector2(6, 6); a.rectTransform.offsetMax = new Vector2(-6, -6);
                 var sh = Img(b.transform, "sh", TT.SWhite, Color.white, new Vector2(0, 0), new Vector2(1, .72f), Vector2.zero, Vector2.zero); sh.rectTransform.offsetMin = new Vector2(6, 6); sh.rectTransform.offsetMax = new Vector2(-6, 0); Fade(sh, new Color(.03f, .02f, .06f, .97f), new Color(.03f, .02f, .06f, 0), true);
-                Pic(b.transform, Icon(ModeIco[i]), Sun, new Vector2(0, 0), new Vector2(56, 292), 56); var n = Label(b.transform, ModeNames[i], 38, Color.white, new Vector2(.5f, 0), new Vector2(0, 232), new Vector2(344, 50), TextAnchor.MiddleLeft); n.resizeTextForBestFit = true; n.resizeTextMaxSize = 38; n.resizeTextMinSize = 24; modeSub[i] = Label(b.transform, ModeSubs[i], 18, Sun, new Vector2(.5f, 0), new Vector2(0, 196), new Vector2(344, 28), TextAnchor.MiddleLeft, true); Label(b.transform, ModeText[i], 22, new Color(1, 1, 1, .8f), new Vector2(.5f, 0), new Vector2(0, 104), new Vector2(344, 140), TextAnchor.UpperLeft, true);
+                Pic(b.transform, Icon(ModeIco[i]), Sun, new Vector2(0, 0), new Vector2(56, 292), 56); var n = Label(b.transform, ModeNames[i], 38, Color.white, new Vector2(.5f, 0), new Vector2(0, 232), new Vector2(344, 50), TextAnchor.MiddleLeft); OneLine(n, 24); modeSub[i] = Label(b.transform, ModeSubs[i], 18, Sun, new Vector2(.5f, 0), new Vector2(0, 196), new Vector2(344, 28), TextAnchor.MiddleLeft, true); Label(b.transform, ModeText[i], 22, new Color(1, 1, 1, .8f), new Vector2(.5f, 0), new Vector2(0, 104), new Vector2(344, 140), TextAnchor.UpperLeft, true);
                 Tap(b, () => { mode = k; PlayerPrefs.SetInt("rw-mode", k); ShowModes(false); RefreshMenu(); });
             }
             modePanel.SetActive(false);
@@ -92,6 +92,8 @@ namespace TorchTag
         Text enTitle, enSub, enTime, enScore, enKills, enXp, enCoins, enNext; readonly Image[] enStar = new Image[3]; int enStars; float enT; GameObject enNextGo; RawImage enFace; Text enQuote;
         static readonly Ico[] GoalIco = { Ico.Bot, Ico.Gate, Ico.Core, Ico.Uplink, Ico.Boss };
         static string GoalText(Mission m) => m.goal == Goal.Clear ? "Destroy " + m.count + " robots" : m.goal == Goal.Gates ? "Close " + m.count + " rift gates around you" : m.goal == Goal.Cores ? "Walk to " + m.count + " data cores" : m.goal == Goal.Uplink ? "Stand in the circle for " + (int)m.time + " s" : m.count > 1 ? "Defeat " + m.count + " Wardens" : m.robots[0] == Story.Warden ? "Defeat the Warden" : "Defeat the Gatekeeper";
+        // results stand left of the middle, so the fighter has room on the right
+        static Transform Lefter(Transform p) { var r = new GameObject("left", typeof(RectTransform)).GetComponent<RectTransform>(); r.SetParent(p, false); r.anchorMin = r.anchorMax = Mid; r.sizeDelta = Vector2.zero; r.anchoredPosition = new Vector2(-322, 0); return r; }
         void BuildStory()
         {
             storyMap = Panel("story", new Color(.025f, .015f, .05f, .84f)); var c = Mid; var t = storyMap.transform;
@@ -118,7 +120,7 @@ namespace TorchTag
             brGo = Btn(b.transform, "DEPLOY", new Vector2(.5f, 0), new Vector2(0, 104), new Vector2(556, 134), () => g.StartStory(pick), true); brGo.fontSize = 60; storyMap.SetActive(false);
 
             /* mission result */
-            storyEnd = Panel("storyend", new Color(.02f, .01f, .045f, .84f)); var e = storyEnd.transform; enTitle = Label(e, "", 96, Color.white, c, new Vector2(0, 372), new Vector2(1700, 120)); enSub = Label(e, "", 30, Sun, c, new Vector2(0, 300), new Vector2(1500, 44), TextAnchor.MiddleCenter, true); for (int s = 0; s < 3; s++) enStar[s] = Pic(e, Icon(Ico.Star), Color.white, c, new Vector2((s - 1) * 170, 182 - Mathf.Abs(s - 1) * 18), s == 1 ? 168 : 138);
+            storyEnd = Panel("storyend", new Color(0, 0, 0, 0)); Side(storyEnd.transform, true, 1900, .96f); Band(storyEnd.transform, true, 200, .5f); Band(storyEnd.transform, false, 200, .5f); var e = Lefter(storyEnd.transform); enTitle = Label(e, "", 96, Color.white, c, new Vector2(0, 372), new Vector2(1700, 120)); enSub = Label(e, "", 30, Sun, c, new Vector2(0, 300), new Vector2(1500, 44), TextAnchor.MiddleCenter, true); for (int s = 0; s < 3; s++) enStar[s] = Pic(e, Icon(Ico.Star), Color.white, c, new Vector2((s - 1) * 170, 182 - Mathf.Abs(s - 1) * 18), s == 1 ? 168 : 138);
             var sp = Glass(e, c, new Vector2(0, -28), new Vector2(1240, 170)); string[] hd = { "TIME", "SCORE", "ROBOTS", "XP", "COINS" }; var v = new Text[5]; for (int i = 0; i < 5; i++) { float x = -480 + i * 240; Label(sp.transform, hd[i], 21, Dim, c, new Vector2(x, 42), new Vector2(220, 30), TextAnchor.MiddleCenter, true); v[i] = Label(sp.transform, "", 48, i > 2 ? Sun : Color.white, c, new Vector2(x, -14), new Vector2(230, 64)); } enTime = v[0]; enScore = v[1]; enKills = v[2]; enXp = v[3]; enCoins = v[4];
             var qb = Glass(e, c, new Vector2(0, -206), new Vector2(1240, 150), new Color(.05f, .05f, .09f, .7f)); enFace = Raw(qb.transform, null, new Vector2(0, .5f), new Vector2(82, 0), new Vector2(122, 122)); enQuote = Label(qb.transform, "", 31, Color.white, new Vector2(0, .5f), new Vector2(680, 0), new Vector2(1020, 110), TextAnchor.MiddleLeft, true); enQuote.supportRichText = true;
             Btn(e, "HOME", c, new Vector2(-440, -372), new Vector2(360, 120), () => g.ToMenu()); Btn(e, "RETRY", c, new Vector2(-40, -372), new Vector2(360, 120), () => g.StartStory(Story.Index)); enNext = Btn(e, "NEXT MISSION", c, new Vector2(410, -372), new Vector2(460, 128), () => { pick = Mathf.Min(Story.Index + 1, Story.All.Length - 1); storyPicked = true; g.HomeQuiet(); Show("story"); }, true); enNext.fontSize = 40; enNextGo = enNext.transform.parent.gameObject; storyEnd.SetActive(false);
@@ -138,7 +140,7 @@ namespace TorchTag
         {
             var m = Story.Now; enTitle.text = finale ? "DOOR SEVEN IS CLOSED" : won ? "MISSION COMPLETE" : "YOU WENT DOWN"; enTitle.color = won ? Color.white : Red; enSub.text = finale ? "CAMPAIGN COMPLETE  ·  THANK YOU FOR PLAYING" : m.title + "  ·  " + (won ? (stars == 3 ? "PERFECT RUN" : stars == 2 ? "ONE STAR MISSING" : "FINISH FASTER AND TAKE LESS DAMAGE FOR MORE STARS") : "TRY AGAIN. MOVE THE PHONE TO DODGE");
             enStars = stars; enT = 0; foreach (var s in enStar) { s.color = new Color(1, 1, 1, .14f); s.transform.localScale = Vector3.one; } enTime.text = won ? Clock(time) : "--"; enScore.text = TT.Commas(score); enKills.text = kills.ToString(); enXp.text = "+" + xp; enCoins.text = "+" + coins; if (levelUp) { enSub.text += "  ·  LEVEL UP " + Progress.Level; if (Sfx.I) Sfx.I.Play("waveclear", .9f); }
-            var q = won ? m.end[m.end.Length - 1] : new Line(0, "Get up, seven. The door is still open."); endLine = won ? null : q; endSaid = false; CloseAsk(); enFace.texture = FaceTex(q.who); enQuote.text = "<color=#ffb033><size=22>" + Story.Names[q.who] + "</size></color>\n" + q.text; enNextGo.SetActive(won && !finale); Show("storyend"); Ask(m, won && Story.Index == Story.All.Length - 1); if (!won) askNow = null;
+            var q = won ? m.end[m.end.Length - 1] : new Line(0, "Get up, seven. The door is still open."); endLine = won ? null : q; endSaid = false; CloseAsk(); enFace.texture = FaceTex(q.who); enQuote.text = "<color=#ffb033><size=22>" + Story.Names[q.who] + "</size></color>\n" + q.text; enNextGo.SetActive(won && !finale); Show("storyend"); Celebrate(won, won && stars == 3 || finale); Ask(m, won && Story.Index == Story.All.Length - 1); if (!won) askNow = null;
         }
         void TickStory(float dt)
         {
@@ -148,12 +150,17 @@ namespace TorchTag
         /* ---------- survival result ---------- */
         void BuildOver()
         {
-            over = Panel("over", new Color(.02f, .01f, .045f, .84f)); overTitle = Label(over.transform, "", 104, Color.white, Mid, new Vector2(0, 290), new Vector2(1600, 130)); var b = Glass(over.transform, Mid, new Vector2(0, 90), new Vector2(980, 230)); overScore = Label(b.transform, "", 118, Color.white, Mid, new Vector2(0, 26), new Vector2(940, 130)); Fade(overScore, Sun, Rose); overInfo = Label(b.transform, "", 30, Dim, Mid, new Vector2(0, -66), new Vector2(940, 50), TextAnchor.MiddleCenter, true);
-            Btn(over.transform, "PLAY AGAIN", Mid, new Vector2(230, -220), new Vector2(430, 130), () => g.StartRun(g.Training), true); Btn(over.transform, "HOME", Mid, new Vector2(-230, -220), new Vector2(430, 120), () => g.ToMenu());
+            over = Panel("over", new Color(0, 0, 0, 0)); Side(over.transform, true, 1900, .94f); Band(over.transform, true, 200, .5f); Band(over.transform, false, 200, .5f); var ov = Lefter(over.transform); overTitle = Label(ov, "", 104, Color.white, Mid, new Vector2(0, 290), new Vector2(1600, 130)); var b = Glass(ov, Mid, new Vector2(0, 90), new Vector2(980, 230)); overScore = Label(b.transform, "", 118, Color.white, Mid, new Vector2(0, 26), new Vector2(940, 130)); Fade(overScore, Sun, Rose); overInfo = Label(b.transform, "", 30, Dim, Mid, new Vector2(0, -66), new Vector2(940, 50), TextAnchor.MiddleCenter, true);
+            Btn(ov, "PLAY AGAIN", Mid, new Vector2(230, -220), new Vector2(430, 130), () => g.StartRun(g.Training), true); Btn(ov, "HOME", Mid, new Vector2(-230, -220), new Vector2(430, 120), () => g.ToMenu());
+        }
+        // your fighter on the result screen: dances after a perfect run, cheers after a win, shakes it off after a loss
+        void Celebrate(bool won, bool great)
+        {
+            if (!g.Stage) return; g.Stage.Solo(); g.Stage.Look(StageView.Win, true); bool f = FighterData.Female(Loadout.Fighter); string m = !won ? (f ? "fTalk" : UnityEngine.Random.value < .5f ? "shrug" : "arms") : great ? (f ? "fDance" : "dance" + UnityEngine.Random.Range(1, 4)) : f ? "fCheer" : UnityEngine.Random.value < .5f ? "cheer4" : "cheer3"; g.Stage.Emote("me", m); if (!won && g.Stage.Me) g.Stage.Me.Mood = -.5f;
         }
         public void Over(string title, int score, int wave, bool best, bool training)
         {
-            overTitle.text = title; overScore.text = TT.Commas(score); overInfo.text = training ? "TRAINING COMPLETE" : (best ? "NEW BEST  ·  WAVE " + wave : "WAVE " + wave + "  ·  BEST " + TT.Commas(PlayerPrefs.GetInt("tt-best", 0))); Show("over");
+            overTitle.text = title; overScore.text = TT.Commas(score); overInfo.text = training ? "TRAINING COMPLETE" : (best ? "NEW BEST  ·  WAVE " + wave : "WAVE " + wave + "  ·  BEST " + TT.Commas(PlayerPrefs.GetInt("tt-best", 0))); Show("over"); Celebrate(best || training, best);
         }
     }
 }

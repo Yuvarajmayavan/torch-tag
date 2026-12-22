@@ -194,7 +194,8 @@ namespace TorchTag
         // the shot against this robot's body. slack: how far beside the body still counts (metres), more = a little extra per metre
         public bool RayHit(Ray ray, float slack, float more, out float dist, out Zone zone)
         {
-            dist = 1e9f; zone = Zone.Body; if (!alive) return false; var mid = Middle; float along = Vector3.Dot(mid - ray.origin, ray.direction); if (along < -reach) return false; float add = slack + more * Mathf.Max(0, along); var off = mid - (ray.origin + ray.direction * Mathf.Max(0, along)); if (off.sqrMagnitude > (reach + add) * (reach + add)) return false;
+            dist = 1e9f; zone = Zone.Body; if (!alive) return false; var mid = Middle; float along = Vector3.Dot(mid - ray.origin, ray.direction); if (along < -reach) return false; float add = slack + more * Mathf.Max(0, along) + .035f * Mathf.Clamp01(1 - along / 1.4f);        // very close: a hand's shake is a big angle, so a little more room
+            var off = mid - (ray.origin + ray.direction * Mathf.Max(0, along)); if (off.sqrMagnitude > (reach + add) * (reach + add)) return false;
             if (shield && BallHit(ray, shield.transform.position, shield.transform.lossyScale.x * .5f, out float st, out bool within) && !within) { dist = st; zone = Zone.Shield; return true; }
             float body = 1e9f, weak = 1e9f; foreach (var b in boxes)
             {

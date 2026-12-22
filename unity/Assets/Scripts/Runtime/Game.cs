@@ -77,6 +77,7 @@ namespace TorchTag
             ShieldMat = new Material(matAdd) { mainTexture = TT.Glow };
             boltMat = new Material(matAdd) { mainTexture = TT.Glow };
 
+            if (sun) sun.cullingMask &= ~(1 << 30);          // portraits and radio faces have their own light
             Weapon = viewRoot.gameObject.AddComponent<Weapon>();
             var armsTex = Resources.Load<Texture2D>("rw_arms");
             if (matGlove) Arms.Mat = new Material(matGlove) { mainTexture = armsTex, color = Color.white };
@@ -138,7 +139,7 @@ namespace TorchTag
         {
             bool home = AtHome;
             floor.SetCamera(!home); People.Playing = state == State.Play || state == State.Paused || (state == State.Mp && Mp.IsCoop);
-            ShowHome(OnStage); if (Stage) Stage.Tick(Time.unscaledDeltaTime); if (smooth) smooth.Tick(state == State.Play || state == State.Mp);
+            ShowHome(OnStage); if (Stage) Stage.Tick(Time.unscaledDeltaTime); { bool fight = state == State.Play || state == State.Mp; if (smooth) smooth.Tick(fight); if (fight) Report.Frame(Time.unscaledDeltaTime); }
         }
         void ShowHome(bool show)
         {
@@ -155,7 +156,7 @@ namespace TorchTag
             checkView = StageView.Home; MakeStage(); Hud.Show("menu"); shot("menu", true); Hud.CheckModes(true); checkView = StageView.Plain; shot("modes", true); Hud.CheckModes(false); checkView = StageView.Guns; Hud.Show("armory"); shot("armory", true); checkView = StageView.Hero; Hud.Show("hero"); shot("hero", true); checkView = StageView.Plain; Hud.Show("story"); shot("story", true); Hud.Show("menu"); Hud.ShowSettings(true); shot("settings", true); Hud.ShowSettings(false); Hud.CheckMissions(true); shot("missions", true); Hud.CheckMissions(false); Hud.Show("mpbrowse"); shot("mp", true); checkView = StageView.Home; Hud.ShowProfile(); shot("profile", true); Hud.Show("loading"); Hud.ShowLoading(.6f); shot("loading", true); Hud.Show("scan"); shot("scan", false);
             Story.Pick(1); Story.CheckOn(this, "CLOSE THE GATES  1 / 3", .4f); Hp = 92; Score = 3450; Combo = 3; Hud.SetScore(Score, 3); w.CheckIdle(4, 21); Hud.Show("play"); Hud.Radio(Story.Now.talk[1], 9); Hud.Popup("+300", "WEAK SPOT  ·  WALKER  x2"); Hud.HitMarker(2); Hud.Kill(true); for (int i = 0; i < 9; i++) Hud.Tick(i < 8 ? .2f : .01f, this); Hud.Popup("+150", "DRONE"); Hud.HitMarker(1); Hud.Kill(false); Hud.Tick(.05f, this); w.CheckFire(4); shot("play", false);
             Hud.PersonHit("BODY HIT", Zone.Body, false); Hud.HitMarker(3); w.CheckReload(4, .5f, true); Hud.Tick(.05f, this); shot("reload", false); Hud.CheckPause(); shot("pause", false);
-            checkView = StageView.Plain; Hud.StoryOver(true, 3, 84, 5320, 14, 320, 210, true, false); for (int i = 0; i < 12; i++) Hud.CheckTick(.2f); shot("won", true); Hud.Over("DOWN", 12840, 7, true, false); shot("over", true); Story.Off(); for (int i = 0; i < 4; i++) PlayerPrefs.SetInt("rw-st-" + i, keep[i]);
+            checkView = StageView.Win; Hud.StoryOver(true, 3, 84, 5320, 14, 320, 210, true, false); for (int i = 0; i < 12; i++) Hud.CheckTick(.2f); shot("won", true); Hud.Over("DOWN", 12840, 7, true, false); shot("over", true); Story.Off(); for (int i = 0; i < 4; i++) PlayerPrefs.SetInt("rw-st-" + i, keep[i]);
         }
         // for the build's own check: the home stage and lens on the gun camera
         public void CheckHome(bool on, float aspect, StageView v = StageView.Home)
@@ -200,7 +201,7 @@ namespace TorchTag
             if (ARSession.state == ARSessionState.Unsupported && !Application.isEditor) { Hud.Message("This phone does not support Google AR (ARCore)."); return; }
             Time.timeScale = 1;
             ClearArena(); Story.Off(); if (story) Story.Arm(this);
-            Training = training;
+            Training = training; Report.Begin(story ? "mission " + (Story.Index + 1) : training ? "training" : "solo");
             Weapon.SetPreview(false);
             Weapon.Take(0, true);
             Weapon.RefillAll(); Weapon.ClearInput();
@@ -258,7 +259,7 @@ namespace TorchTag
         }
         public void MpFight()
         {
-            state = State.Mp; mpPaused = false;
+            state = State.Mp; mpPaused = false; Report.Begin(Mp.IsCoop ? "squad against robots" : "players, " + Mp.players.Count);
             Weapon.SetPreview(false); Weapon.Take(0, true); Weapon.RefillAll(); Weapon.ClearInput();
             Hp = HpMax;
             Hud.SetMpMode(true);

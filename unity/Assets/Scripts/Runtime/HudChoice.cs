@@ -31,7 +31,7 @@ namespace TorchTag
 
         /* ---------- one gift a day, a bigger one for every day in a row ---------- */
         GameObject giftGo; Text giftTxt; static int DayNo => (int)(System.DateTime.Now.Date - new System.DateTime(2026, 1, 1)).TotalDays;
-        void BuildGift(Transform t) { giftTxt = Btn(t, "", new Vector2(.5f, 1), new Vector2(0, -174), new Vector2(620, 74), TakeGift, true); giftTxt.fontSize = 27; giftGo = giftTxt.transform.parent.gameObject; giftGo.SetActive(false); }
+        void BuildGift(Transform t) { giftTxt = Btn(t, "", new Vector2(1, 0), new Vector2(-330, 512), new Vector2(560, 76), TakeGift, true); giftTxt.fontSize = 26; giftGo = giftTxt.transform.parent.gameObject; giftGo.SetActive(false); }
         static int GiftStreak { get { int last = PlayerPrefs.GetInt("rw-gift-day", -9), s = PlayerPrefs.GetInt("rw-gift-n", 0); return last == DayNo - 1 ? s + 1 : 1; } }
         static int GiftCoins(int n) => 100 + 50 * Mathf.Min(n, 7);
         void RefreshGift() { if (!giftGo) return; bool on = PlayerPrefs.GetInt("rw-gift-day", -9) != DayNo && Hud.HasProfile; giftGo.SetActive(on); if (on) { int n = GiftStreak; giftTxt.text = "DAY " + n + " GIFT  ·  TAKE " + GiftCoins(n) + " COINS"; } }
