@@ -83,6 +83,7 @@ namespace TorchTag.EditorTools
             g.CheckHud(w, (name, home) =>
             {
                 if (cv == null) { cv = g.Hud.CheckCanvas; cv.renderMode = RenderMode.ScreenSpaceCamera; cv.worldCamera = ui; cv.planeDistance = 10; }
+                if (home || name == "scan") foreach (var cg in cv.GetComponentsInChildren<CanvasGroup>()) { cg.alpha = 1; cg.transform.localScale = Vector3.one; }
                 TT.SetLayer(cv.gameObject, 5); var sc = cv.GetComponent<UnityEngine.UI.CanvasScaler>(); sc.enabled = false; sc.enabled = true; cv.scaleFactor = Mathf.Min(W / 2240f, H / 1080f); Canvas.ForceUpdateCanvases();
                 var vc = g.viewCam; vc.targetTexture = rt; vc.nearClipPlane = .01f; if (home) { g.CheckHome(true, W / (float)H); w.CheckHome(4); w.CheckHide(g.Hud.CoversGun); } else { g.CheckHome(false, 1); vc.clearFlags = CameraClearFlags.SolidColor; vc.backgroundColor = new Color(.42f, .45f, .47f); vc.projectionMatrix = Matrix4x4.Perspective(ViewSync.GunFov, W / (float)H, .01f, 4); }
                 vc.Render(); vc.targetTexture = null; vc.ResetProjectionMatrix(); if (home) w.CheckHomeEnd(); ui.Render(); Save(rt, Path.Combine(to, "ui_" + name + ".png"));

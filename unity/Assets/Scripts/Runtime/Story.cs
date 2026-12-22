@@ -205,6 +205,36 @@ namespace TorchTag
         public static Material Rift(Color c, Color hot) { var s = Shader.Find("RoomWars/Rift"); var m = new Material(s ? s : Shader.Find("Sprites/Default")); m.SetColor("_Color", c); m.SetColor("_Hot", hot); return m; }
     }
 
+    // builds machine shapes out of boxes with cut edges, all in one mesh
+    class Solid
+    {
+        readonly List<Vector3> v = new List<Vector3>(), n = new List<Vector3>(); readonly List<int> t = new List<int>();
+        void Poly(Matrix4x4 m, Vector3 mid, params Vector3[] p)
+        {
+            var no = Vector3.Cross(p[1] - p[0], p[2] - p[0]).normalized; Vector3 c = Vector3.zero; foreach (var q in p) c += q / p.Length; bool flip = Vector3.Dot(no, c - mid) < 0; if (flip) no = -no; int o = v.Count; no = m.MultiplyVector(no).normalized;
+            foreach (var q in p) { v.Add(m.MultiplyPoint3x4(q)); n.Add(no); } for (int i = 2; i < p.Length; i++) { t.Add(o); t.Add(flip ? o + i : o + i - 1); t.Add(flip ? o + i - 1 : o + i); }
+        }
+        public void Box(Matrix4x4 m, Vector3 c, Vector3 size, float cut)
+        {
+            var h = size * .5f; cut = Mathf.Min(cut, Mathf.Min(h.x, Mathf.Min(h.y, h.z)) * .9f); var s = h - Vector3.one * cut;
+            // the point of corner (x,y,z) that lies on the face of axis a
+            Vector3 P(int a, int x, int y, int z) => c + new Vector3(x * (a == 0 ? h.x : s.x), y * (a == 1 ? h.y : s.y), z * (a == 2 ? h.z : s.z));
+            for (int i = -1; i < 2; i += 2)
+            {
+                Poly(m, c, P(0, i, -1, -1), P(0, i, 1, -1), P(0, i, 1, 1), P(0, i, -1, 1)); Poly(m, c, P(1, -1, i, -1), P(1, 1, i, -1), P(1, 1, i, 1), P(1, -1, i, 1)); Poly(m, c, P(2, -1, -1, i), P(2, 1, -1, i), P(2, 1, 1, i), P(2, -1, 1, i));
+                for (int k = -1; k < 2; k += 2)
+                {
+                    Poly(m, c, P(0, i, k, -1), P(0, i, k, 1), P(1, i, k, 1), P(1, i, k, -1)); Poly(m, c, P(0, i, -1, k), P(0, i, 1, k), P(2, i, 1, k), P(2, i, -1, k)); Poly(m, c, P(1, -1, i, k), P(1, 1, i, k), P(2, 1, i, k), P(2, -1, i, k));
+                    Poly(m, c, P(0, i, k, 1), P(1, i, k, 1), P(2, i, k, 1)); Poly(m, c, P(0, i, k, -1), P(1, i, k, -1), P(2, i, k, -1));
+                }
+            }
+        }
+        public Transform Make(Transform p, Material m)
+        {
+            var me = new Mesh { name = "solid" }; me.SetVertices(v); me.SetNormals(n); me.SetTriangles(t, 0); me.RecalculateBounds(); var go = new GameObject("solid"); go.transform.SetParent(p, false); go.AddComponent<MeshFilter>().sharedMesh = me; var r = go.AddComponent<MeshRenderer>(); r.sharedMaterial = m; r.receiveShadows = false; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; return go.transform;
+        }
+    }
+
     // a rift gate: a standing ring on a machine base. Robots come out of it until it is shot to pieces
     public class Gate : Target
     {
@@ -214,10 +244,19 @@ namespace TorchTag
         {
             var go = new GameObject("gate"); go.transform.position = p; var to = g.Cam.transform.position - p; to.y = 0; go.transform.rotation = Quaternion.LookRotation(to.sqrMagnitude > .01f ? to : Vector3.forward);
             var x = go.AddComponent<Gate>(); x.g = g; x.hp = x.max = hp; x.rift = Prop.Rift(new Color(1f, .33f, .16f), new Color(1f, .9f, .7f)); x.rift.SetFloat(OpenId, 0);
-            var steel = Prop.Paint(g, 0, new Color(.16f, .17f, .2f), Color.black); x.light = Prop.Paint(g, 3, new Color(1f, .4f, .15f), new Color(.05f, .05f, .06f)); var t = go.transform;
+            var steel = Prop.Paint(g, 0, new Color(.2f, .21f, .25f), Color.black); var plate = Prop.Paint(g, 0, new Color(.42f, .43f, .48f), Color.black); x.light = new Material(g.matAdd) { mainTexture = Texture2D.whiteTexture }; x.light.SetColor("_TintColor", new Color(1f, .42f, .14f, .8f)); var t = go.transform;
             x.ring = Prop.Part(t, PrimitiveType.Quad, new Vector3(0, .92f, 0), Vector3.one * 1.75f, x.rift, Quaternion.Euler(0, 180, 0));
-            for (int i = 0; i < 12; i++) { float a = i * 30 * Mathf.Deg2Rad; Prop.Part(t, PrimitiveType.Cube, new Vector3(Mathf.Sin(a) * .8f, .92f + Mathf.Cos(a) * .8f, -.03f), new Vector3(.3f, .1f, .12f), i % 3 == 0 ? x.light : steel, Quaternion.Euler(0, 0, -i * 30)); }
-            Prop.Part(t, PrimitiveType.Cube, new Vector3(0, .05f, -.04f), new Vector3(.95f, .1f, .42f), steel); Prop.Part(t, PrimitiveType.Cube, new Vector3(-.52f, .16f, -.04f), new Vector3(.13f, .32f, .26f), steel, Quaternion.Euler(0, 0, -18)); Prop.Part(t, PrimitiveType.Cube, new Vector3(.52f, .16f, -.04f), new Vector3(.13f, .32f, .26f), steel, Quaternion.Euler(0, 0, 18));
+            // a ring of armoured segments with a plate and a hot slit on each, on a heavy foot
+            var A = new Solid(); var B = new Solid(); var C = new Solid();
+            for (int i = 0; i < 10; i++)
+            {
+                float a = i * 36 * Mathf.Deg2Rad; var q = Quaternion.Euler(0, 0, -i * 36); var m = Matrix4x4.TRS(new Vector3(Mathf.Sin(a) * .82f, .92f + Mathf.Cos(a) * .82f, -.03f), q, Vector3.one); bool big = i % 5 == 0;
+                A.Box(m, Vector3.zero, new Vector3(.43f, .15f, .17f), .03f); B.Box(m, new Vector3(0, .015f, .085f), new Vector3(big ? .3f : .22f, .085f, .045f), .016f); C.Box(m, new Vector3(0, .015f, .112f), new Vector3(big ? .2f : .12f, .018f, .01f), .003f);
+                B.Box(m, new Vector3(-.17f, .085f, 0), new Vector3(.05f, .05f, .12f), .012f); B.Box(m, new Vector3(.17f, .085f, 0), new Vector3(.05f, .05f, .12f), .012f); C.Box(m, new Vector3(0, -.078f, 0), new Vector3(.3f, .008f, .05f), .002f);
+            }
+            var f = Matrix4x4.identity; A.Box(f, new Vector3(0, .05f, -.03f), new Vector3(1.1f, .1f, .5f), .035f); B.Box(f, new Vector3(0, .115f, -.03f), new Vector3(.72f, .05f, .32f), .018f); C.Box(f, new Vector3(0, .06f, .222f), new Vector3(.5f, .014f, .01f), .002f);
+            for (int k = -1; k < 2; k += 2) { A.Box(Matrix4x4.TRS(new Vector3(k * .56f, .24f, -.03f), Quaternion.Euler(0, 0, k * 24), Vector3.one), Vector3.zero, new Vector3(.15f, .46f, .24f), .035f); B.Box(Matrix4x4.TRS(new Vector3(k * .56f, .24f, -.03f), Quaternion.Euler(0, 0, k * 24), Vector3.one), new Vector3(0, .02f, .12f), new Vector3(.08f, .3f, .04f), .014f); }
+            A.Make(t, steel); B.Make(t, plate); C.Make(t, x.light);
             var bc = go.AddComponent<BoxCollider>(); bc.center = new Vector3(0, .92f, 0); bc.size = new Vector3(1.75f, 1.75f, .2f); go.transform.localScale = Vector3.one * .01f; return x;
         }
         public void Pulse() { pulse = 1; }
@@ -235,9 +274,9 @@ namespace TorchTag
             if (dead) { deadT += dt * 2.4f; transform.localScale = new Vector3(1 - deadT, 1 + deadT * .4f, 1) * Mathf.Max(.01f, 1 - deadT); if (deadT >= 1) Destroy(gameObject); return; }
             open = Mathf.MoveTowards(open, 1, dt * 1.3f); float s = 1 - Mathf.Pow(1 - open, 3); transform.localScale = Vector3.one * Mathf.Max(.01f, s); hurt = Mathf.Max(0, hurt - dt * 5); pulse = Mathf.Max(0, pulse - dt * 1.6f);
             rift.SetFloat(OpenId, (.9f + .05f * Mathf.Sin(Time.time * 2.3f)) * s + pulse * .1f); rift.SetFloat(HurtId, hurt * .8f); rift.SetFloat(SpinId, 1 + (1 - hp / max) * 2.5f + pulse * 3);
-            light.SetColor("_C1", Color.Lerp(new Color(1f, .4f, .15f), Color.white, hurt));
+            light.SetColor("_TintColor", Color.Lerp(new Color(1f, .42f, .14f, .8f), Color.white, hurt) * (.8f + .2f * Mathf.Sin(Time.time * 5) + pulse * .6f));
         }
-        void OnDestroy() { if (rift) Destroy(rift); if (light) Destroy(light); }
+        void OnDestroy() { if (rift) Destroy(rift); if (light) Destroy(light); foreach (var f in GetComponentsInChildren<MeshFilter>(true)) if (f.sharedMesh && f.sharedMesh.name == "solid") Destroy(f.sharedMesh); }
     }
 
     // a data core: you have to walk to it
