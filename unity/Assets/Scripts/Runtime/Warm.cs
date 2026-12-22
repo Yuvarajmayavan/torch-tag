@@ -52,6 +52,8 @@ namespace TorchTag
             Job("mission", () => { var a = Gate.Make(g, At + Vector3.left, 100); a.transform.localScale = Vector3.one; now.Add(a.gameObject); var b = Core.Make(g, At + Vector3.right); now.Add(b.gameObject); var c = Circle.Make(g, At); now.Add(c.gameObject); var d = EnergyDrink.Make(g, At + Vector3.up * 1.5f); now.Add(d.gameObject); });
             Job("people", () => { var h = New("RoomWars/Holo", Texture2D.whiteTexture); if (h) { h.SetFloat("_Show", 1); Bit(PrimitiveType.Cube, h, new Vector3(-.5f, 1, 0), .5f, 0, false); } var o = New("RoomWars/Outline", Texture2D.whiteTexture); if (o) Bit(PrimitiveType.Quad, o, new Vector3(.5f, 1, 0), .5f, 0, false); });
 
+            Job("person finder", () => { if (Settings.CameraLock && g.People && g.People.Eyes) g.People.Eyes.Ready(); });
+
             for (int i = 0; i < jobs.Count; i++)
             {
                 Try(jobs[i].Key, jobs[i].Value); yield return null; Try(jobs[i].Key, Draw); yield return null; Try(jobs[i].Key, Clear); Part = (i + 1f) / jobs.Count;

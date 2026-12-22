@@ -87,6 +87,8 @@ namespace TorchTag
 
         void OnDestroy() { stop = true; go.Set(); if (converting) { conv.Dispose(); converting = false; } }
 
+        // loads the finder before the first fight (while the app starts), so the first look costs no picture
+        public void Ready() { if (th == null && !Broken && cam && !Application.isEditor) Begin(); }
         void Begin()
         {
             var ta = Resources.Load<TextAsset>("people");
