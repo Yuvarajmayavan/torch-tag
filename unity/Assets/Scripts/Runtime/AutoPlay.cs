@@ -19,12 +19,12 @@ namespace TorchTag
         void Say(string s) { report.Add(s); Debug.Log("[PlayTest] " + s); }
         IEnumerator Start()
         {
-            g = FindObjectOfType<Game>(); PlayerPrefs.DeleteAll(); PlayerPrefs.SetInt("tt-profile", 1); rt = new RenderTexture(1800, 810, 24) { antiAliasing = 4 };
+            g = FindObjectOfType<Game>(); PlayerPrefs.DeleteAll(); PlayerPrefs.SetInt("tt-profile", 1); PlayerPrefs.SetInt("rw-intro", 1); rt = new RenderTexture(1800, 810, 24) { antiAliasing = 4 };
             for (int i = 0; i < 150 && g.CheckState != "Menu"; i++) yield return null; Say("start: " + g.CheckState);
             var cv = g.Hud.CheckCanvas; ui = new GameObject("uiCam").AddComponent<Camera>(); ui.enabled = false; ui.targetTexture = rt; ui.orthographic = true; ui.clearFlags = CameraClearFlags.Depth; ui.cullingMask = 1 << 5; ui.nearClipPlane = .1f; ui.farClipPlane = 50; ui.transform.position = Vector3.down * 500; cv.renderMode = RenderMode.ScreenSpaceCamera; cv.worldCamera = ui; cv.planeDistance = 10;
             Room(); yield return Wait(20); Shot("play_menu");
             var tr = g.cam.transform; tr.position = new Vector3(0, 1.5f, 0);
-            yield return Guns(); yield return Close();
+            yield return Opening(); yield return Guns(); yield return Close();
             for (int m = 0; m < Story.All.Length; m++) { cheat = false; yield return Mission(m); if (Story.Stars(m) == 0) { cheat = true; yield return Mission(m); } if (Story.Stars(m) == 0) { Say("MISSION " + (m + 1) + " NOT WON"); ok = false; } }
             Say("story finished: " + Story.Finished + ", stars " + Story.Total + ", level " + Progress.Level);
             yield return Survival();
@@ -77,6 +77,12 @@ namespace TorchTag
             Say("guns: two rounds of " + n + ", worst part " + (worst * 1000).ToString("0.0") + " mm out of place"); if (worst > .002f) ok = false; g.Hud.Show("hero"); yield return Wait(25); Shot("play_hero"); g.Hud.Show("menu"); yield return Wait(10);
         }
         // robots at every distance, all around, also right in front of the lens: what is in the crosshair has to be hit
+        // the opening scene: a picture of every cut, then home again
+        IEnumerator Opening()
+        {
+            bool end = false; Intro.Play(g, () => { g.ToMenu(); if (g.Stage) g.Stage.Arrive(); end = true; }); for (int k = 0; k < 6; k++) { for (int i = 0; i < 400 && Intro.CheckAt < k; i++) yield return null; yield return Wait(28); Shot("intro_" + k); Intro.CheckNext(); yield return null; }
+            for (int i = 0; i < 400 && !Intro.CheckTitle; i++) yield return null; Shot("intro_title"); for (int i = 0; i < 600 && !end; i++) yield return null; yield return Wait(4); Shot("intro_arrive"); yield return Wait(60); Say("opening scene: " + (end ? "played, home is " + g.CheckState : "DID NOT END")); if (!end) ok = false;
+        }
         IEnumerator Close()
         {
             Loadout.SetGun(0, "rifle"); g.StartRun(true); yield return Wait(4); if (g.CheckState == "Scan") g.floor.CheckFloor(0); yield return Wait(2); foreach (var x in g.Enemies) x.Destroy(); g.Enemies.Clear(); int hit = 0, all = 0, side = 0, sideAll = 0; string bad = ""; var eye = new Vector3(0, 1.5f, 0); g.cam.transform.position = eye;

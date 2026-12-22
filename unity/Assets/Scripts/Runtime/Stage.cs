@@ -12,7 +12,7 @@ namespace TorchTag
 
     public class Stage : MonoBehaviour
     {
-        public class Person { public string key, name, fighter, gun; public int skin; public FacePic face; public bool me, ready, host; public Color team = Color.white; public int level; }
+        public class Person { public string key, name, fighter, gun; public int skin; public FacePic face; public bool me, ready, host, still; public Color team = Color.white; public int level; }
         class Spot { public Person p; public Fighter f; public string shows; public Vector3 at, from; public float yaw, t; public bool gone; }
         Game g; Camera cam; Transform rig; Material back; readonly List<Spot> spots = new List<Spot>(); Light key; Transform glare; Material glareM, dustM; ParticleSystem dust; public bool On { get; private set; } public StageView View { get; private set; } = StageView.Home;
         Vector3 cp, cl, cpV, clV; float blur, dim, side, sideV; Vector2 par, parBase; float now, turn, turnV; int finger = -1; Vector2 last; float dragged; public Action<string> OnTap;
@@ -68,9 +68,9 @@ namespace TorchTag
             for (int i = spots.Count - 1; i >= 0; i--) if (spots[i].gone) { Kill(spots[i].f ? spots[i].f.gameObject : null); spots.RemoveAt(i); }
             int side = 1; foreach (var p in list)
             {
-                Spot s = null; foreach (var q in spots) if (q.p.key == p.key) s = q; bool fresh = s == null; if (fresh) { s = new Spot(); spots.Add(s); } s.p = p; int at = p.me ? 0 : Mathf.Min(side++, Line.Length - 1); s.at = Line[at]; s.yaw = 180 - s.at.x * 9;
+                Spot s = null; foreach (var q in spots) if (q.p.key == p.key) s = q; bool fresh = s == null; if (fresh) { s = new Spot(); spots.Add(s); } s.p = p; int at = p.me ? 0 : Mathf.Min(side++, Line.Length - 1); s.at = p.still ? new Vector3(-1.38f + (side - 2) * .92f, 0, (side == 3 || side == 4 ? 0 : .35f)) : Line[at]; s.yaw = 180 - s.at.x * 9;
                 string look = LookOf(p); if (s.shows != look) { Dress(s, p); s.shows = look; }
-                if (fresh) { s.t = p.me || !Application.isPlaying ? 1 : 0; s.from = s.at + new Vector3(s.at.x >= 0 ? .9f : -.9f, 0, 2.2f); if (s.t < 1 && s.f) { s.f.Play("run", 0); } }
+                if (fresh) { s.t = p.me || p.still || !Application.isPlaying ? 1 : 0; s.from = s.at + new Vector3(s.at.x >= 0 ? .9f : -.9f, 0, 2.2f); if (s.t < 1 && s.f) { s.f.Play("run", 0); } }
             }
             Place(true);
         }
@@ -92,10 +92,13 @@ namespace TorchTag
         int emoteAt; public string NextEmote(string fighter) { var a = FighterData.Female(fighter) ? EmotesF : Emotes; return a[emoteAt++ % a.Length]; }
 
         /* ---------- views ---------- */
+        // the opening scene moves the camera itself, and may show one person alone in the middle
+        public bool Free; public string Only; Vector3 fp, fl; float fb, fd; public void Aim(Vector3 p, Vector3 l, float soft, float dark) { fp = p; fl = l; fb = soft; fd = dark; }
+        public Fighter Of(string key) { foreach (var s in spots) if (s.p.key == key) return s.f; return null; }
         public void Look(StageView v, bool snap = false) { View = v; if (snap) Place(true); }
         void Want(out Vector3 p, out Vector3 l, out float bl, out float dk, out float sx)
         {
-            p = HomeCam; l = HomeLook; bl = 0; dk = 0; sx = 0; switch (View)
+            p = HomeCam; l = HomeLook; bl = 0; dk = 0; sx = 0; if (Free) { p = fp; l = fl; bl = fb; dk = fd; return; } switch (View)
             {
                 case StageView.Hero: p = new Vector3(.62f, 1.30f, -2.9f); l = new Vector3(.62f, 1.08f, 0); bl = .5f; dk = .18f; break;
                 case StageView.Face: p = new Vector3(.40f, 1.66f, -1.36f); l = new Vector3(.40f, 1.60f, 0); bl = .9f; dk = .3f; break;
@@ -109,7 +112,7 @@ namespace TorchTag
         }
         void Place(bool snap)
         {
-            Want(out var p, out var l, out float bl, out float dk, out float _); float dt = snap ? 1 : Time.unscaledDeltaTime; if (snap || !Application.isPlaying) { cp = p; cl = l; blur = bl; dim = dk; } else { slow = Mathf.Max(0, slow - dt); float st = slow > 0 ? .78f : .32f; cp = Vector3.SmoothDamp(cp, p, ref cpV, st, 99, dt); cl = Vector3.SmoothDamp(cl, l, ref clV, st, 99, dt); blur = Mathf.MoveTowards(blur, bl, dt * (slow > 0 ? .55f : 2.6f)); dim = Mathf.MoveTowards(dim, dk, dt * 1.8f); }
+            Want(out var p, out var l, out float bl, out float dk, out float _); float dt = snap ? 1 : Time.unscaledDeltaTime; if (snap || Free || !Application.isPlaying) { cp = p; cl = l; blur = bl; dim = dk; } else { slow = Mathf.Max(0, slow - dt); float st = slow > 0 ? .78f : .32f; cp = Vector3.SmoothDamp(cp, p, ref cpV, st, 99, dt); cl = Vector3.SmoothDamp(cl, l, ref clV, st, 99, dt); blur = Mathf.MoveTowards(blur, bl, dt * (slow > 0 ? .55f : 2.6f)); dim = Mathf.MoveTowards(dim, dk, dt * 1.8f); }
             var q = Quaternion.LookRotation(cl - cp); var eye = cp + q * new Vector3(par.x * .13f, par.y * .06f, 0); q = Quaternion.LookRotation(cl - eye); var iq = Quaternion.Inverse(q); rig.localRotation = iq; rig.localPosition = -(iq * eye); if (back) { back.SetFloat("_Blur", blur); back.SetFloat("_Dim", dim); }
         }
         public void Show(bool on)
@@ -122,9 +125,9 @@ namespace TorchTag
             if (!On) return; now += dt; Tilt(dt); Drag(dt); bool people = View != StageView.Guns && View != StageView.Plain; float live = 1;
             foreach (var s in spots)
             {
-                if (!s.f) continue; if (s.f.gameObject.activeSelf != people) s.f.gameObject.SetActive(people); if (!people) continue;
+                if (!s.f) continue; bool here = Free ? Only == null || Only == s.p.key : people; if (s.f.gameObject.activeSelf != here) s.f.gameObject.SetActive(here); if (!here) continue;
                 if (s.t < 1) { s.t = Mathf.Min(1, s.t + dt / 1.05f); float k = s.t; var a = s.from; var b = s.at; s.f.transform.localPosition = Vector3.Lerp(a, b, k * (2 - k) * .5f + k * .5f); var d = b - a; s.f.transform.localRotation = Quaternion.Slerp(Quaternion.LookRotation(new Vector3(d.x, 0, d.z)), Quaternion.Euler(0, s.yaw, 0), Mathf.Clamp01(k * 3 - 2)); if (s.t >= 1) { s.f.Emote(FighterData.Female(s.f.Id) ? "fWave" : "wave", false); s.f.Mood = .8f; moodT = 3; } }
-                else { s.f.transform.localPosition = s.at; s.f.transform.localRotation = Quaternion.Euler(0, s.yaw + (s.p.me ? turn : 0), 0); }
+                else { bool alone = Free && Only != null; s.f.transform.localPosition = alone ? Vector3.zero : s.at; s.f.transform.localRotation = Quaternion.Euler(0, alone ? 180 : s.yaw + (s.p.me ? turn : 0), 0); }
                 s.f.Tick(dt * live); var up = rig.up; s.f.Floor(up, Vector3.Dot(up, rig.position), blur > .3f ? 0 : .34f, blur > .3f ? 0 : .5f);
                 // the lights are fixed to the room, not to the phone
                 s.f.Light(rig.rotation * KeyDir, KeyC, rig.rotation * SunDir, SunC, rig.rotation * FillDir, FillC, SkyC, GroundC);

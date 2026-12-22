@@ -117,7 +117,7 @@ namespace TorchTag
             Hud.ShowLoading(1);
             yield return null;
             ToMenu(); if (Stage) Stage.Arrive();
-            if (!Hud.HasProfile) Hud.ShowProfile();
+            if (!Hud.HasProfile) Hud.ShowProfile(); else if (!Intro.Seen) Intro.Play(this, () => { ToMenu(); if (Stage) Stage.Arrive(); });
             if (ARSession.state == ARSessionState.NeedsInstall) yield return ARSession.Install();
             if (ARSession.state == ARSessionState.Unsupported && !Application.isEditor)
                 Hud.Message("This phone does not support Google AR (ARCore). The game needs it to place robots in your room.");
@@ -143,7 +143,7 @@ namespace TorchTag
         }
         void ShowHome(bool show)
         {
-            if (Stage) Stage.Show(show); ViewSync.Home = show; if (!viewCam) return;
+            if (Stage) Stage.Show(show); ViewSync.Home = show; if (Weapon) Weapon.Hide(show && !(Hud && !Hud.CoversGun)); if (!viewCam) return;
             // at home the gun camera paints the whole screen itself, so nothing behind it can ever show through
             viewCam.clearFlags = show ? CameraClearFlags.SolidColor : CameraClearFlags.Depth; viewCam.backgroundColor = new Color(.05f, .06f, .1f, 1); viewCam.farClipPlane = show ? 90 : 4;
         }

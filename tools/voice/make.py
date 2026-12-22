@@ -8,7 +8,7 @@ from scipy.ndimage import maximum_filter1d,uniform_filter1d
 H=os.path.dirname(os.path.abspath(__file__)); R=H+'/../../unity/Assets/'; OUT=R+'Resources/Voice/'; TTS=os.environ.get('TTS','/tmp/tts/'); ASR=os.environ.get('ASR','/tmp/asr/sherpa-onnx-whisper-base.en/')
 SR=24000
 def lines():
-    L=[]; s=open(R+'Scripts/Runtime/Story.cs',encoding='utf8').read()
+    L=[]; s=''.join(open(R+f'Scripts/Runtime/{f}.cs',encoding='utf8').read() for f in ('Story','Intro'))
     for m in re.finditer(r'(?<![A-Za-z])([KMAVO])\("((?:[^"\\]|\\.)*)"\)',s): L.append(('KMAVO'.index(m[1]),m[2]))
     v=open(R+'Scripts/Runtime/Voice.cs',encoding='utf8').read()
     for m in re.finditer(r'(?<![A-Za-z])L\((\d), ((?:"(?:[^"\\]|\\.)*"(?:, )?)+)\)',v):

@@ -422,6 +422,8 @@ namespace TorchTag
             Cur = i; reloadT = 0; cool = .25f; swapT = instant ? 0 : 1; boltT = pumpT = -1; slideKick = 0; Still(G);
             if (!instant) Sfx.I.Play("draw", .8f);
         }
+        // the gun in front of the lens is never seen on the stage (results, menus); the armory shows it
+        public void Hide(bool on) { if (guns.Count == 0) return; var r = root; if (r.localScale.x > .5f == !on) return; r.localScale = on ? Vector3.one * .0001f : Vector3.one; }
         // put away while the floor is scanned, so nothing covers the view; comes back with the draw move
         public void Stow(bool on) { if (guns.Count == 0) return; if (on) G.holder.gameObject.SetActive(false); else Select(Cur, false); }
         // the two guns you carry (Loadout). Slot = the one in your hands

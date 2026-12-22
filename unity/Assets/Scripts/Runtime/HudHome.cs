@@ -117,6 +117,7 @@ namespace TorchTag
             brText = Label(b.transform, "", 29, new Color(1, 1, 1, .92f), new Vector2(.5f, 1), new Vector2(0, -346), new Vector2(540, 150), TextAnchor.UpperLeft, true);
             var gl = Glass(b.transform, new Vector2(.5f, 1), new Vector2(0, -478), new Vector2(556, 92), new Color(1, 1, 1, .07f)); brGoalIco = Pic(gl.transform, Icon(Ico.Bot), Sun, new Vector2(0, .5f), new Vector2(54, 0), 54); brGoal = Label(gl.transform, "", 27, Color.white, new Vector2(0, .5f), new Vector2(324, 0), new Vector2(440, 80), TextAnchor.MiddleLeft, true);
             Pic(b.transform, Icon(Ico.Trophy), Sun, new Vector2(.5f, 1), new Vector2(-232, -566), 42); brXp = Label(b.transform, "", 27, Color.white, new Vector2(.5f, 1), new Vector2(-105, -566), new Vector2(200, 40), TextAnchor.MiddleLeft, true); Pic(b.transform, Icon(Ico.Coin), Coin, new Vector2(.5f, 1), new Vector2(36, -566), 42); brCoin = Label(b.transform, "", 27, Color.white, new Vector2(.5f, 1), new Vector2(166, -566), new Vector2(200, 40), TextAnchor.MiddleLeft, true);
+            Btn(t, "WATCH THE OPENING", new Vector2(0, 0), new Vector2(280, 74), new Vector2(380, 76), () => Intro.Play(g, () => { g.HomeQuiet(); Show("story"); })).fontSize = 23;
             brGo = Btn(b.transform, "DEPLOY", new Vector2(.5f, 0), new Vector2(0, 104), new Vector2(556, 134), () => g.StartStory(pick), true); brGo.fontSize = 60; storyMap.SetActive(false);
 
             /* mission result */

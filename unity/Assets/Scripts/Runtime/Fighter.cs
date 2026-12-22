@@ -47,7 +47,7 @@ namespace TorchTag
             var m = Move.Get(name); if (m == null) return; if (soft > 0) { Array.Copy(pose, from, pose.Length); fromHip = hip; fade = 0; fadeLen = soft; } else fade = 1; backTo = 1e9f; move = m; t = again ? UnityEngine.Random.value * m.Length * .5f : 0; loop = again; onEnd = end; map = new int[m.nb]; for (int i = 0; i < m.nb; i++) map[i] = D.B(m.bone[i]); Now = name;
         }
         public string Now { get; private set; }
-        public void Idle(float soft = .45f) { Play(idleMove, soft); }
+        public void Idle(float soft = .45f) { away = false; Play(idleMove, soft); }
         // one emote, then back to standing. The gun goes to the back while both hands are busy
         public void Emote(string name, bool gunAway = true) { away = gunAway; float len = Mathf.Min(Move.Get(name)?.Length ?? 0, 9); Play(name, .3f, false, () => { away = false; Idle(); }); backTo = len; }
         public bool Emoting => !loop; bool away;
