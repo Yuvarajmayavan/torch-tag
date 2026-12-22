@@ -101,10 +101,10 @@ namespace TorchTag
         // 0.5 home screen, laid out like a top shooter's lobby: a top bar (profile, logo, settings), the gun turning
         // slowly in the middle of a dark showroom, the weapon card on the left and the mode picker with one big
         // PLAY button on the right.
-        Text menuType, menuCount, playSub; readonly Image[] modeTab = new Image[3]; readonly Text[] modeTxt = new Text[3];
+        Text menuType, menuCount, playSub; readonly Image[] modeTab = new Image[4]; readonly Text[] modeTxt = new Text[4];
         int mode;
-        static readonly string[] ModeNames = { "SOLO", "MULTIPLAYER", "TRAINING" };
-        static readonly string[] ModeSubs = { "ROBOT WAVES IN YOUR ROOM", "FRIENDS ON THE SAME WI-FI", "PRACTISE WITH NO RISK" };
+        static readonly string[] ModeNames = { "SOLO", "MULTIPLAYER", "TRAINING", "SQUAD VS ROBOTS" };
+        static readonly string[] ModeSubs = { "ROBOT WAVES IN YOUR ROOM", "FRIENDS ON THE SAME WI-FI", "PRACTISE WITH NO RISK", "FRIENDS TEAM UP · DEFEND THE CORE" };
         void BuildMenu()
         {
             menu = Panel("menu", new Color(0, 0, 0, 0));
@@ -140,11 +140,11 @@ namespace TorchTag
             Btn(card.transform, ">", new Vector2(.5f, 0), new Vector2(125, 55), new Vector2(150, 74), () => { g.Weapon.PreviewStep(1); RefreshMenu(); }).fontSize = 40;
 
             // mode picker and PLAY, right
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < 4; i++)
             {
                 int k = i;
                 var tab = Img(menu.transform, "mode", TT.SWhite, new Color(.02f, .04f, .06f, .6f), new Vector2(1, 0), new Vector2(1, 0), new Vector2(-470 + i * 0, 0), new Vector2(560, 74));
-                tab.rectTransform.anchoredPosition = new Vector2(-330, 420 - i * 84);
+                tab.rectTransform.anchoredPosition = new Vector2(-330, 500 - i * 84);
                 tab.raycastTarget = true; tab.gameObject.AddComponent<Pop>();
                 var b = tab.gameObject.AddComponent<Button>(); b.targetGraphic = tab;
                 b.onClick.AddListener(() => { mode = k; Sfx.I.Play("tap", .8f); TT.Vibrate(10); RefreshMenu(); });
@@ -153,7 +153,10 @@ namespace TorchTag
             }
             var playT = Btn(menu.transform, "PLAY", new Vector2(1, 0), new Vector2(-330, 120), new Vector2(560, 150), () =>
             {
-                if (mode == 1) g.OpenMultiplayer(); else g.StartRun(mode == 2);
+                // squad vs robots is a multiplayer match: the host's room starts in that mode (joiners get the host's mode)
+                if (mode == 3) { PlayerPrefs.SetInt("tt-mpmode", 2); g.OpenMultiplayer(); }
+                else if (mode == 1) { if (PlayerPrefs.GetInt("tt-mpmode", 0) == 2) PlayerPrefs.SetInt("tt-mpmode", 0); g.OpenMultiplayer(); }
+                else g.StartRun(mode == 2);
             }, true);
             playT.fontSize = 72; playT.rectTransform.anchoredPosition = new Vector2(0, 14);
             playSub = Label(playT.transform.parent, "", 20, new Color(.08f, .04f, .02f, .75f), c, new Vector2(0, -42), new Vector2(520, 28), TextAnchor.MiddleCenter, true);
@@ -175,7 +178,7 @@ namespace TorchTag
             }
             int best = PlayerPrefs.GetInt("tt-best", 0);
             menuBest.text = best > 0 ? "BEST SCORE  " + TT.Commas(best) : "";
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < 4; i++)
             {
                 bool on = i == mode;
                 modeTab[i].color = on ? new Color(1, 1, 1, .92f) : new Color(.02f, .04f, .06f, .6f);
