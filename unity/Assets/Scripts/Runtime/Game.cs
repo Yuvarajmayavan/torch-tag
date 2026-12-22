@@ -113,7 +113,8 @@ namespace TorchTag
                 var chk = ARSession.CheckAvailability();
                 while (chk.MoveNext()) { Hud.ShowLoading((Time.unscaledTime - t0) / 1.6f * .6f); yield return chk.Current; }
             }
-            while (Time.unscaledTime - t0 < 1.6f) { Hud.ShowLoading((Time.unscaledTime - t0) / 1.6f); yield return null; }
+            // everything a fight can show is drawn once now, so nothing stutters the first time it appears (never waits for ever)
+            StartCoroutine(Warm.Run(this)); float t1 = Time.unscaledTime; while (Time.unscaledTime - t0 < 1.6f || !Warm.Done && Time.unscaledTime - t1 < 20) { Hud.ShowLoading(Mathf.Max(.15f, Mathf.Min((Time.unscaledTime - t0) / 1.6f, Warm.Part))); yield return null; }
             Hud.ShowLoading(1);
             yield return null;
             ToMenu(); if (Stage) Stage.Arrive();
@@ -346,7 +347,7 @@ namespace TorchTag
         /* ---------- per frame ---------- */
         void Update()
         {
-            float dt = Time.deltaTime;
+            float dt = Time.deltaTime; TT.Step("before Game");
             var cp = cam.transform.position;
             if (dt > 0) CamSpeed = Mathf.Lerp(CamSpeed, (cp - lastCamPos).magnitude / dt, Mathf.Min(1, dt * 5));
             lastCamPos = cp;
@@ -375,9 +376,9 @@ namespace TorchTag
         void TickPlay(float dt)
         {
             Vector3 eye = cam.transform.position;
-            Weapon.Tick(dt, startT <= 0);
+            Weapon.Tick(dt, startT <= 0); TT.Step("weapon");
             startT -= dt;
-            Hud.Tick(dt, this);
+            Hud.Tick(dt, this); TT.Step("hud");
 
             comboT -= dt; if (comboT <= 0 && Combo > 1) { Combo = 1; }
             // story: catch your breath. A few seconds without a hit and health comes back
@@ -386,7 +387,7 @@ namespace TorchTag
             if (startT <= 0 && !storyStand) TickDrinks(dt);
 
             // spawning
-            if (Story.On) { if (startT <= 0) Story.Tick(dt); if (state != State.Play) return; }
+            if (Story.On) { TT.Step("drinks"); if (startT <= 0) Story.Tick(dt); TT.Step("story"); if (state != State.Play) return; }
             else if (waveGap > 0)
             {
                 waveGap -= dt;
@@ -423,7 +424,7 @@ namespace TorchTag
                 }
             }
 
-            TickBolts(dt, eye);
+            TT.Step("robots"); TickBolts(dt, eye); TT.Step("bolts");
 
             // heartbeat when low
             if (Hp < 30) { heartbeatT -= dt; if (heartbeatT <= 0) { Sfx.I.Play("heartbeat", .7f); heartbeatT = .9f; } }
@@ -469,7 +470,7 @@ namespace TorchTag
         Enemy SpawnAt(RobotType t, Vector3 p, RobotAsset a, bool gate = false)
         {
             float yaw = Mathf.Atan2(cam.transform.position.x - p.x, cam.transform.position.z - p.z) * Mathf.Rad2Deg;
-            var e = new Enemy(t, a.prefab, a.clips, p, yaw, wave, this);
+            Report.Note("robot in: " + t.id); var e = new Enemy(t, a.prefab, a.clips, p, yaw, wave, this);
             Enemies.Add(e);
             Fx.I.Flash(p + Vector3.up * (t.fly ? 0 : .6f * t.scale), .2f, 1.6f * Mathf.Max(1, t.scale * .7f), new Color(.3f, .9f, 1f), .5f);
             if (!gate) Fx.I.Portal(t.fly ? p : new Vector3(p.x, floor.Y, p.z), Mathf.Max(.55f, e.Top * .45f + .25f), !t.fly, t.boss ? new Color(1f, .3f, .25f) : new Color(.3f, .9f, 1f));
@@ -518,12 +519,14 @@ namespace TorchTag
             drink = EnergyDrink.Make(this, at); Hud.Call("drink", 60);
         }
 
+        // a robot that only stands there for the warm-up picture: not in the game, no sound
+        public Enemy WarmRobot(RobotType t, Vector3 p) { var a = Asset(t.model); return a == null ? null : new Enemy(t, a.prefab, a.clips, p, 180, 1, this); }
         RobotAsset Asset(string model) { foreach (var r in robots) if (r != null && r.model == model) return r; return null; }
 
         /* ---------- combat ---------- */
         public void OnKill(Enemy e, bool weak)
         {
-            if (comboT > 0) Combo = Mathf.Min(5, Combo + 1); else Combo = 1;
+            Report.Note("robot destroyed"); if (comboT > 0) Combo = Mathf.Min(5, Combo + 1); else Combo = 1;
             comboT = 3;
             int pts = Mathf.RoundToInt(e.T.score * Combo * (weak ? 1.5f : 1));
             Score += pts;
@@ -536,6 +539,7 @@ namespace TorchTag
 
         public void DamagePlayer(float dmg, Vector3 from)
         {
+            Report.Note("you were hit");
             if (Coop != null && Coop.On) { Coop.Blast(from, dmg); return; }
             if (state != State.Play || storyStand) return;
             if (Story.On) dmg *= Story.Now.chapter == 0 ? .7f : .5f;          // more robots at once in the later chapters, so each hit counts less

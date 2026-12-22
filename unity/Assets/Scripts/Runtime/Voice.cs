@@ -13,7 +13,7 @@ namespace TorchTag
         public static uint Key(int who, string text) { uint h = 2166136261; unchecked { foreach (byte b in System.Text.Encoding.UTF8.GetBytes(who + "|" + text)) { h ^= b; h *= 16777619; } } return h; }
         AudioClip Clip(int who, string text) { uint k = Key(who, text); if (kept.TryGetValue(k, out var c)) return c; c = Resources.Load<AudioClip>("Voice/v_" + k.ToString("x8")); kept[k] = c; return c; }
         // a story line: speaks at once, returns how long it takes (0 = no recording)
-        public float Say(int who, string text) { var c = Clip(who, text); if (!c) return 0; Who = who; story = true; src.Stop(); src.clip = c; src.volume = Vol; src.Play(); return c.length; }
+        public float Say(int who, string text) { TT.Step("before voice"); var c = Clip(who, text); TT.Step("voice loaded"); if (!c) return 0; Who = who; story = true; src.Stop(); src.clip = c; src.volume = Vol; src.Play(); TT.Step("voice started"); return c.length; }
         // a short call in the fight, one of several. gap: seconds before the same kind may come again
         public Line Call(string kind, float gap)
         {

@@ -98,6 +98,7 @@ namespace TorchTag
         RawImage radioLive; RadioHead head;
         public void Radio(Line l, float len)
         {
+            Report.Note("speaker");
             var col = l.who == 4 ? Red : Sun; radioBar.color = col; radioName.color = col; radioName.text = Story.Names[l.who] + "  <size=17><color=#ffffff88>" + Story.Roles[l.who] + "</color></size>"; radioLine = l.text; radioText.text = ""; radioShown = 0; radioT = 0; radioLen = len;
             radioBox.gameObject.SetActive(true); if (!head && Application.isPlaying) head = new GameObject("radioHead").AddComponent<RadioHead>(); var tx = head ? head.Show(l.who) : null; radioLive.enabled = tx != null; radioLive.texture = tx; radioFace.enabled = false; if (tx == null) { radioLive.enabled = true; radioLive.texture = l.who == 4 || !Application.isPlaying ? FaceTex(l.who) : FaceTex(4); } if (Sfx.I) Sfx.I.Play("radio_on", .5f); if (Sfx.I && (!Voice.I || !Voice.I.Speaking)) Sfx.I.Play("radio" + Random.Range(1, 5), l.who == 4 ? .35f : .3f, l.who == 1 ? 1.32f : l.who == 4 ? .62f : l.who == 0 ? .88f : 1.04f);
         }

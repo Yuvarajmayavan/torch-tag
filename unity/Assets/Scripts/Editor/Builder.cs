@@ -62,7 +62,7 @@ namespace TorchTag.EditorTools
         public static void Check()
         {
             int code = 0;
-            Plain = true; try { Setup(); StudioCheck.Run(); } catch (Exception e) { Debug.LogError("[TorchTag] check failed: " + e); code = 1; }
+            Plain = true; try { Setup(); ShaderUtil.allowAsyncCompilation = false; if (!File.Exists("speed.txt")) StudioCheck.Run(); } catch (Exception e) { Debug.LogError("[TorchTag] check failed: " + e); code = 1; }
             PlayTest.Begin(ScenePath, code);                 // then a robot player plays the whole game; it ends the editor
         }
 
@@ -106,6 +106,7 @@ namespace TorchTag.EditorTools
             PlayerSettings.Android.renderOutsideSafeArea = true;
             PlayerSettings.Android.optimizedFramePacing = true;
             PlayerSettings.SetMobileMTRendering(BuildTargetGroup.Android, true);
+            Debug.Log("[TorchTag] clean-up of memory in small steps was " + (PlayerSettings.gcIncremental ? "on" : "OFF")); PlayerSettings.gcIncremental = true;      // never one long stop in a fight
             PlayerSettings.SetManagedStrippingLevel(BuildTargetGroup.Android, ManagedStrippingLevel.Minimal);
             PlayerSettings.gpuSkinning = true;
             PlayerSettings.Android.startInFullscreen = true;

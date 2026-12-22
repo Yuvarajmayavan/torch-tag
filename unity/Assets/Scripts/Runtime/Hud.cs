@@ -169,7 +169,7 @@ namespace TorchTag
         public void Scan(float k, string text) { scanRing.fillAmount = Mathf.Clamp01(k); scanRing.rectTransform.localRotation = Quaternion.Euler(0, 0, -Time.unscaledTime * 90); scanText.text = text; }
         void Update()
         {
-            TickFront(); TickStory(Time.unscaledDeltaTime);
+            TT.Step("before Hud"); TickFront(); TT.Step("hud front"); TickStory(Time.unscaledDeltaTime);
             float udt = Time.unscaledDeltaTime;
             TickMeta(udt);
             for (int i = fading.Count - 1; i >= 0; i--)

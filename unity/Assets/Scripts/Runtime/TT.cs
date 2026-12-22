@@ -56,6 +56,13 @@ namespace TorchTag
 
     public static class TT
     {
+        // the build check measures with this where the time goes; the app itself doesn't contain the calls
+        [System.Diagnostics.Conditional("UNITY_EDITOR")] public static void Step(string what)
+        {
+#if UNITY_EDITOR
+            if (Application.isPlaying) AutoPlay.Mark(what);
+#endif
+        }
         public static readonly WeaponStats[] Weapons =
         {
             new WeaponStats { id = "pistol",  name = "VIPER-9",     type = "PISTOL",          cls = "pistol",  model = "RW_pistol",  mag = 12, rate = .2f,   reload = 1.5f, damage = 34,  spread = .008f, kick = .7f,  range = .45f },

@@ -49,7 +49,7 @@ namespace TorchTag
         {
             if (!soundOn || !clips.TryGetValue(name, out var c)) return;
             var s = pool2d[i2 = (i2 + 1) % pool2d.Length];
-            s.pitch = pitch; s.PlayOneShot(c, vol * sfxVol);
+            TT.Step("before sound"); s.pitch = pitch; s.PlayOneShot(c, vol * sfxVol); TT.Step("sound");
         }
         // a shot: one of four takes, and the room's answer. Only one answer rings at a time (the newest), so full auto stays clear
         AudioSource tailA, tailB; int lastTake; float duck, talkK; AudioLowPassFilter muffle; float[] vol3; float Under => 1 - .3f * talkK;
@@ -74,7 +74,7 @@ namespace TorchTag
         {
             if (!soundOn || !clips.TryGetValue(name, out var c)) return;
             var s = pool3d[i3 = (i3 + 1) % pool3d.Length];
-            s.transform.position = pos; s.pitch = pitch; s.clip = c; vol3[i3] = vol * sfxVol; s.volume = vol3[i3] * (1 - .55f * talkK); s.Play();
+            TT.Step("before sound"); s.transform.position = pos; s.pitch = pitch; s.clip = c; vol3[i3] = vol * sfxVol; s.volume = vol3[i3] * (1 - .55f * talkK); s.Play(); TT.Step("sound");
         }
 
         // a sound from somewhere in the room that takes a moment to arrive

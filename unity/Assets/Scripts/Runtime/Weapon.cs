@@ -435,6 +435,7 @@ namespace TorchTag
 
         public void Reload()
         {
+            Report.Note("reload");
             if (preview || reloadT > 0 || G.ammo >= G.s.mag) return;
             // rounds left: the magazine is swapped by hand and the gun needn't be racked, so it is quicker
             reloadEmpty = G.ammo == 0; reloadLen = G.s.reload * (reloadEmpty ? 1 : .8f); reloadT = reloadLen; lastR = 0; dropped = false; boltT = pumpT = -1;
@@ -617,6 +618,7 @@ namespace TorchTag
 
         void Shoot(Gun gun)
         {
+            Report.Note("shot");
             var s = gun.s;
             gun.ammo--; cool = s.rate; Missions.Add("shots"); Report.Fired(); bloom = Mathf.Min(1, bloom + (s.auto ? .12f : .35f));
             Sfx.I.Gun(s.Snd, s.quiet);

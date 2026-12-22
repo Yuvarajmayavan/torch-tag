@@ -43,6 +43,7 @@ namespace TorchTag
 
         void Update()
         {
+            TT.Step("before People");
             Eyes.Wanted = (Playing && Settings.CameraLock) || MpWants;
             if (!Eyes.Wanted) { if (All.Count > 0) Clear(); return; }
             float dt = Time.deltaTime;

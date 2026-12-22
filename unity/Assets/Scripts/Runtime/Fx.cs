@@ -278,6 +278,12 @@ namespace TorchTag
             if (Sfx.I) { Sfx.I.PlayAt("imp_body" + Random.Range(1, 4), p, 1, Random.Range(.94f, 1.05f)); if (z == Zone.Weak) Sfx.I.PlayAt("imp_head", p, .8f); }
         }
 
+        // one of everything, so the graphics chip knows each before the fight (see Warm)
+        public void Once(Vector3 p)
+        {
+            Fireball(p, .5f, .5f); Chips(p, Vector3.up, 3, Color.gray, Color.black, .3f, .08f); Sparks(p, Vector3.up, 4, Color.white, .3f, .08f); Debris(p, 3, .3f); Smoke(p, 2, .4f, Color.gray); Flash(p, .2f, .4f, Color.white, .3f); Tracer(p, p + Vector3.right * .5f, Color.white, .03f, .3f); Wreck(p, 4, .2f, Color.gray);
+            Portal(p + Vector3.down, .6f, true, Color.cyan); Portal(p + Vector3.up * .6f, .4f, false, Color.cyan); AddMark(p + Vector3.left * .5f, Vector3.back, null, .3f, MarkKind.Plaster, null, null, false, .6f); AddMark(p + Vector3.right * .5f, Vector3.back, null, .3f, MarkKind.Person, null, null, false, .6f);
+        }
         public void Explosion(Vector3 p, float size, bool big)
         {
             for (int i = 0; i < (big ? 3 : 1); i++) Fireball(p + Random.insideUnitSphere * size * (big ? .35f : .05f), size * (big ? 2.1f : 1.9f) * Random.Range(.85f, 1.15f), Random.Range(.85f, 1.2f));
@@ -287,7 +293,7 @@ namespace TorchTag
             Sparks(p, Vector3.up, big ? 40 : 22, new Color(1, .7f, .3f), 6 * size, .07f);
             Debris(p, big ? 20 : 10, 3.5f * size);
             Smoke(p, big ? 7 : 4, size * 1.1f, new Color(.18f, .17f, .16f, .6f));
-            Sfx.I?.PlayAt(big ? "blast1" : "blastSmall", p, big ? 1 : .8f);
+            TT.Step("explosion"); Sfx.I?.PlayAt(big ? "blast1" : "blastSmall", p, big ? 1 : .8f);
         }
 
         void LateUpdate()
@@ -362,7 +368,7 @@ namespace TorchTag
         readonly List<Bit> bits = new List<Bit>(); int bi; public Material bitMat; Mesh[] bitMesh;
         public void Wreck(Vector3 p, int n, float speed, Color c)
         {
-            if (!bitMat) return;
+            if (!bitMat) return; TT.Step("before wreck");
             if (bitMesh == null)
             {
                 bitMesh = new Mesh[4];

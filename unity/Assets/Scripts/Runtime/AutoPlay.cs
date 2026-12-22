@@ -20,19 +20,23 @@ namespace TorchTag
         IEnumerator Start()
         {
             g = FindObjectOfType<Game>(); PlayerPrefs.DeleteAll(); PlayerPrefs.SetInt("tt-profile", 1); PlayerPrefs.SetInt("rw-intro", 1); rt = new RenderTexture(1800, 810, 24) { antiAliasing = 4 };
-            for (int i = 0; i < 150 && g.CheckState != "Menu"; i++) yield return null; Say("start: " + g.CheckState);
+            for (int i = 0; i < 400 && g.CheckState != "Menu"; i++) yield return null; Say("start: " + g.CheckState + ", warm-up " + (Warm.Done ? Warm.Took.ToString("0.0") + " s" : "not done") + ", still there: " + Left());
             var cv = g.Hud.CheckCanvas; ui = new GameObject("uiCam").AddComponent<Camera>(); ui.enabled = false; ui.targetTexture = rt; ui.orthographic = true; ui.clearFlags = CameraClearFlags.Depth; ui.cullingMask = 1 << 5; ui.nearClipPlane = .1f; ui.farClipPlane = 50; ui.transform.position = Vector3.down * 500; cv.renderMode = RenderMode.ScreenSpaceCamera; cv.worldCamera = ui; cv.planeDistance = 10;
             Room(); yield return Wait(20); Shot("play_menu");
             var tr = g.cam.transform; tr.position = new Vector3(0, 1.5f, 0);
+            if (File.Exists(Path.Combine(Application.dataPath, "../speed.txt"))) { Story.CheckAll(); foreach (int m in new[] { 1, 5, 1, 0 }) yield return Mission(m); Waste(); Say("speed only: " + slowN + " slow pictures, " + slowSum.ToString("0") + " s"); foreach (var e in errs) Say("ERROR x" + e.Value + " " + e.Key); File.WriteAllLines(Path.Combine(dir, "playtest.txt"), report.ToArray()); done?.Invoke(true); yield break; }
             yield return Opening(); yield return Guns(); yield return Close();
             bool quick = File.Exists(Path.Combine(Application.dataPath, "../quick.txt")); if (quick) { Story.CheckAll(); yield return Mission(1); }
             for (int m = 0; m < Story.All.Length && !quick; m++) { cheat = false; yield return Mission(m); if (Story.Stars(m) == 0) { cheat = true; yield return Mission(m); } if (Story.Stars(m) == 0) { Say("MISSION " + (m + 1) + " NOT WON"); ok = false; } }
             Say("story finished: " + Story.Finished + ", stars " + Story.Total + ", level " + Progress.Level);
             if (!quick) yield return Survival();
             yield return Squad();
+            Waste(); Say("warm-up: " + (Warm.Done ? "done" : "NOT DONE") + (Warm.Bad.Length > 0 ? ", FAILED: " + Warm.Bad : "")); if (!Warm.Done || Warm.Bad.Length > 0) ok = false;
             Say("pictures much slower than usual: " + slowN + ", together " + slowSum.ToString("0") + " s, usual " + usual.ToString("0.000") + " s"); foreach (var e in errs) { Say("ERROR x" + e.Value + " " + e.Key); if (e.Key.Contains("TorchTag.") || e.Key.StartsWith("Exception")) ok = false; }
             File.WriteAllLines(Path.Combine(dir, "playtest.txt"), report.ToArray()); Time.captureDeltaTime = 0; done?.Invoke(ok);
         }
+        // nothing of the warm-up may stay behind
+        string Left() { string l = ""; foreach (var r in FindObjectsOfType<Renderer>()) if (r.enabled && r.transform.position.x > 300 && !r.GetComponent<ParticleSystem>()) l += r.name + " "; return l.Length == 0 ? "nothing" : l; }
         IEnumerator Wait(int n) { for (int i = 0; i < n; i++) yield return null; }
 
         // a plain room, so the pictures show how things sit in it
@@ -56,11 +60,26 @@ namespace TorchTag
         // where the time of a picture goes: a list of (moment, what just ended)
         static readonly List<(double t, string n)> marks = new List<(double, string)>(); static string was = "", seen = "";
         public static void Mark(string n) => marks.Add((Time.realtimeSinceStartupAsDouble, n));
-        [DefaultExecutionOrder(-32000)] class First : MonoBehaviour { void Update() { Mark("graphics"); was = Parts(); marks.Clear(); Mark("start"); I.Slow(); } void LateUpdate() { Mark("updates"); } }
-        [DefaultExecutionOrder(32000)] class Last : MonoBehaviour { void LateUpdate() { Mark("late updates"); if (I.g && Time.frameCount % 2 == 0) seen = Seen(I.g.cam); } }
+        [DefaultExecutionOrder(-32000)] class First : MonoBehaviour { void Update() { Mark("graphics"); was = Parts(); marks.Clear(); Mark("start"); I.Slow(); mem = GC.GetTotalMemory(false); } void LateUpdate() { Mark("updates"); } }
+        [DefaultExecutionOrder(32000)] class Last : MonoBehaviour { void LateUpdate() { long d = GC.GetTotalMemory(false) - mem; if (d >= 0 && I.g && (I.g.CheckState == "Play" || I.g.CheckState == "Mp")) { memN++; memSum += d; if (d > 60000) memBig++; } Mark("late updates"); if (I.g && Time.frameCount % 2 == 0) seen = Seen(I.g.cam); } }
+        // memory the scripts throw away in a fight (it has to be cleaned up again), and how often the letters are painted anew
+        static long mem, memSum; static int memN, memBig, fontAll, fontFight; static string fontSay = "";
+        void Waste() { Say("memory used by scripts in a fight: " + (memSum / Mathf.Max(1, memN)) + " bytes a picture, big ones " + memBig + " of " + memN + "; letters painted anew " + fontFight + " times in fights, " + fontAll + " in all" + fontSay); }
         static string Parts() { var sb = new System.Text.StringBuilder(); for (int i = 1; i < marks.Count; i++) { double d = marks[i].t - marks[i - 1].t; if (d > .08) sb.Append(marks[i].n).Append(' ').Append(d.ToString("0.0")).Append(" s, "); } return sb.ToString(); }
         static string Seen(Camera c) { var pl = GeometryUtility.CalculateFrustumPlanes(c); var n = new SortedDictionary<string, int>(); foreach (var r in FindObjectsOfType<Renderer>()) { if (!r.enabled || !r.sharedMaterial || !GeometryUtility.TestPlanesAABB(pl, r.bounds)) continue; var ps = r.GetComponent<ParticleSystem>(); if (ps && ps.particleCount == 0) continue; string k = r.name + (ps ? "(" + ps.particleCount + ")" : "") + ":" + r.sharedMaterial.shader.name; n[k] = n.TryGetValue(k, out int q) ? q + 1 : 1; } var sb = new System.Text.StringBuilder(); foreach (var e in n) sb.Append(e.Key).Append(e.Value > 1 ? " x" + e.Value : "").Append(", "); return sb.ToString(); }
-        void OnEnable() { gameObject.AddComponent<First>(); gameObject.AddComponent<Last>(); Camera.onPreCull += c => Mark("before " + c.name); Camera.onPostRender += c => Mark(c.name); }
+        // a mark after every part of the engine's round
+        static void Rounds()
+        {
+            var l = UnityEngine.LowLevel.PlayerLoop.GetCurrentPlayerLoop(); if (l.subSystemList == null) return;
+            for (int i = 0; i < l.subSystemList.Length; i++)
+            {
+                var p = l.subSystemList[i]; if (p.subSystemList == null) continue; var n = new List<UnityEngine.LowLevel.PlayerLoopSystem>();
+                foreach (var s in p.subSystemList) { n.Add(s); string name = s.type != null ? s.type.Name : "part"; n.Add(new UnityEngine.LowLevel.PlayerLoopSystem { type = typeof(First), updateDelegate = () => Mark(name) }); }
+                p.subSystemList = n.ToArray(); l.subSystemList[i] = p;
+            }
+            UnityEngine.LowLevel.PlayerLoop.SetPlayerLoop(l);
+        }
+        void OnEnable() { Rounds(); Font.textureRebuilt += f => { fontAll++; if (g && (g.CheckState == "Play" || g.CheckState == "Mp")) { fontFight++; if (fontSay.Length < 600) fontSay += ", " + f.name + " " + f.material.mainTexture.width + "x" + f.material.mainTexture.height + " at " + Time.frameCount; } }; gameObject.AddComponent<First>(); gameObject.AddComponent<Last>(); Camera.onPreCull += c => Mark("before " + c.name); Camera.onPostRender += c => Mark(c.name); }
         void Slow()
         {
             double now = Time.realtimeSinceStartupAsDouble; float real = (float)(now - lastAt); lastAt = now; if (skip || !g) { skip = false; return; } if (real < Mathf.Max(.45f, usual * 4)) { usual = Mathf.Lerp(usual, real, .03f); return; }
@@ -123,7 +142,7 @@ namespace TorchTag
             string gun = g.Weapon.NameOf(g.Weapon.Cur); float t = 0; int pics = 0, reloads = 0; bool was = false, man = false, boss = false; float low = 999;
             while (t < 420 && g.CheckState == "Play")
             {
-                Play(); yield return null; t += Time.deltaTime; low = Mathf.Min(low, g.Hp); bool r = g.Weapon.Reloading; if (!boss && Story.Now.goal == Goal.Boss) foreach (var e in g.Enemies) if (e.T.boss && e.alive && !e.InWarp && Vector3.Angle(g.cam.transform.forward, e.AimPoint - g.cam.transform.position) < 5) { boss = true; Say("  boss: " + e.Top.ToString("0.0") + " m tall, eye at " + e.AimPoint.y.ToString("0.0") + " m, " + (e.Pos - g.cam.transform.position).magnitude.ToString("0.0") + " m away"); Shot("play_boss" + (m + 1)); break; } if (r && !was) reloads++; was = r;
+                Mark("other updates"); Play(); Mark("robot player"); yield return null; t += Time.deltaTime; low = Mathf.Min(low, g.Hp); bool r = g.Weapon.Reloading; if (!boss && Story.Now.goal == Goal.Boss) foreach (var e in g.Enemies) if (e.T.boss && e.alive && !e.InWarp && Vector3.Angle(g.cam.transform.forward, e.AimPoint - g.cam.transform.position) < 5) { boss = true; Say("  boss: " + e.Top.ToString("0.0") + " m tall, eye at " + e.AimPoint.y.ToString("0.0") + " m, " + (e.Pos - g.cam.transform.position).magnitude.ToString("0.0") + " m away"); Shot("play_boss" + (m + 1)); break; } if (r && !was) reloads++; was = r;
                 if (pics == 0 && t > 5.5f) { pics++; Shot("play_m" + (m + 1) + "a"); }
                 if (pics == 1 && Story.Progress01 > .35f && Near() != null) { pics++; Shot("play_m" + (m + 1) + "b"); }
                 if (!man && t > 9) { man = true; var tk = new Track { id = 900 + m, pos = g.cam.transform.position + g.cam.transform.forward * 3, dist = 3, half = .25f, tall = 1.7f }; g.Weapon.ManHit(tk, Zone.Weak, 40, tk.pos); yield return null; if (m == 1) Shot("play_person"); }

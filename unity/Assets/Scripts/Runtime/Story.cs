@@ -281,7 +281,7 @@ namespace TorchTag
         public override int Shot(float dmg, Vector3 at, Vector3 n, Ray ray, Game g)
         {
             if (dead) return 0; hp -= dmg; hurt = 1; g.Hud.DamageNumber(at, dmg, false); Fx.I.Sparks(at, n, 9, new Color(1, .55f, .25f), 3.4f, .04f); Fx.I.Flash(at, .05f, .3f, new Color(1, .5f, .2f), .09f); Sfx.I.PlayAt("metal" + UnityEngine.Random.Range(1, 4), at, .5f, .8f);
-            if (hp > 0) return 1; dead = true; deadT = 0; Fx.I.Explosion(transform.position + Vector3.up * .9f, 1.3f, true); Fx.I.Wreck(transform.position + Vector3.up * .8f, 14, 3.4f, new Color(.2f, .21f, .25f)); Sfx.I.PlayAt("powerdown", at, 1, .8f); TT.Vibrate(80); g.StoryPoints(500, "GATE CLOSED"); GetComponent<Collider>().enabled = false; return 3;
+            if (hp > 0) return 1; dead = true; Report.Note("gate closed"); deadT = 0; Fx.I.Explosion(transform.position + Vector3.up * .9f, 1.3f, true); Fx.I.Wreck(transform.position + Vector3.up * .8f, 14, 3.4f, new Color(.2f, .21f, .25f)); Sfx.I.PlayAt("powerdown", at, 1, .8f); TT.Vibrate(80); TT.Step("gate gone"); g.StoryPoints(500, "GATE CLOSED"); GetComponent<Collider>().enabled = false; TT.Step("gate points"); return 3;
         }
         void Update()
         {

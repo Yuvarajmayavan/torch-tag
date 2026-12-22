@@ -33,7 +33,7 @@ namespace TorchTag
         public void Tick(float dt)
         {
             if (!on) return; now += dt; t += dt; if (t < .038f) return; float el = Mathf.Min(t, .1f); t = 0; if (rt && !rt.IsCreated()) rt.Create();
-            if (f) { f.Tick(el); Portraits.Shoot(f, rt, new Color(.10f, .09f, .14f)); return; }
+            if (f) { TT.Step("before head"); f.Tick(el); TT.Step("head moves"); Portraits.Shoot(f, rt, new Color(.10f, .09f, .14f)); TT.Step("head picture"); return; }
             float e = 0; if (Voice.I && Voice.I.Speaking) { Voice.I.Source.GetOutputData(buf, 0); foreach (var x in buf) e += x * x; e = Mathf.Clamp01(Mathf.Sqrt(e / buf.Length) * 6); } loud = Mathf.Lerp(loud, e, e > loud ? .7f : .25f);
             var c = Portraits.Eye; var p = At + Vector3.up * 1.6f; c.transform.SetPositionAndRotation(p + Vector3.back * 1.2f, Quaternion.identity); ring.rotation = Quaternion.Euler(0, 0, now * 40); ring.localScale = Vector3.one * (.25f + .11f * loud); core.localScale = Vector3.one * (.16f + .30f * loud + .02f * Mathf.Sin(now * 3)); mr.SetColor("_TintColor", new Color(1f, .22f, .18f, .5f + .4f * loud)); mc.SetColor("_TintColor", new Color(1f, .30f, .16f, .4f + .5f * loud)); c.backgroundColor = new Color(.07f, .02f, .03f); c.targetTexture = rt; c.aspect = 1; c.Render(); c.targetTexture = null;
         }
