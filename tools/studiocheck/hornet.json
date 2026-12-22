@@ -1,0 +1,19 @@
+{
+ "v": 1,
+ "name": "Night Sting",
+ "kind": "SMG",
+ "base": "smg",
+ "pose": "rifle",
+ "size": 0.88,
+ "gripZ": -0.064,
+ "gripY": -0.06,
+ "sightY": 0.063,
+ "scope": false,
+ "sight": "holo",
+ "muzzle": "silencer",
+ "mag": "clear",
+ "under": "stubby",
+ "stock": "wire",
+ "state": "{\"gun\":\"hornet\",\"name\":\"Night Sting\",\"parts\":{\"sight\":\"holo\",\"muzzle\":\"silencer\",\"mag\":\"clear\",\"under\":\"stubby\",\"side\":\"laser\",\"stock\":\"wire\"},\"skins\":{\"body\":\"circuit\",\"furn\":\"carbon\",\"add\":\"factory\"},\"accent\":\"#2fc4b2\",\"theme\":\"sunset\"}",
+ "id": ""
+}

@@ -36,6 +36,8 @@ namespace TorchTag
         public Weapon Weapon { get; private set; }
         public Mp Mp { get; private set; }
         public Coop Coop { get; private set; }
+        public MyGuns MyGuns { get; private set; }
+        public bool InMenu => state == State.Menu || state == State.Boot;
         public Camera Cam => cam;
         public Material ShadowMat, GlowMat, ShieldMat;
         Material boltMat;
@@ -78,7 +80,7 @@ namespace TorchTag
             var armsTex = Resources.Load<Texture2D>("rw_arms");
             if (matGlove) Arms.Mat = new Material(matGlove) { mainTexture = armsTex, color = Color.white };
                         Weapon.Init(this, cam, viewRoot, guns, matAdd, matGlove);
-            Weapon.Select(PlayerPrefs.GetInt("tt-gun", 0), true);
+            Weapon.Select(Mathf.Min(PlayerPrefs.GetInt("tt-gun", 0), Weapon.Count - 1), true);      // the player's own guns join a moment later (MyGuns)
             LiveContent.I.LoadGuns(Weapon);
             Mp = gameObject.AddComponent<Mp>();
             Mp.Init(this);
@@ -86,6 +88,7 @@ namespace TorchTag
             Hud = gameObject.AddComponent<Hud>();
             Hud.Init(this, font, fontSemi);
             LiveContent.I.CheckSoon();
+            MyGuns = gameObject.AddComponent<MyGuns>(); MyGuns.Init(this);
 
             MakePoster();
             // 0.7: the painted poster already shows the squad; the 3D toon soldiers would double it (set true to bring them back)
@@ -186,7 +189,7 @@ namespace TorchTag
             Time.timeScale = 1;
             ClearArena();
             Training = training;
-            PlayerPrefs.SetInt("tt-gun", Weapon.Cur);
+            Weapon.SaveChoice();
             Weapon.SetPreview(false);
             Weapon.Select(Weapon.Cur, true);
             Weapon.RefillAll(); Weapon.ClearInput();

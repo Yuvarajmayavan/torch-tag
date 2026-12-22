@@ -20,6 +20,10 @@ namespace TorchTag
         public int burst;
         public float range = .6f, zoom = 1;
         public string Snd => string.IsNullOrEmpty(snd) ? id : snd;
+        public string from;                     // a player's own gun (Gun Studio): the built-in gun whose strength it has
+        public bool quiet;                      // silencer: small flash, soft sound
+        public string Base => string.IsNullOrEmpty(from) ? id : from;
+        public WeaponStats Copy() => (WeaponStats)MemberwiseClone();
     }
 
     // Gun model calibration, measured by the editor build script from the mesh vertices.
@@ -55,7 +59,7 @@ namespace TorchTag
             new WeaponStats { id = "pistol",  name = "VIPER-9",     type = "PISTOL",          cls = "pistol",  model = "RW_pistol",  mag = 12, rate = .2f,   reload = 1.5f, damage = 34,  spread = .008f, kick = .7f,  range = .45f },
             new WeaponStats { id = "magnum",  name = "HAMMER .44",  type = "REVOLVER",        cls = "pistol",  model = "RW_magnum",  mag = 6,  rate = .55f,  reload = 2.2f, damage = 72,  spread = .006f, kick = 1.5f, range = .6f },
             new WeaponStats { id = "smg",     name = "WASP",        type = "SMG",             cls = "smg",     model = "RW_smg",     mag = 32, rate = .068f, reload = 1.7f, damage = 13,  spread = .018f, kick = .32f, range = .35f, auto = true },
-            new WeaponStats { id = "spectre", name = "SPECTRE-SD",  type = "SILENCED SMG",    cls = "smg",     model = "RW_spectre", mag = 30, rate = .085f, reload = 1.8f, damage = 15,  spread = .014f, kick = .25f, range = .4f,  auto = true },
+            new WeaponStats { id = "spectre", quiet = true, name = "SPECTRE-SD",  type = "SILENCED SMG",    cls = "smg",     model = "RW_spectre", mag = 30, rate = .085f, reload = 1.8f, damage = 15,  spread = .014f, kick = .25f, range = .4f,  auto = true },
             new WeaponStats { id = "rifle",   name = "AR-7",        type = "ASSAULT RIFLE",   cls = "rifle",   model = "RW_rifle",   mag = 30, rate = .105f, reload = 2.0f, damage = 20,  spread = .012f, kick = .5f,  range = .7f,  auto = true },
             new WeaponStats { id = "burst",   name = "TALON-3",     type = "BURST RIFLE",     cls = "rifle",   model = "RW_burst",   mag = 24, rate = .07f,  reload = 2.0f, damage = 26,  spread = .009f, kick = .45f, range = .75f, burst = 3 },
             new WeaponStats { id = "dmr",     name = "WARDEN",      type = "MARKSMAN RIFLE",  cls = "rifle",   model = "RW_dmr",     mag = 10, rate = .32f,  reload = 2.3f, damage = 58,  spread = .003f, kick = 1.1f, range = .9f,  scope = true, zoom = 1.8f },

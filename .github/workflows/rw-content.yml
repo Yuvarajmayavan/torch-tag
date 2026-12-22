@@ -20,7 +20,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build manifest
-        run: python3 content/build_manifest.py ${{ github.run_number }} out
+        run: |
+          git clone -q --depth 1 https://github.com/Yuvarajmayavan/gun-studio /tmp/gs
+          git -C /tmp/gs log -1 --format=%ct > /tmp/gs/version.txt
+          python3 content/build_manifest.py ${{ github.run_number }} out /tmp/gs
       - name: Publish to the "content" release
         env:
           GH_TOKEN: ${{ github.token }}

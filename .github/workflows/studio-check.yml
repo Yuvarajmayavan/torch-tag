@@ -1,0 +1,66 @@
+name: Check Gun Studio guns (no APK)
+
+# Loads real Gun Studio exports in Unity, puts them in the hands and takes pictures. Runs on the studio-check branch only.
+on:
+  push:
+    branches: [studio-check]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Free disk space
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: false
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: false
+          docker-images: false
+          swap-storage: true
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/cache@v4
+        with:
+          path: unity/Library
+          key: Library-Android-${{ hashFiles('unity/Assets/**', 'unity/Packages/**', 'unity/ProjectSettings/**') }}
+          restore-keys: |
+            Library-Android-
+
+      - name: Pack Gun Studio into the app
+        run: |
+          rm -rf /tmp/gs unity/Assets/StreamingAssets/gunstudio
+          git clone -q --depth 1 https://github.com/Yuvarajmayavan/gun-studio /tmp/gs
+          mkdir -p unity/Assets/StreamingAssets/gunstudio
+          (cd /tmp/gs && cp -r index.html style.css js fonts vendor "$GITHUB_WORKSPACE/unity/Assets/StreamingAssets/gunstudio/")
+          git -C /tmp/gs log -1 --format=%ct > unity/Assets/StreamingAssets/gunstudio/version.txt
+          test -s unity/Assets/StreamingAssets/gunstudio/js/main.js && grep -q RoomWars unity/Assets/StreamingAssets/gunstudio/js/main.js
+
+      - name: Check in Unity
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: unity
+          unityVersion: 2022.3.60f1
+          targetPlatform: Android
+          buildName: TorchTag
+          buildsPath: build
+          buildMethod: TorchTag.EditorTools.Builder.Check
+          versioning: None
+          allowDirtyBuild: true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gun-studio-check
+          path: build/studio
+          if-no-files-found: warn

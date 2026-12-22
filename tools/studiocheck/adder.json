@@ -1,0 +1,19 @@
+{
+ "v": 1,
+ "name": "Adder 9",
+ "kind": "Pistol",
+ "base": "pistol",
+ "pose": "pistol",
+ "size": 0.98,
+ "gripZ": -0.053,
+ "gripY": -0.039,
+ "sightY": 0.023,
+ "scope": false,
+ "sight": "",
+ "muzzle": "",
+ "mag": "extended",
+ "under": "torchlaser",
+ "stock": "",
+ "state": "{\"gun\":\"adder\",\"name\":\"Adder 9\",\"parts\":{\"sight\":null,\"muzzle\":null,\"mag\":\"extended\",\"under\":\"torchlaser\",\"side\":null,\"stock\":null},\"skins\":{\"body\":\"gold\",\"furn\":\"factory\",\"add\":\"factory\"},\"accent\":\"#3f7ee8\",\"theme\":\"sunset\"}",
+ "id": ""
+}

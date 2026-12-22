@@ -1,0 +1,19 @@
+{
+ "v": 1,
+ "name": "Tiger 12",
+ "kind": "Shotgun",
+ "base": "shotgun",
+ "pose": "shotgun",
+ "size": 0.88,
+ "gripZ": -0.066,
+ "gripY": -0.062,
+ "sightY": 0.0645,
+ "scope": false,
+ "sight": "iron",
+ "muzzle": "comp",
+ "mag": "drum",
+ "under": "",
+ "stock": "classic",
+ "state": "{\"gun\":\"mastiff\",\"name\":\"Tiger 12\",\"parts\":{\"sight\":\"iron\",\"muzzle\":\"comp\",\"mag\":\"drum\",\"under\":null,\"side\":\"shells\",\"stock\":\"classic\"},\"skins\":{\"body\":\"tiger\",\"furn\":\"gold\",\"add\":\"factory\"},\"accent\":\"#e2503a\",\"theme\":\"sunset\"}",
+ "id": ""
+}

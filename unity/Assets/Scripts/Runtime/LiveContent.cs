@@ -43,8 +43,10 @@ namespace TorchTag
             public Balance balance;
             public SkinDef[] skins;
             public GunDef[] guns;
+            public FileRef studio;                            // a newer Gun Studio (zip), used without an app update
         }
 
+        public static string StudioDir { get; private set; }
         public static LiveContent I { get; private set; }
         public static float DrinkEvery = 37.5f;
         public static string Message = "";
@@ -92,6 +94,7 @@ namespace TorchTag
         void ApplyAll(Manifest m, bool boot)
         {
             ApplyBalance(m.balance);
+            if (Has(m.studio)) Unpack(m.studio);
             Message = m.message ?? "";
             if (!boot) return;                               // skins, guns and the poster change on the next start
             if (m.skins != null)
@@ -112,6 +115,32 @@ namespace TorchTag
             var cr = new List<string>();
             if (m.guns != null) foreach (var gd in m.guns) if (gd != null && !string.IsNullOrEmpty(gd.credit)) cr.Add(gd.credit);
             Credits = string.Join("\n", cr);
+        }
+        // Gun Studio files into their own folder; StudioActivity uses them if they are newer than the copy in the app
+        static void Unpack(FileRef z)
+        {
+            try
+            {
+                string zip = Path_(z.file), dir = Path.Combine(Dir, "studio-" + (z.sha1 ?? "x").Substring(0, Mathf.Min(8, (z.sha1 ?? "x").Length))), done = Path.Combine(dir, "ok");
+                if (!File.Exists(done))
+                {
+                    if (!File.Exists(zip)) return;
+                    if (Directory.Exists(dir)) Directory.Delete(dir, true);
+                    string full = Path.GetFullPath(dir) + Path.DirectorySeparatorChar;
+                    using (var a = System.IO.Compression.ZipFile.OpenRead(zip))
+                        foreach (var e in a.Entries)
+                        {
+                            if (e.FullName.EndsWith("/")) continue;
+                            string to = Path.GetFullPath(Path.Combine(dir, e.FullName)); if (!to.StartsWith(full)) continue;      // never outside its folder
+                            Directory.CreateDirectory(Path.GetDirectoryName(to));
+                            using (var i = e.Open()) using (var o = File.Create(to)) i.CopyTo(o);
+                        }
+                    File.WriteAllText(done, "1");
+                    foreach (var old in Directory.GetDirectories(Dir, "studio-*")) if (old != dir) Directory.Delete(old, true);
+                }
+                StudioDir = dir;
+            }
+            catch (Exception e) { Debug.Log("Room Wars: studio update: " + e.Message); }
         }
         static void ApplyBalance(Balance b)
         {
@@ -159,6 +188,7 @@ namespace TorchTag
             Directory.CreateDirectory(Dir);
             var files = new List<FileRef>();
             if (Has(m.poster)) files.Add(m.poster);
+            if (Has(m.studio)) files.Add(m.studio);
             if (m.guns != null) foreach (var gd in m.guns) if (gd != null && Has(gd.model)) files.Add(gd.model);
             int got = 0;
             foreach (var f in files)
@@ -179,7 +209,7 @@ namespace TorchTag
             }
             // every file is in: keep this pack (written last, so a half download never counts)
             File.WriteAllText(Path_("manifest.json"), text);
-            bool visual = got > 0 || Looks(m) != Looks(cur);
+            bool visual = Looks(m) != Looks(cur);
             Version = m.version;
             ApplyAll(m, false);
             NewReady = visual;

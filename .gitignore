@@ -11,3 +11,5 @@ unity/*.keystore
 *.apk
 unity/Keystore/
 unity/Keystore/
+unity/Assets/StreamingAssets/gunstudio/
+build/

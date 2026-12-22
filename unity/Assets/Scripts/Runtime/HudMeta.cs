@@ -33,7 +33,7 @@ namespace TorchTag
             missionsBadge = Label(badgeDot.transform, "", 20, Color.white, c, Vector2.zero, new Vector2(40, 40));
 
             // skins: a button on the weapon card opens a strip of swatches under the gun
-            Btn(card, "SKINS", new Vector2(.5f, 1), new Vector2(150, -40), new Vector2(130, 46), () => { skinStrip.SetActive(!skinStrip.activeSelf); RefreshSkins(); }).fontSize = 22;
+            Btn(card, "SKINS", new Vector2(.5f, 1), new Vector2(150, -40), new Vector2(130, 46), () => { skinStrip.SetActive(!skinStrip.activeSelf); RefreshSkins(); RefreshStudio(); }).fontSize = 22;
             skinStrip = new GameObject("skins", typeof(RectTransform)); skinStrip.transform.SetParent(menuT, false);
             var sr = skinStrip.GetComponent<RectTransform>(); sr.anchorMin = sr.anchorMax = new Vector2(.5f, 0); sr.anchoredPosition = new Vector2(-40, 135); sr.sizeDelta = new Vector2(Mathf.Max(900, Skins.All.Length * 104 + 40), 170);
             Img(skinStrip.transform, "bg", TT.SWhite, new Color(0, 0, 0, .55f), Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
@@ -58,11 +58,13 @@ namespace TorchTag
             }
             skinStrip.SetActive(false);
 
+            BuildStudio(menuT);
             BuildMissions();
         }
 
         void PickSkin(int i)
         {
+            if (g.Weapon.Mine(g.Weapon.Cur)) { skinName.text = "THIS GUN IS PAINTED IN GUN STUDIO: TAP EDIT"; return; }
             if (!Skins.Unlocked(i)) { Sfx.I.Play("dryfire", .6f); skinName.text = Skins.All[i].name + " UNLOCKS AT LEVEL " + Skins.All[i].level; return; }
             string id = g.Weapon.IdOf(g.Weapon.Cur);
             Skins.Set(id, i); g.Weapon.ApplySkin(id);
@@ -72,14 +74,14 @@ namespace TorchTag
         void RefreshSkins()
         {
             if (!skinStrip || g.Weapon.Count == 0) return;
-            int cur = Skins.Of(g.Weapon.IdOf(g.Weapon.Cur));
+            bool mine = g.Weapon.Mine(g.Weapon.Cur); int cur = mine ? -1 : Skins.Of(g.Weapon.IdOf(g.Weapon.Cur));
             for (int i = 0; i < skinSw.Count; i++)
             {
                 skinLock[i].SetActive(!Skins.Unlocked(i));
                 var ol = skinSw[i].GetComponent<Outline>() ?? skinSw[i].gameObject.AddComponent<Outline>();
                 ol.effectColor = i == cur ? Orange : new Color(1, 1, 1, .15f); ol.effectDistance = i == cur ? new Vector2(5, 5) : new Vector2(2, 2);
             }
-            skinName.text = Skins.All[cur].name;
+            skinName.text = mine ? "THIS GUN IS PAINTED IN GUN STUDIO: TAP EDIT" : Skins.All[cur].name;
         }
 
         void BuildMissions()
@@ -128,6 +130,7 @@ namespace TorchTag
         void RefreshMeta()
         {
             if (!coinText) return;
+            RefreshStudio();
             coinText.text = TT.Commas(Progress.Coins);
             xpFill.fillAmount = Progress.LevelK;
             int r = Missions.Ready; badgeDot.SetActive(r > 0); missionsBadge.text = r.ToString();

@@ -11,4 +11,10 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- in-app update: lets Room Wars open Android's installer for its own downloaded update -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Gun Studio inside the app (StudioActivity.java): its own screen, because a 3D web page needs hardware drawing -->
+    <application>
+        <activity android:name="com.yuvaraj.roomwars.StudioActivity" android:exported="false" android:hardwareAccelerated="true"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" android:screenOrientation="sensorLandscape" android:windowSoftInputMode="adjustPan"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection" />
+    </application>
 </manifest>

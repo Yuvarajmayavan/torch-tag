@@ -19,6 +19,9 @@ Shader "RoomWars/Gun"
         _Flash ("Muzzle light", Color) = (0,0,0,0)
         _MainTex ("Texture (live-content guns)", 2D) = "white" {}
         _UseTex ("Use texture", Float) = 0
+        _Glow ("Own light (Gun Studio)", Color) = (0,0,0,0)
+        _GlowTex ("Where it glows", 2D) = "white" {}
+        _Unit ("Metres per model unit", Float) = 1
     }
     SubShader
     {
@@ -33,14 +36,14 @@ Shader "RoomWars/Gun"
             #include "UnityCG.cginc"
             #include "Lighting.cginc"
             #include "AutoLight.cginc"
-            fixed4 _Color, _C1, _C2, _C3, _Flash; float _Skin, _Paint, _Gloss, _Metal, _CamoScale, _UseTex;
-            sampler2D _MainTex; float4 _MainTex_ST;
+            fixed4 _Color, _C1, _C2, _C3, _Flash; float _Skin, _Paint, _Gloss, _Metal, _CamoScale, _UseTex, _Unit; fixed4 _Glow;
+            sampler2D _MainTex, _GlowTex; float4 _MainTex_ST;
             struct v2f { float4 pos : SV_POSITION; float3 wn : TEXCOORD0; float3 wp : TEXCOORD1; float3 op : TEXCOORD2; float3 on : TEXCOORD3; float3 sh : TEXCOORD4; float2 uv : TEXCOORD5; };
             v2f vert (appdata_base v)
             {
                 v2f o; o.pos = UnityObjectToClipPos(v.vertex);
                 o.wp = mul(unity_ObjectToWorld, v.vertex).xyz; o.wn = UnityObjectToWorldNormal(v.normal);
-                o.op = v.vertex.xyz; o.on = v.normal; o.sh = ShadeSH9(float4(o.wn, 1));
+                o.op = v.vertex.xyz * _Unit; o.on = v.normal; o.sh = ShadeSH9(float4(o.wn, 1));
                 o.uv = TRANSFORM_TEX(v.texcoord, _MainTex);
                 return o;
             }
@@ -129,6 +132,7 @@ Shader "RoomWars/Gun"
                     bool skinned = _Paint > .5 && _Skin > .5;
                     base = skinned ? base * (.55 + .9 * dot(tx, float3(.3, .59, .11))) : base * tx;
                 }
+                if (_Glow.r + _Glow.g + _Glow.b > .01) emis += _Glow.rgb * tex2D(_GlowTex, i.uv).rgb;
                 // fine grain so flat faces don't look like plastic
                 base *= .9 + .2 * noise(i.op * 28);
                 float3 l = normalize(_WorldSpaceLightPos0.xyz);

@@ -55,6 +55,15 @@ jobs:
           restore-keys: |
             Library-Android-
 
+      - name: Pack Gun Studio into the app
+        run: |
+          rm -rf /tmp/gs unity/Assets/StreamingAssets/gunstudio
+          git clone -q --depth 1 https://github.com/Yuvarajmayavan/gun-studio /tmp/gs
+          mkdir -p unity/Assets/StreamingAssets/gunstudio
+          (cd /tmp/gs && cp -r index.html style.css js fonts vendor "$GITHUB_WORKSPACE/unity/Assets/StreamingAssets/gunstudio/")
+          git -C /tmp/gs log -1 --format=%ct > unity/Assets/StreamingAssets/gunstudio/version.txt
+          test -s unity/Assets/StreamingAssets/gunstudio/js/main.js && grep -q RoomWars unity/Assets/StreamingAssets/gunstudio/js/main.js
+
       - name: Signing key (kept in the build cache, never in the repo)
         uses: actions/cache@v4
         with:
@@ -96,6 +105,15 @@ jobs:
           androidVersionCode: ${{ github.run_number }}
           allowDirtyBuild: true
           customParameters: -ttKeyPass ${{ env.TT_KEY_PASS }}
+
+      - name: Pictures of the Gun Studio check
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gun-studio-check-${{ github.run_number }}
+          path: build/studio
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Find APK
         id: apk

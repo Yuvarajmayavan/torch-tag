@@ -15,5 +15,8 @@ APK update check ignores it). The app checks it a few seconds after it opens.
 | `poster` | file name in `files/` (JPG, about 2048×930) for the home background | next app start |
 | `guns` | `[{"replace":"rifle","name":"AK-74M","type":"ASSAULT RIFLE","model":"ak74.glb","credit":"AK-74M by FJH (CC-BY)","rot":"auto","length":0,"flip":false}]` — a `.glb` in `files/` takes the look of a built-in gun (stats stay) | next app start |
 
+Every publish also packs the newest Gun Studio (`gun-studio` repository, main branch), so new guns and parts there reach the
+app without an APK: run the workflow "Publish live content (Room Wars)" after changing Gun Studio.
+
 Built-in gun ids: pistol, magnum, smg, spectre, rifle, burst, dmr, lmg, shotgun, riot.
 Keep skins in the same order once published: a player's saved skin is stored by position.

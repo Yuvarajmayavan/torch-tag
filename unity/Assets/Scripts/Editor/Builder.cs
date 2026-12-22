@@ -43,6 +43,8 @@ namespace TorchTag.EditorTools
             try
             {
                 Setup();
+                StudioCheck.Run();                 // Gun Studio guns must load and fit before anything is released
+                EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
                 string path = Arg("-customBuildPath");
                 if (string.IsNullOrEmpty(path)) path = "Builds/Android/TorchTag.apk";
                 if (!path.EndsWith(".apk")) path = Path.Combine(path, "TorchTag.apk");
@@ -53,6 +55,14 @@ namespace TorchTag.EditorTools
                 if (rep.summary.result != BuildResult.Succeeded) code = 1;
             }
             catch (Exception e) { Debug.LogError("[TorchTag] build failed: " + e); code = 1; }
+            if (Application.isBatchMode) EditorApplication.Exit(code);
+        }
+
+        // only the Gun Studio check with its pictures, no APK (branch studio-check)
+        public static void Check()
+        {
+            int code = 0;
+            try { Setup(); StudioCheck.Run(); } catch (Exception e) { Debug.LogError("[TorchTag] check failed: " + e); code = 1; }
             if (Application.isBatchMode) EditorApplication.Exit(code);
         }
 

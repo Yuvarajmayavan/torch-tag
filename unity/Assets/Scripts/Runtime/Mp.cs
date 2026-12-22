@@ -258,7 +258,7 @@ namespace TorchTag
                 var p = ToHost(cam.position); var q = Q * cam.rotation;
                 float fy = ToHost(new Vector3(cam.position.x, g.floor.Y, cam.position.z)).y;
                 byte flags = (byte)((g.Weapon.Aim > .5f ? 1 : 0) | (Aligned ? 2 : 0) | (MeAlive ? 4 : 0) | (g.floor.Ready && !g.floor.Fallback ? 8 : 0));
-                var m = new PoseData { id = myId, t = Shown, px = p.x, py = p.y, pz = p.z, qx = q.x, qy = q.y, qz = q.z, qw = q.w, fy = fy, gun = (byte)g.Weapon.Cur, flags = flags };
+                var m = new PoseData { id = myId, t = Shown, px = p.x, py = p.y, pz = p.z, qx = q.x, qy = q.y, qz = q.z, qw = q.w, fy = fy, gun = (byte)TT.WeaponIndex(g.Weapon.Stats != null ? g.Weapon.Stats.Base : ""), flags = flags };
                 if (role == Role.Host) host.SendPose(m); else client.SendPose(m);
             }
 

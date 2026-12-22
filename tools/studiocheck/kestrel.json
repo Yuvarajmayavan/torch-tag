@@ -1,0 +1,19 @@
+{
+ "v": 1,
+ "name": "Kestrel 7",
+ "kind": "Assault rifle",
+ "base": "rifle",
+ "pose": "rifle",
+ "size": 0.85,
+ "gripZ": -0.067,
+ "gripY": -0.064,
+ "sightY": 0.062,
+ "scope": false,
+ "sight": "reddot",
+ "muzzle": "birdcage",
+ "mag": "standard",
+ "under": "angled",
+ "stock": "tactical",
+ "state": "{\"gun\":\"kestrel\",\"name\":\"Kestrel 7\",\"parts\":{\"sight\":\"reddot\",\"muzzle\":\"birdcage\",\"mag\":\"standard\",\"under\":\"angled\",\"side\":null,\"stock\":\"tactical\"},\"skins\":{\"body\":\"kolam\",\"furn\":\"factory\",\"add\":\"factory\"},\"accent\":\"#f0a326\",\"theme\":\"sunset\"}",
+ "id": ""
+}
