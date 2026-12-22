@@ -189,7 +189,8 @@ namespace TorchTag
         }
         // their own light, and no shadows: switching shadows off for one small picture would make the whole game wait for the graphics chip
         public static void Lit(Fighter f) { f.Skin.receiveShadows = false; f.Skin.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; f.Light(new Vector3(-.5f, .55f, .75f).normalized, new Color(1.02f, .94f, .86f), new Vector3(.8f, .35f, -.6f).normalized, new Color(1.1f, .5f, .24f), new Vector3(.9f, .1f, .5f).normalized, new Color(.16f, .24f, .42f), new Color(.38f, .36f, .44f), new Color(.28f, .2f, .18f)); }
-        public static void Shoot(Fighter f, RenderTexture rt, Color bg) { var c = Eye; var h = f.HeadAt - f.transform.up * .045f; c.transform.position = h + f.transform.rotation * new Vector3(-.16f, .02f, 1.16f); c.transform.rotation = Quaternion.LookRotation(h - c.transform.position); c.backgroundColor = bg; c.targetTexture = rt; c.aspect = 1; c.Render(); c.targetTexture = null; }
+        public static readonly Vector3 From = new Vector3(-.16f, .02f, 1.16f); public static Vector3 HeadOf(Fighter f) => f.HeadAt - f.transform.up * .045f;
+        public static void Shoot(Fighter f, RenderTexture rt, Color bg) { var c = Eye; var h = HeadOf(f); c.transform.position = h + f.transform.rotation * From; c.transform.rotation = Quaternion.LookRotation(h - c.transform.position); c.backgroundColor = bg; c.targetTexture = rt; c.aspect = 1; c.Render(); c.targetTexture = null; }
         public static void Clear() { foreach (var r in done.Values) if (r) r.Release(); done.Clear(); }
     }
 }

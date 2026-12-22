@@ -9,6 +9,11 @@ namespace TorchTag
     {
         class Man { public Fighter f; public int face; } readonly Dictionary<string, Man> men = new Dictionary<string, Man>(); RenderTexture rt; Fighter f; float t, now; bool on; Transform ring, core; Material mr, mc; readonly float[] buf = new float[256]; float loud;
         static readonly Vector3 At = new Vector3(0, -950, 0);
+        // a camera of its own, switched on for one picture at a time: it is drawn together with the game's other pictures.
+        // (Drawing it by hand in the middle of the game's work made everything wait for the graphics, 25 times a second)
+        Camera eye; int drawAt = -1; Camera Own { get { if (!eye) { eye = new GameObject("radio camera").AddComponent<Camera>(); eye.transform.SetParent(transform, false); eye.CopyFrom(Portraits.Eye); eye.enabled = false; eye.depth = -60; } return eye; } }
+        void Draw(Vector3 from, Vector3 to, Color bg) { var c = Own; c.transform.position = from; c.transform.rotation = Quaternion.LookRotation(to - from); c.backgroundColor = bg; if (c.targetTexture != rt) c.targetTexture = rt; c.aspect = 1; c.enabled = true; drawAt = Time.frameCount; }
+        void LateUpdate() { if (eye && eye.enabled && Time.frameCount > drawAt) eye.enabled = false; }
         // makes a person ready before they are needed, so nothing stutters when they start to speak
         public Fighter Ready(int w)
         {
@@ -33,10 +38,10 @@ namespace TorchTag
         public void Tick(float dt)
         {
             if (!on) return; now += dt; t += dt; if (t < .038f) return; float el = Mathf.Min(t, .1f); t = 0; if (rt && !rt.IsCreated()) rt.Create();
-            if (f) { TT.Step("before head"); f.Tick(el); TT.Step("head moves"); Portraits.Shoot(f, rt, new Color(.10f, .09f, .14f)); TT.Step("head picture"); return; }
+            if (f) { TT.Step("before head"); f.Tick(el); TT.Step("head moves"); var h = Portraits.HeadOf(f); Draw(h + f.transform.rotation * Portraits.From, h, new Color(.10f, .09f, .14f)); TT.Step("head picture"); return; }
             float e = 0; if (Voice.I && Voice.I.Speaking) { Voice.I.Source.GetOutputData(buf, 0); foreach (var x in buf) e += x * x; e = Mathf.Clamp01(Mathf.Sqrt(e / buf.Length) * 6); } loud = Mathf.Lerp(loud, e, e > loud ? .7f : .25f);
-            var c = Portraits.Eye; var p = At + Vector3.up * 1.6f; c.transform.SetPositionAndRotation(p + Vector3.back * 1.2f, Quaternion.identity); ring.rotation = Quaternion.Euler(0, 0, now * 40); ring.localScale = Vector3.one * (.25f + .11f * loud); core.localScale = Vector3.one * (.16f + .30f * loud + .02f * Mathf.Sin(now * 3)); mr.SetColor("_TintColor", new Color(1f, .22f, .18f, .5f + .4f * loud)); mc.SetColor("_TintColor", new Color(1f, .30f, .16f, .4f + .5f * loud)); c.backgroundColor = new Color(.07f, .02f, .03f); c.targetTexture = rt; c.aspect = 1; c.Render(); c.targetTexture = null;
+            var p = At + Vector3.up * 1.6f; ring.rotation = Quaternion.Euler(0, 0, now * 40); ring.localScale = Vector3.one * (.25f + .11f * loud); core.localScale = Vector3.one * (.16f + .30f * loud + .02f * Mathf.Sin(now * 3)); mr.SetColor("_TintColor", new Color(1f, .22f, .18f, .5f + .4f * loud)); mc.SetColor("_TintColor", new Color(1f, .30f, .16f, .4f + .5f * loud)); Draw(p + Vector3.back * 1.2f, p, new Color(.07f, .02f, .03f));
         }
-        void OnDestroy() { if (rt) rt.Release(); }
+        void OnDestroy() { if (eye) eye.targetTexture = null; if (rt) rt.Release(); }
     }
 }
