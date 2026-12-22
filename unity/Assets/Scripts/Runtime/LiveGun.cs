@@ -102,7 +102,7 @@ namespace TorchTag
             }
             foreach (var kv in by)
             {
-                var m = new Mesh { name = "joined", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+                var m = new UnityEngine.Mesh { name = "joined", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
                 m.CombineMeshes(kv.Value.ToArray(), true, true, false); m.UploadMeshData(true);
                 var go = new GameObject("joined-" + kv.Key.name); go.transform.SetParent(root.transform, false);
                 go.AddComponent<MeshFilter>().sharedMesh = m; go.AddComponent<MeshRenderer>().sharedMaterial = kv.Key;
