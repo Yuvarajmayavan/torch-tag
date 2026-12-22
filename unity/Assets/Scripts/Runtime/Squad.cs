@@ -38,8 +38,8 @@ namespace TorchTag
             }
         }
         // somebody on the other side takes their hand: they go in, towards the light, and are gone
-        public static void Rescue(Door7 d) { if (!I || !d) return; foreach (var m in I.men) if (m.holder) { m.f.BraceL = m.f.BraceR = null; m.goal = m.pos + d.In * 1.6f; m.speed = 1.7f; m.walks = true; m.f.Play("run", .2f); m.wantYaw = d.transform.eulerAngles.y; } I.gone = 1.25f; }
-        float gone = -1;
+        public static void Rescue(Door7 d) { if (!I || !d) return; foreach (var m in I.men) if (m.holder) { m.f.BraceL = m.f.BraceR = null; m.goal = m.pos + d.In * 3.2f; m.speed = 2.2f; m.walks = true; m.f.Play("run", .2f); m.wantYaw = d.transform.eulerAngles.y; } I.gone = Away; d.Deep(true); d.Bright(1.5f, .30f); }
+        float gone = -1; const float Away = 1.35f;
 
         /* ---------- they are here ---------- */
         static readonly (string id, float ang, float r)[] Behind = { ("kabir", -138, 1.5f), ("arjun", 140, 1.4f), ("vix", 106, 1.8f), ("meera", -104, 1.9f), ("ghost", 170, 2.0f), ("major", -168, 2.3f) };
@@ -65,7 +65,7 @@ namespace TorchTag
         void Place(One m) { m.f.transform.SetPositionAndRotation(m.pos, Quaternion.Euler(0, m.yaw, 0)); }
         void Update()
         {
-            float dt = Time.deltaTime; if (dt <= 0 || !g) return; if (gone > 0) { gone -= dt; if (gone <= 0) { for (int i = men.Count - 1; i >= 0; i--) if (men[i].holder) { if (men[i].f) Destroy(men[i].f.gameObject); men.RemoveAt(i); } } }
+            float dt = Time.deltaTime; if (dt <= 0 || !g) return; if (gone > 0) { gone -= dt; if (gone <= 0) { for (int i = men.Count - 1; i >= 0; i--) if (men[i].holder) { if (men[i].f) Destroy(men[i].f.gameObject); men.RemoveAt(i); } if (Door7.I) Door7.I.Deep(false); } }
             var cam = g.Cam.transform; var sun = g.sun; Vector3 key = sun ? -sun.transform.forward : new Vector3(-.4f, .8f, -.4f); float k = Mathf.Clamp(Shader.GetGlobalFloat("_RWLight"), .5f, 1.1f); if (k < .51f) k = .8f; k *= 1 - .55f * RoomShade.Night; float w = g.WarmK; var kc = Color.Lerp(new Color(1f, .95f, .88f), new Color(1.15f, .72f, .42f), w) * k;
             foreach (var m in men)
             {
@@ -75,7 +75,7 @@ namespace TorchTag
                 else if (!m.holder) { var to = (ease && boss != null && !boss.gone && m.talk <= 0 ? Vector3.Lerp(boss.Pos, cam.position, .45f) : cam.position) - m.pos; m.wantYaw = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg; if (m.talk <= 0 && ease && m.f.Now != null && m.f.Now != m.idle && !m.f.Emoting) m.f.Play(m.idle, .5f); }
                 m.yaw = Mathf.LerpAngle(m.yaw, m.wantYaw, 1 - Mathf.Exp(-dt * 5)); Place(m); m.f.Aiming = live && !m.walks; if (live) { m.f.AimAt = boss.CoreAt; Shoot(m, dt); } m.f.Tick(dt);
                 // the person who holds the door stands against the light
-                if (m.holder && Door7.I) { var c = Door7.I.Tint; var In = Door7.I.In; m.f.Light(key, kc * .38f, In, c * 1.5f, (In + cam.right * .8f).normalized, c * .7f, new Color(.20f, .17f, .15f), new Color(.22f, .16f, .10f)); }
+                if (m.holder && Door7.I) { var c = Door7.I.Tint; var In = Door7.I.In; float q = gone > 0 ? 1 - gone / Away : 0; q *= q; m.f.Light(key, kc * .38f, In, c * (1.5f + 2 * q), (In + cam.right * .8f).normalized, c * (.7f + 2 * q), Color.Lerp(new Color(.20f, .17f, .15f), c * 1.9f, q), Color.Lerp(new Color(.22f, .16f, .10f), c * 1.7f, q)); }
                 else { var rim = Door7.I && Door7.I.Open ? Door7.I.Tint * .55f : new Color(.2f, .2f, .24f); var back = Door7.I ? (Door7.I.Mid - m.pos).normalized : -cam.forward; m.f.Light(key, kc, back, rim, cam.right, new Color(.10f, .12f, .16f) * k, new Color(.42f, .41f, .43f) * k, new Color(.30f, .27f, .24f) * k); }
             }
             if (volley > 0) volleyT -= dt; 
@@ -96,7 +96,7 @@ namespace TorchTag
         public static Vector3? First { get { if (!I || I.all.Count == 0 || !I.all[0].t) return null; return I.all[0].t.position; } }
         public static void Begin(Game game, Door7 d, int n)
         {
-            End(); I = new GameObject("souls").AddComponent<Souls>(); I.g = game; I.door = d; I.light = new Material(game.matAdd) { mainTexture = TT.Glow }; I.light.SetColor("_TintColor", new Color(1f, .76f, .36f, .85f)); I.spot = new Material(game.matAdd) { mainTexture = TT.Glow }; I.spot.SetColor("_TintColor", new Color(1f, .62f, .22f, .20f)); var eye = game.Cam.transform.position; var from = d ? d.transform.TransformPoint(0, 0, .25f) : eye + game.Cam.transform.forward * 3; from.y = game.floor.Y; var f = eye - from; f.y = 0; f.Normalize(); var r = Vector3.Cross(Vector3.up, f);
+            End(); I = new GameObject("souls").AddComponent<Souls>(); I.g = game; I.door = d; I.light = new Material(game.matAdd) { mainTexture = TT.Glow }; I.light.SetColor("_TintColor", TT.Lamp(new Color(1f, .70f, .30f), 1, 1.45f)); I.spot = new Material(game.matAdd) { mainTexture = TT.Glow }; I.spot.SetColor("_TintColor", TT.Lamp(new Color(1f, .62f, .24f), .30f)); var eye = game.Cam.transform.position; var from = d ? d.transform.TransformPoint(0, 0, .25f) : eye + game.Cam.transform.forward * 3; from.y = game.floor.Y; var f = eye - from; f.y = 0; f.Normalize(); var r = Vector3.Cross(Vector3.up, f);
             for (int i = 0; i < n; i++)
             {
                 var o = new One { at = i == 0 ? 0 : 3.4f + i * .62f + Random.value * .3f, side = i == 0 ? -.10f : (i % 2 == 0 ? 1 : -1) * Random.Range(.55f, 1.15f), high = i % 3 == 0 ? Random.Range(.62f, .82f) : Random.Range(.95f, 1.35f), step = Random.value }; o.a = from + r * Random.Range(-.25f, .25f); o.m = Vector3.Lerp(from, eye, .45f) + r * o.side * .8f; o.m2 = eye + r * o.side - f * .1f; o.b = eye + f * 3.4f + r * o.side * 1.7f; o.t = I.Sheet(I.light, .26f); o.foot = I.Sheet(I.spot, .9f); o.foot.rotation = Quaternion.Euler(90, 0, 0); o.t.gameObject.SetActive(false); o.foot.gameObject.SetActive(false); I.all.Add(o);
@@ -128,7 +128,7 @@ namespace TorchTag
         {
             t += Time.deltaTime; loud = Mathf.Lerp(loud, Voice.I ? Voice.I.Loud : 0, Mathf.Min(1, Time.deltaTime * 14)); float o = Mathf.Clamp01(t / .7f); o = o * o * (3 - 2 * o); var q = Quaternion.LookRotation(at - g.Cam.transform.position); var p = at + Vector3.up * Mathf.Sin(t * 1.1f) * .018f; var c = Color.Lerp(new Color(.52f, .84f, 1f), new Color(1f, .30f, .16f), Mathf.Clamp01((t - 1) / 4));
             RoomShade.Lamp(p, c, (.45f + loud * .9f) * o);
-            for (int i = 0; i < 3; i++) { ring[i].SetPositionAndRotation(p, q * Quaternion.Euler(0, 0, t * (i == 0 ? 24 : -40))); float s = i == 2 ? .62f : i == 1 ? .34f + loud * .16f : .30f; ring[i].localScale = new Vector3(s, s * Mathf.Lerp(.03f, 1, o), 1); mat[i].SetColor("_TintColor", new Color(c.r, c.g, c.b, (i == 2 ? .10f + loud * .22f : i == 1 ? .18f + loud * .6f : .62f + loud * .3f) * o)); }
+            for (int i = 0; i < 3; i++) { ring[i].SetPositionAndRotation(p, q * Quaternion.Euler(0, 0, t * (i == 0 ? 24 : -40))); float s = i == 2 ? .62f : i == 1 ? .34f + loud * .16f : .30f; ring[i].localScale = new Vector3(s, s * Mathf.Lerp(.03f, 1, o), 1); mat[i].SetColor("_TintColor", TT.Lamp(c, (i == 2 ? .22f + loud * .45f : i == 1 ? .36f + loud : 1) * o, i == 2 ? 1 : 1.25f + loud * .5f)); }
         }
     }
 
@@ -155,7 +155,7 @@ namespace TorchTag
         }
         void Update()
         {
-            t += Time.deltaTime; float c = Mathf.Clamp01(t / .5f), s = Mathf.Clamp01((t - .7f) / 1.7f); s = s * s * (3 - 2 * s); crackT.localScale = Vector3.one * .62f * (.35f + .65f * c); crack.color = new Color(1, 1, 1, c * .85f); stem.localScale = new Vector3(Mathf.Max(.01f, Mathf.Min(1, s * 1.6f)), Mathf.Max(.01f, s), Mathf.Max(.01f, Mathf.Min(1, s * 1.6f))); float sway = Mathf.Sin(t * 1.7f) * 2.2f; stem.localRotation = Quaternion.Euler(0, 0, sway); for (int i = 0; i < leaf.Count; i++) { float k = Mathf.Clamp01((t - 1.5f - i * .42f) / 1.1f); k = 1 - Mathf.Pow(1 - k, 3); leaf[i].gameObject.SetActive(k > 0 && s > .55f); leaf[i].localScale = Vector3.one * k * (i > 3 ? .75f : 1); } glow.SetColor("_TintColor", new Color(1f, .72f, .30f, .16f * Mathf.Clamp01(t) * Mathf.Clamp01(1.2f - t * .12f)));
+            t += Time.deltaTime; float c = Mathf.Clamp01(t / .5f), s = Mathf.Clamp01((t - .7f) / 1.7f); s = s * s * (3 - 2 * s); crackT.localScale = Vector3.one * .62f * (.35f + .65f * c); crack.color = new Color(1, 1, 1, c * .85f); stem.localScale = new Vector3(Mathf.Max(.01f, Mathf.Min(1, s * 1.6f)), Mathf.Max(.01f, s), Mathf.Max(.01f, Mathf.Min(1, s * 1.6f))); float sway = Mathf.Sin(t * 1.7f) * 2.2f; stem.localRotation = Quaternion.Euler(0, 0, sway); for (int i = 0; i < leaf.Count; i++) { float k = Mathf.Clamp01((t - 1.5f - i * .42f) / 1.1f); k = 1 - Mathf.Pow(1 - k, 3); leaf[i].gameObject.SetActive(k > 0 && s > .55f); leaf[i].localScale = Vector3.one * k * (i > 3 ? .75f : 1); } glow.SetColor("_TintColor", TT.Lamp(new Color(1f, .72f, .30f), .34f * Mathf.Clamp01(t) * Mathf.Clamp01(1.2f - t * .12f)));
         }
     }
 }

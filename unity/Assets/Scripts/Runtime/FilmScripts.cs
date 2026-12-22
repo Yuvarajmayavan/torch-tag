@@ -165,7 +165,7 @@ namespace TorchTag
         {
             if (door) door.Tick(dt); if (sky) sky.Tick(dt); MistTick(dt); PhotoTick(dt); if (photoM) photoM.color = Color.white;
             if (holeM) { bool w = place == "within"; holeK = Mathf.MoveTowards(holeK, 1, dt); var gc = w ? new Color(1, .60f, .24f) : new Color(kb.r, kb.g, kb.b) * .92f; float m = Mathf.Max(.001f, gc.maxColorComponent); holeM.SetColor("_Glow", new Color(gc.r / m, gc.g / m, gc.b / m)); holeM.SetColor("_Deep", new Color(gc.r / m * .08f, gc.g / m * .045f, gc.b / m * .05f)); holeM.SetFloat("_Level", w ? Mathf.Clamp01(t * .45f) * 1.05f : m * 1.35f); holeM.SetFloat("_White", w ? 0 : Mathf.Clamp01((m - 1.05f) * .9f) * (kb.g > .3f ? 1 : .15f)); holeM.SetFloat("_Souls", w ? 0 : 1); holeM.SetFloat("_Leaf", leafK); }
-            if (eyes) { eyesT += dt; float o = Mathf.Clamp01((eyesT - 4.0f) / .5f); if (Mathf.Repeat(eyesT, 2.6f) > 2.45f) o *= .1f; eyes.localScale = new Vector3(1, Mathf.Max(.02f, o), 1); eyesM.SetColor("_TintColor", new Color(1, .82f, .45f, .55f * o)); }
+            if (eyes) { eyesT += dt; float o = Mathf.Clamp01((eyesT - 4.0f) / .5f); if (Mathf.Repeat(eyesT, 2.6f) > 2.45f) o *= .1f; eyes.localScale = new Vector3(1, Mathf.Max(.02f, o), 1); eyesM.SetColor("_TintColor", TT.Lamp(new Color(1, .74f, .36f), o, 1.4f)); }
         }
         void Clean() { foreach (var x in new[] { holeM, eyesM, photoM }) if (x) Destroy(x); }
     }

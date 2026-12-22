@@ -14,7 +14,7 @@ namespace TorchTag
         public const float W = 1.10f, H = 2.12f; public static readonly Color Ember = new Color(1f, .43f, .14f), RedLight = new Color(1f, .07f, .03f), Gold = new Color(1f, .74f, .30f);
         public static Door7 I;                                  // the one in the player's room
         class Piece { public Mesh mesh; public Vector3 hinge; } static Piece[] pieces; static Texture2D wood, dust, tree, noise, patch;
-        Transform body, leafL, leafR, hole, spill; Material m, holeM, spillM, seamM; MeshRenderer spillR; readonly List<Transform> seams = new List<Transform>(); AudioSource hum; bool real;
+        Transform body, leafL, leafR, hole, spill; Material m, holeM, spillM, seamM; MeshRenderer spillR; readonly List<Transform> seams = new List<Transform>(); AudioSource hum; Light lamp; bool real;
         float open, wantOpen, openV, show, wantShow, showT = 2.2f, shake, light, wantLight = 1, white, wantWhite, leaf, wantLeaf, souls = 1, wantSouls = 1, now, goldK, flick; Color tint = Ember, wantTint = Ember; float tintSpeed = 1.4f; bool quick;
         public bool Open => wantOpen > .5f; public float OpenK => open; public bool Here => show > .02f && wantShow > .5f || show > .5f; public Color Tint => tint;
         // how much light comes out of it: through the open door, through the cracks, from the embers while it grows
@@ -94,6 +94,8 @@ namespace TorchTag
         public void Swing(bool on, bool fast = false) { if (on == wantOpen > .5f) return; wantOpen = on ? 1 : 0; quick = fast; if (Sfx.I) { string s = on ? "door_open" : fast ? "door_slam" : "door_shut"; if (real) Sfx.I.PlayAt(s, At, 1); else Sfx.I.Play(s, .9f); } }
         public void Paints(Color c, float speed = 1.4f) { wantTint = c; tintSpeed = speed; }
         public void Bright(float level, float blinding = 0) { wantLight = level; wantWhite = blinding; }
+        // somebody walks into it: what is behind the opening is seen in it, instead of being covered by it
+        public void Deep(bool on) { if (!holeM) return; holeM.SetFloat("_ZW", on ? 0 : 1); holeM.renderQueue = on ? 1990 : -1; }
         public void Sleepers(float k) { wantSouls = k; } public void Leaves(float k) { wantLeaf = k; }
         public void Snap(float o, Color c, float level = 1) { open = wantOpen = o; tint = wantTint = c; light = wantLight = level; Paint(); }
 
@@ -105,6 +107,7 @@ namespace TorchTag
             // the leaves are heavy: they start slowly, and stop softly (or fall shut)
             if (quick && wantOpen < .5f) { openV = Mathf.Min(openV, 0) - dt * 11; open += openV * dt; if (open <= 0) { if (openV < -.5f) { shake = 1; TT.Vibrate(60); if (real && Fx.I) Fx.I.Smoke(transform.TransformPoint(0, .1f, -.2f), 5, .3f, new Color(.7f, .62f, .52f, .3f)); } open = 0; openV = 0; quick = false; } } else open = Mathf.SmoothDamp(open, wantOpen, ref openV, wantOpen > .5f ? .75f : .5f, 9, dt);
             tint = Color.Lerp(tint, wantTint, 1 - Mathf.Exp(-dt * tintSpeed * 1.6f)); light = Mathf.MoveTowards(light, wantLight, dt * 1.1f); white = Mathf.MoveTowards(white, wantWhite, dt * .8f); leaf = Mathf.MoveTowards(leaf, wantLeaf, dt * .35f); souls = Mathf.MoveTowards(souls, wantSouls, dt * .6f); Paint();
+            if (real) { float p = RoomShade.Night > .05f ? Pour * Mathf.Clamp01(RoomShade.Night * 2) : 0; bool lit = p > .04f; if (lit && !lamp) { lamp = new GameObject("lamp").AddComponent<Light>(); lamp.transform.SetParent(transform, false); lamp.transform.localPosition = new Vector3(0, 1.5f, -.35f); lamp.type = LightType.Point; lamp.range = 5.5f; lamp.shadows = LightShadows.None; lamp.renderMode = LightRenderMode.ForcePixel; lamp.cullingMask = 1; } if (lamp) { if (lamp.enabled != lit) lamp.enabled = lit; if (lit) { lamp.color = tint; lamp.intensity = 2.6f * p; } } }
             if (hum) { float v = Here ? (.10f + .28f * open) * (Sfx.I ? Sfx.I.sfxVol : 1) : 0; if (Sfx.I && !Sfx.I.soundOn) v = 0; hum.volume = Mathf.MoveTowards(hum.volume, v, dt * .5f); hum.pitch = .82f + .12f * open; if (hum.volume > .003f && !hum.isPlaying) hum.Play(); else if (hum.volume <= .003f && hum.isPlaying) hum.Stop(); }
         }
         static readonly int ShowId = Shader.PropertyToID("_Show"), InnerId = Shader.PropertyToID("_Inner"), InnerKId = Shader.PropertyToID("_InnerK"), GapId = Shader.PropertyToID("_Gap"), InId = Shader.PropertyToID("_In"), BaseId = Shader.PropertyToID("_Base"), GlowId = Shader.PropertyToID("_Glow"), DeepId = Shader.PropertyToID("_Deep"), LevelId = Shader.PropertyToID("_Level"), SoulsId = Shader.PropertyToID("_Souls"), LeafId = Shader.PropertyToID("_Leaf"), WhiteId = Shader.PropertyToID("_White"), TintId = Shader.PropertyToID("_TintColor"), DimId = Shader.PropertyToID("_Dim");
@@ -115,7 +118,7 @@ namespace TorchTag
             bool seen = show > .02f; if (body.gameObject.activeSelf != seen) body.gameObject.SetActive(seen); bool h = show > .93f; if (hole.gameObject.activeSelf != h) hole.gameObject.SetActive(h);
             m.SetFloat(ShowId, show); m.SetFloat(BaseId, transform.position.y); m.SetColor(InnerId, tint); m.SetFloat(InnerKId, k * (.05f + .95f * o) * (h ? 1 : 0)); var up = transform.up; m.SetVector(GapId, transform.TransformPoint(0, 1.05f, 0)); m.SetVector(InId, transform.forward);
             if (holeM) { holeM.SetColor(GlowId, tint); holeM.SetColor(DeepId, new Color(tint.r * .075f, tint.g * .045f, tint.b * .05f)); holeM.SetFloat(LevelId, k * 1.15f); holeM.SetFloat(SoulsId, souls); holeM.SetFloat(LeafId, leaf); holeM.SetFloat(WhiteId, white); }
-            float sp = h ? o * o * k * .62f + white * .5f * o : 0; bool on = sp > .004f; if (spill.gameObject.activeSelf != on) spill.gameObject.SetActive(on); if (on) spillM.SetColor(TintId, new Color(tint.r, tint.g * .80f, tint.b * .62f, Mathf.Clamp01(sp) * (.50f - .22f * RoomShade.Night))); float se = h ? (1 - o) * (.55f + .1f * Mathf.Sin(now * 2.3f) + flick) * light : 0; bool sn = se > .01f && o < .06f; foreach (var q in seams) if (q.gameObject.activeSelf != sn) q.gameObject.SetActive(sn); if (sn) seamM.SetColor(TintId, new Color(tint.r, tint.g, tint.b, Mathf.Clamp01(se) * .6f));
+            float sp = h ? o * o * k * .62f + white * .5f * o : 0; bool on = sp > .004f; if (spill.gameObject.activeSelf != on) spill.gameObject.SetActive(on); if (on) spillM.SetColor(TintId, TT.Lamp(tint, Mathf.Clamp01(sp) * (.70f - .40f * RoomShade.Night))); float se = h ? (1 - o) * (.55f + .1f * Mathf.Sin(now * 2.3f) + flick) * light : 0; bool sn = se > .01f && o < .06f; foreach (var q in seams) if (q.gameObject.activeSelf != sn) q.gameObject.SetActive(sn); if (sn) seamM.SetColor(TintId, TT.Lamp(tint, se * 1.2f, 1.35f));
         }
 #if UNITY_EDITOR
         public void Check(float dt, int n) { for (int i = 0; i < n; i++) Tick(dt); }

@@ -101,7 +101,7 @@ namespace TorchTag
         {
             var sheet = canvas.GetComponentInParent<Canvas>(); if (!sheet) return; var seen = new HashSet<string>(); void Paint(Text t, int size, string what) { if (!t || !t.font || !seen.Add(t.font.name + size + t.fontStyle + what.Length)) return; var s = t.GetGenerationSettings(new Vector2(20000, 2000)); s.fontSize = size; s.scaleFactor = sheet.scaleFactor; s.horizontalOverflow = HorizontalWrapMode.Overflow; s.verticalOverflow = VerticalWrapMode.Overflow; s.generateOutOfBounds = true; s.resizeTextForBestFit = false; s.richText = false; letters.Populate(what, s); letters.Invalidate(); }
             foreach (var t in play.GetComponentsInChildren<Text>(true)) Paint(t, t.fontSize, t.fontSize > 44 ? Loud : Every);
-            foreach (int k in new[] { 62, 38, 46 }) Paint(hpText, k, Count); Paint(radioName, 17, Loud);
+            foreach (int k in new[] { 62, 38, 46 }) Paint(hpText, k, Count); Paint(radioName, 17, Loud); Paint(fmText, fmText.fontSize, Every); Paint(fmName, fmName.fontSize, Loud);
         }
         void TickWarm() { if (warm.Count > 0 && head && Time.frameCount % 4 == 0) head.Ready(warm.Dequeue()); }
         RawImage radioLive; RadioHead head;

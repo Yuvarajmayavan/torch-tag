@@ -236,6 +236,8 @@ namespace TorchTag
         public static Sprite SGlassDisc => sGlassDisc ? sGlassDisc : sGlassDisc = Spr(GlassDisc);
 
         static Sprite sWhite, sGlow, sRing, sVig;
+        // the particle shader doubles its colour: gold would come out yellow, and blue white. hot > 1: a white-hot middle
+        public static Color Lamp(Color c, float a, float hot = 1) => new Color(c.r * .5f * hot, c.g * .5f * hot, c.b * .5f * hot, Mathf.Clamp01(a) * .5f);
         public static Sprite Spr(Texture2D t) => Sprite.Create(t, new Rect(0, 0, t.width, t.height), new Vector2(.5f, .5f), 100);
         public static Sprite SWhite => sWhite ? sWhite : sWhite = Spr(White);
         public static Sprite SGlow => sGlow ? sGlow : sGlow = Spr(Glow);

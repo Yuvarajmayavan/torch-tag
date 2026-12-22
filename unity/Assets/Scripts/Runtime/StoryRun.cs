@@ -101,7 +101,7 @@ namespace TorchTag
         // where a voice comes from: robots, people who stand in the room, or somewhere around the player (Vedha has no body)
         static Vector3? VoiceAt(int who)
         {
-            if (!On || !g) return null; if (Squad.Mouth(who, out var p)) return p; if (who == 9) return Souls.First; if (who != 4) return null; if (boss != null && over && boss.Kneeling) return boss.CoreAt; if (behind != null && behind.alive) return behind.HeadTop; var c = g.Cam.transform; float a = Time.time * 34; return c.position + Quaternion.Euler(0, a, 0) * Vector3.forward * 1.3f + Vector3.up * .15f;
+            if (!On || !g) return null; if (Squad.Mouth(who, out var p)) return p; if (who == 9) return Souls.First; if (who != 4) return null; if (boss != null && over && boss.Kneeling && !boss.gone) return boss.CoreAt; if (behind != null && behind.alive) return behind.HeadTop; var c = g.Cam.transform; float a = Time.time * 34; return c.position + Quaternion.Euler(0, a, 0) * Vector3.forward * 1.3f + Vector3.up * .15f;
         }
 
         public static void Tick(float dt)
@@ -173,7 +173,7 @@ namespace TorchTag
             steps.Add(Win);
         }
         static void Advance() { if (steps == null || step >= steps.Count) return; var a = steps[step++]; talkT = .2f; a(); }
-        static void Play(string film) { var s = steps; steps = null; SceneOff(); Hologram.End(true); if (Voice.I) Voice.I.Place = null; if (Sfx.I) Sfx.I.Ambient(null, 0); Film.Play(g, film, () => { if (!On) return; steps = s; Advance(); }); }
+        static void Play(string film) { var s = steps; steps = null; SceneOff(); RoomShade.Off(); g.WarmLight(0); Squad.End(); Souls.End(); Leaf.End(); Vedha3D.End(); Door7.End(); boss = behind = null; Hologram.End(true); if (Voice.I) Voice.I.Place = null; if (Sfx.I) Sfx.I.Ambient(null, 0); Film.Play(g, film, () => { if (!On) return; steps = s; Advance(); }); }
         static void Ask(bool room) { var s = steps; steps = null; var q = Now.choice; if (room) { SceneOn(); RoomShade.Want(.74f, 1.6f); if (Index != 11) Vedha3D.Make(g); } g.Hud.Ask(q, room, k => { if (!On) return; Vedha3D.End(); if (room) { Scene = false; SceneOn(); } steps = s; Advance(); }); }
         // the player went down: nobody goes on talking, and the room is empty again
         public static void Fallen() { radio.Clear(); soon.Clear(); steps = null; over = true; waiting = false; Hologram.End(true); Door7.End(); Squad.End(); Souls.End(); Leaf.End(); RoomShade.Want(0, .6f); Clear(); g.Hud.AllRed(0); if (Sfx.I) Sfx.I.Ambient(null, 0); if (Voice.I) Voice.I.Place = null; }
@@ -191,7 +191,7 @@ namespace TorchTag
         // the giant falls on its knees, and behind it the seventh door grows out of the floor again
         static void BeforeTheDoor()
         {
-            if (boss == null) return; var eye = g.Cam.transform.position; var d = boss.Pos - eye; d.y = 0; float dist = d.magnitude; if (dist < .1f) { d = g.Cam.transform.forward; d.y = 0; } d.Normalize(); float room = g.floor.RoomDistance(eye, d), r = Mathf.Clamp(dist, 2.5f, 3.2f), back = Mathf.Min(r + 1.6f, room < 1e6f ? Mathf.Max(room - .14f, 3.1f) : 9); r = Mathf.Min(r, back - 1.3f);
+            if (boss == null) return; var eye = g.Cam.transform.position; var d = boss.Pos - eye; d.y = 0; float dist = d.magnitude; if (dist < .1f) { d = g.Cam.transform.forward; d.y = 0; } d.Normalize(); float room = g.floor.RoomDistance(eye, d), r = Mathf.Clamp(dist, 2.5f, 3.2f), back = Mathf.Min(r + 1.75f, room < 1e6f ? Mathf.Max(room - .14f, 3.4f) : 9); r = Mathf.Min(r, back - 1.45f);
             var at = eye + d * r; at.y = g.floor.Y; var foot = eye + d * back; foot.y = g.floor.Y; boss.KneelAt(at); if (Door7.I) Door7.I.Leave(.5f); Later(.8f, () => { if (!Door7.I) Door7.Stand(g, false); Door7.Move(foot, d); Door7.I?.Sleepers(0); Door7.I?.Arrive(2.6f); });
         }
         static void ShotDone() { waiting = false; HoldFire = true; if (boss != null) boss.LightsOut(g); if (Sfx.I) Sfx.I.Ambient(null, 0); SceneOn(); talkT = .3f; }
@@ -223,7 +223,7 @@ namespace TorchTag
                 case "souls": look = 12; HoldFire = true; RoomShade.Want(.76f, 2.2f); Souls.Begin(g, d, 18); if (d) d.Bright(1.35f, 0); return .7f;
                 case "count": if (Souls.Passed < 15 && Souls.Age < 26) { radio.Insert(0, l); return .15f; } return .05f;
                 case "holders": look = 7; if (Answer("major") == 2) Squad.Hold(g, d, "major"); else Squad.Hold(g, d, "arjun", "ghost"); return .9f;
-                case "rescue": look = 6; RoomShade.Want(.62f, .8f); Squad.Rescue(d); Later(1.0f, () => { if (d) d.Swing(false, true); }); return 1.9f;
+                case "rescue": look = 6; RoomShade.Want(.62f, .8f); Squad.Rescue(d); Later(1.2f, () => { if (d) { d.Bright(1); d.Swing(false, true); } }); return 2.1f;
                 case "veil": if (boss != null) boss.Veil(g); return .2f;
                 case "squad": s.PlayAt("door_burst", g.Cam.transform.position - g.Cam.transform.forward * 3, 1); for (int i = 0; i < 6; i++) { int k = i; Later(i * .19f, () => s.PlayAt("step" + (k % 2 + 1), g.Cam.transform.position - g.Cam.transform.forward * 2.4f, .9f)); } Squad.Arrive(g, boss, Answer("major") == 2); return 1.5f;
                 case "volley": Squad.Volley(); return .8f;

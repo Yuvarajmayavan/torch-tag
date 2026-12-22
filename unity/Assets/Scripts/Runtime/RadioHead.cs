@@ -29,7 +29,6 @@ namespace TorchTag
             }
             catch (System.Exception e) { Debug.LogError("Room Wars: radio face: " + e); return null; }
         }
-        static Color A(Color c, float a) { c.a = a; return c; }
         int kind; public void Hide() { on = false; if (f) f.gameObject.SetActive(false); Orb(false); }
         void Orb(bool show)
         {
@@ -41,7 +40,7 @@ namespace TorchTag
             if (!on) return; now += dt; t += dt; if (t < .038f) return; float el = Mathf.Min(t, .1f); t = 0; if (rt && !rt.IsCreated()) rt.Create();
             if (f) { TT.Step("before head"); f.Tick(el); TT.Step("head moves"); var h = Portraits.HeadOf(f); Draw(h + f.transform.rotation * Portraits.From, h, new Color(.10f, .09f, .14f)); TT.Step("head picture"); return; }
             float e = 0; if (Voice.I && Voice.I.Speaking) { Voice.I.Source.GetOutputData(buf, 0); foreach (var x in buf) e += x * x; e = Mathf.Clamp01(Mathf.Sqrt(e / buf.Length) * 6); } loud = Mathf.Lerp(loud, e, e > loud ? .7f : .25f);
-            var p = At + Vector3.up * 1.6f; ring.rotation = Quaternion.Euler(0, 0, now * 40); ring.localScale = Vector3.one * (.25f + .11f * loud); core.localScale = Vector3.one * (.16f + .30f * loud + .02f * Mathf.Sin(now * 3)); bool child = kind >= 8; mr.SetColor("_TintColor", child ? new Color(1f, .74f, .34f, (.10f + .3f * loud)) : A(Hud.ColorOf(kind == 7 ? 4 : kind), .5f + .4f * loud)); mc.SetColor("_TintColor", child ? new Color(1f, .78f, .42f, .5f + .5f * loud) : A(Hud.ColorOf(kind == 7 ? 4 : kind), .4f + .5f * loud)); Draw(p + Vector3.back * 1.2f, p, child ? new Color(.08f, .05f, .03f) : new Color(.07f, .02f, .03f));
+            var p = At + Vector3.up * 1.6f; ring.rotation = Quaternion.Euler(0, 0, now * 40); ring.localScale = Vector3.one * (.25f + .11f * loud); core.localScale = Vector3.one * (.16f + .30f * loud + .02f * Mathf.Sin(now * 3)); bool child = kind >= 8; mr.SetColor("_TintColor", child ? TT.Lamp(new Color(1f, .74f, .34f), .2f + .6f * loud) : TT.Lamp(Hud.ColorOf(kind == 7 ? 4 : kind), 1, 1.15f + loud * .5f)); mc.SetColor("_TintColor", child ? TT.Lamp(new Color(1f, .78f, .42f), 1, 1.2f + loud * .5f) : TT.Lamp(Hud.ColorOf(kind == 7 ? 4 : kind), .8f + loud, 1 + loud * .5f)); Draw(p + Vector3.back * 1.2f, p, child ? new Color(.08f, .05f, .03f) : new Color(.07f, .02f, .03f));
         }
         void OnDestroy() { if (eye) eye.targetTexture = null; if (rt) rt.Release(); }
     }

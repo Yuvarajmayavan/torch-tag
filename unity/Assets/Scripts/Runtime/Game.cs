@@ -160,7 +160,7 @@ namespace TorchTag
         {
             WarmK = Mathf.MoveTowards(WarmK, warmWant, Time.deltaTime * (warmWant <= 0 ? 2 : .22f)); if (WarmK <= 0) { if (sunPatch) { Destroy(sunPatch.gameObject); Destroy(sunPatchM); sunPatch = null; } return; }
             if (!sunPatch) { var c = cam.transform; var f = c.forward; f.y = 0; f = f.sqrMagnitude < .01f ? Vector3.forward : f.normalized; var q = GameObject.CreatePrimitive(PrimitiveType.Quad); Destroy(q.GetComponent<Collider>()); q.name = "sun patch"; sunPatch = q.transform; var p = c.position + Quaternion.Euler(0, -24, 0) * f * 2.0f; p.y = floor.Y + .016f; sunPatch.position = p; sunPatch.rotation = Quaternion.LookRotation(Vector3.down, Quaternion.Euler(0, 28, 0) * f); sunPatch.localScale = new Vector3(1.5f, 2.3f, 1); sunPatchM = new Material(matAdd) { mainTexture = TT.Window }; var r = q.GetComponent<MeshRenderer>(); r.sharedMaterial = sunPatchM; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; }
-            sunPatchM.SetColor("_TintColor", new Color(1f, .44f, .13f, .34f * WarmK));
+            sunPatchM.SetColor("_TintColor", TT.Lamp(new Color(1f, .60f, .27f), .62f * WarmK));
         }
 #if UNITY_EDITOR
         public string CheckState => state.ToString(); public StageView checkView = StageView.Home;
@@ -559,6 +559,8 @@ namespace TorchTag
             TT.Vibrate(e.T.big ? 60 : 30);
         }
 
+        // the last boss is not destroyed, it gives up: the points count all the same
+        public void Knelt(Enemy e) { Score += e.T.score; runKills++; Missions.Add("kills"); Hud.SetScore(Score, Combo); }
         public void DamagePlayer(float dmg, Vector3 from)
         {
             Report.Note("you were hit");

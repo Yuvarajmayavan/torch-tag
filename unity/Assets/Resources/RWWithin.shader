@@ -2,13 +2,13 @@
 // A flat sheet in the door frame; what it shows has real depth, so it moves like a place when you walk past.
 Shader "RoomWars/Within"
 {
-    Properties { _Tree ("Tree: bark, sleepers, leaves, shape", 2D) = "black" {} _Dust ("Ground", 2D) = "gray" {} _Noise ("Mist", 2D) = "gray" {} _Glow ("Light", Color) = (1,.45,.14,1) _Deep ("Far dark", Color) = (.10,.02,.01,1) _Level ("Bright", Range(0,3)) = 1 _Souls ("Sleepers", Range(0,1)) = 1 _Leaf ("Leaves", Range(0,1)) = 0 _Far ("Tree stands at", Float) = 6.4 _White ("Blinding", Range(0,1)) = 0 }
+    Properties { [HideInInspector] _ZW ("Depth", Float) = 1 _Tree ("Tree: bark, sleepers, leaves, shape", 2D) = "black" {} _Dust ("Ground", 2D) = "gray" {} _Noise ("Mist", 2D) = "gray" {} _Glow ("Light", Color) = (1,.45,.14,1) _Deep ("Far dark", Color) = (.10,.02,.01,1) _Level ("Bright", Range(0,3)) = 1 _Souls ("Sleepers", Range(0,1)) = 1 _Leaf ("Leaves", Range(0,1)) = 0 _Far ("Tree stands at", Float) = 6.4 _White ("Blinding", Range(0,1)) = 0 }
     SubShader
     {
         Tags { "Queue" = "Geometry+2" "RenderType" = "Opaque" "IgnoreProjector" = "True" }
         Pass
         {
-            Cull Off ZWrite On
+            Cull Off ZWrite [_ZW]
             CGPROGRAM
             #pragma target 3.0
             #pragma vertex vert

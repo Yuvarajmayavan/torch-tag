@@ -137,7 +137,7 @@ namespace TorchTag
 #if UNITY_EDITOR
         public static float CheckTime; public bool CheckShows => now != null && (black < .5f || hud.CardOn || now.ring || now.acts.Count > 2);
         // runs on to this part of the shot without drawing anything
-        public void CheckRun(float part) { int here = at; for (int i = 0; i < 4000 && !ending && at == here && t < len * part; i++) { CheckTime += .033f; Tick(.033f); hud.CheckCard(.033f); } }
+        public void CheckRun(float part) { int here = at; for (int i = 0; i < 4000 && !ending && at == here && t < len * part; i++) { CheckTime += .066f; Tick(.066f); hud.CheckCard(.066f); } }
         public int CheckAt => at; public int CheckCount => shots != null ? shots.Count : 0; public void CheckNext() { t = len; } public float CheckT => t; public float CheckLen => len; public string CheckSay => now != null && now.say != null ? now.say.text : now != null ? now.set : "";
 #endif
     }
