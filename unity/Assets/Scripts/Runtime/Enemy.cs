@@ -8,9 +8,7 @@ namespace TorchTag
     public class HitBox : MonoBehaviour
     {
         public Enemy enemy;
-        public Remote player;          // another player's hit zone (multiplayer)
         public Zone zone;
-        public void Set(Remote r, Zone z) { player = r; zone = z; }
     }
 
     public class Enemy
@@ -373,7 +371,7 @@ namespace TorchTag
                 float k = 1 - Mathf.Pow(1 - spawnT, 3);
                 model.localScale = Vector3.one * T.scale * Mathf.Max(.001f, k);
             }
-            var p = netHas ? Vector3.Lerp(tr.position, netPos, 1 - Mathf.Exp(-dt * 10)) : tr.position;
+            var p = netHas ? Vector3.Lerp(tr.position, netPos, 1 - Mathf.Exp(-dt * 15)) : tr.position;
             tr.position = p;
             tr.rotation = Quaternion.Slerp(tr.rotation, Quaternion.Euler(0, netYaw, 0), 1 - Mathf.Exp(-dt * 8));
             Vector3 iv = (p - lastPos) / Mathf.Max(dt, .001f); lastPos = p; iv.y = 0;

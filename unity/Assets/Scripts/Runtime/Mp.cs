@@ -1,7 +1,9 @@
 // Multiplayer in the same room: free-for-all or two teams, up to 8 phones on one hotspot or Wi-Fi (no internet).
 // Phones line up once by scanning the host's screen (ARCore image tracking), so every phone shares the host's space.
-// Each phone sends where it is 20 times a second; other players get hit zones around that pose (head behind the
-// phone, body and legs down to their floor), so a hit follows the person even when they hide the phone.
+// Each phone sends where it is for every camera picture, with the time that picture was taken (Net.cs keeps the clocks
+// together). A shot is tested against where the other person was in the very picture you aimed at (PlayerTrack.cs):
+// head behind the phone, body and legs down to their floor. The camera also looks for people (Eyes.cs) and pulls each
+// hit area onto the real body, and a near miss is tested once more when the exact pose has arrived.
 // The shooter decides what it hit (what you see is what you hit); the host checks it, keeps health and score.
 using System.Collections.Generic;
 using System.IO;
@@ -16,39 +18,13 @@ namespace TorchTag
     {
         public byte id;
         public GameObject root;
-        public SphereCollider head; public CapsuleCollider body, legs;
         public Transform ring; public MeshRenderer ringR;
-        public Vector3 HeadPos, PhonePos;            // local space
-        public float FloorY;
-        public byte gun; public bool aiming, valid;
-        public float flash;
-        struct Snap { public float t; public Vector3 p; public Quaternion q; public float fy; }
-        readonly Snap[] buf = new Snap[10]; int n;
-
-        public void Push(float t, Vector3 p, Quaternion q, float fy)
-        {
-            if (n == buf.Length) { System.Array.Copy(buf, 1, buf, 0, n - 1); n--; }
-            buf[n++] = new Snap { t = t, p = p, q = q, fy = fy };
-        }
-        // host-space pose 100 ms in the past, between two received poses (smooth even at 20 updates a second)
-        public bool Sample(float t, out Vector3 p, out Quaternion q, out float fy)
-        {
-            p = Vector3.zero; q = Quaternion.identity; fy = 0;
-            if (n == 0) return false;
-            if (t <= buf[0].t || n == 1) { p = buf[0].p; q = buf[0].q; fy = buf[0].fy; return true; }
-            for (int i = n - 1; i > 0; i--)
-            {
-                if (buf[i - 1].t <= t)
-                {
-                    var a = buf[i - 1]; var b = buf[i];
-                    if (t >= b.t) { p = b.p; q = b.q; fy = b.fy; return true; }
-                    float k = (t - a.t) / Mathf.Max(1e-4f, b.t - a.t);
-                    p = Vector3.Lerp(a.p, b.p, k); q = Quaternion.Slerp(a.q, b.q, k); fy = Mathf.Lerp(a.fy, b.fy, k);
-                    return true;
-                }
-            }
-            var l = buf[n - 1]; p = l.p; q = l.q; fy = l.fy; return true;
-        }
+        public Vector3 HeadPos;                      // for the ring, the name tag and the robots: smooth on screen
+        public byte gun; public bool aiming, valid, realFloor;
+        public float flash; public double hitAt;
+        public readonly PlayerTrack track = new PlayerTrack();     // host space, host clock
+        public readonly AlignFilter align = new AlignFilter();     // what the camera taught us about this player's place
+        public int jumps; public bool shown;
     }
 
     public class Mp : MonoBehaviour
@@ -84,7 +60,13 @@ namespace TorchTag
         LanHost host; LanClient client; Discovery disc;
         readonly Dictionary<int, byte> connToId = new Dictionary<int, byte>();
         byte nextId = 1;
-        float poseT, countdown, rosterT;
+        float countdown, rosterT;
+        double poseAt; FrameClock clock; Eyes eyes;
+        // host clock minus this phone's clock
+        double HostOff => client != null ? client.Clock.Offset : 0;
+        // the moment of the picture on this screen, in host time
+        double Shown => (clock ? clock.T : NetClock.Now - .07) + HostOff;
+        public string NetInfo => role == Role.None ? "" : (client != null ? "PING " + Mathf.RoundToInt((float)client.Clock.Rtt * 1000) + (client.FastOk ? "" : " SLOW LANE") : "HOST") + (eyes && eyes.Wanted ? eyes.Broken ? "  LOCK OFF" : "  LOCK " + Mathf.RoundToInt(eyes.Ms) + " MS" : "");
         readonly Dictionary<byte, float> respawnAt = new Dictionary<byte, float>();
         // client space -> host space: host = Q * client + T (Q turns only around the vertical)
         Quaternion Q = Quaternion.identity, Qi = Quaternion.identity; Vector3 T;
@@ -101,6 +83,8 @@ namespace TorchTag
             images = FindObjectOfType<ARTrackedImageManager>();
             if (images) { images.enabled = false; images.trackedImagesChanged += OnImages; }
             ringMat = new Material(g.matAdd) { mainTexture = TT.Ring };
+            clock = gameObject.AddComponent<FrameClock>(); clock.Init(g.floor.camMgr, g.Cam);
+            eyes = gameObject.AddComponent<Eyes>(); eyes.Init(g.floor.camMgr); eyes.OnSeen = OnSeen;
             mpb = new MaterialPropertyBlock();
         }
 
@@ -210,7 +194,7 @@ namespace TorchTag
             if (host != null) { host.SendAll(Wire.Make(Msg.Bye, null)); host.Dispose(); host = null; }
             if (disc != null) { disc.Dispose(); disc = null; }
             foreach (var r in remotes.Values) if (r.root) Destroy(r.root);
-            remotes.Clear(); players.Clear(); respawnAt.Clear(); feed.Clear();
+            remotes.Clear(); players.Clear(); respawnAt.Clear(); feed.Clear(); late.Clear(); OnTarget = false; if (eyes) eyes.Wanted = false;
             if (images) images.enabled = false;
             role = Role.None; phase = Phase.Off; Status = "";
         }
@@ -265,17 +249,17 @@ namespace TorchTag
             if (role == Role.Host) HostNet(); else ClientNet();
             if (role == Role.None) return;
 
-            // pose out, 20 times a second
-            poseT -= dt;
-            if (poseT <= 0 && (role == Role.Host || Aligned || phase == Phase.Lobby))
+            // pose out for every new camera picture (up to 60 a second; 30 in big rooms), stamped with when it was taken
+            double now = NetClock.Now, since = now - poseAt;
+            if (((clock.IsNew && since > (players.Count > 4 ? .03 : .0145)) || since > .06) && (role == Role.Host || Aligned || phase == Phase.Lobby) && (client == null || client.Clock.Ready))
             {
-                poseT = .05f;
+                poseAt = now;
                 var cam = g.Cam.transform;
                 var p = ToHost(cam.position); var q = Q * cam.rotation;
                 float fy = ToHost(new Vector3(cam.position.x, g.floor.Y, cam.position.z)).y;
-                byte flags = (byte)((g.Weapon.Aim > .5f ? 1 : 0) | (Aligned ? 2 : 0) | (MeAlive ? 4 : 0));
-                var m = PoseMsg(myId, p, q, fy, (byte)g.Weapon.Cur, flags);
-                if (role == Role.Host) host.SendAll(m); else client.Send(m);
+                byte flags = (byte)((g.Weapon.Aim > .5f ? 1 : 0) | (Aligned ? 2 : 0) | (MeAlive ? 4 : 0) | (g.floor.Ready && !g.floor.Fallback ? 8 : 0));
+                var m = new PoseData { id = myId, t = Shown, px = p.x, py = p.y, pz = p.z, qx = q.x, qy = q.y, qz = q.z, qw = q.w, fy = fy, gun = (byte)g.Weapon.Cur, flags = flags };
+                if (role == Role.Host) host.SendPose(m); else client.SendPose(m);
             }
 
             if (g.floor.Ready && g.floor.Scanning && !g.floor.Fallback) g.floor.EndScan();
@@ -292,7 +276,7 @@ namespace TorchTag
                 TimeLeft = Mathf.Max(0, TimeLeft - dt);
                 if (role == Role.Host)
                 {
-                    var due = new List<byte>();
+                    due.Clear();
                     foreach (var kv in respawnAt) if (Time.unscaledTime >= kv.Value) due.Add(kv.Key);
                     foreach (var id in due) { respawnAt.Remove(id); DoRespawn(id); }
                     if (TimeLeft <= 0 && mode != 2) EndMatch();
@@ -301,13 +285,19 @@ namespace TorchTag
             }
             feedT -= dt; if (feedT <= 0 && feed.Count > 0) { feed.RemoveAt(0); feedT = 2.5f; }
 
+            eyes.Wanted = Settings.CameraLock && mode != 2 && remotes.Count > 0 && Aligned && (phase == Phase.Countdown || phase == Phase.Fight);
             UpdateRemotes();
+            LateShots();
+            OnTarget = phase == Phase.Fight && RayPlayers(g.Weapon.CenterRay, Settings.AimAssist ? AimHelp : 0, out _, out _, out _);
             if (role == Role.Host) { rosterT -= dt; if (rosterT <= 0) { rosterT = 2; host.PlayerCount = players.Count; } }
         }
 
         /* ---------- host networking ---------- */
+        readonly List<byte> due = new List<byte>();
         void HostNet()
         {
+            PoseData ps;
+            while (host.Poses.TryDequeue(out ps)) { TakePose(ps); host.SendPose(ps, ps.id, true); }     // (phones on the fast lane already have it)
             int left;
             while (host.Left.TryDequeue(out left))
             {
@@ -330,12 +320,15 @@ namespace TorchTag
                     case Msg.Hello:
                         {
                             string name = r.ReadString();
+                            byte ver = r.BaseStream.Position < r.BaseStream.Length ? r.ReadByte() : (byte)1;
+                            if (ver != Wire.Version) { AddFeed(Clean(name) + " MUST UPDATE THE APP"); Status = Clean(name) + " has a different app version. Update Room Wars on both phones."; host.Send(pk.from, Wire.Make(Msg.Bye, null)); host.KickLater(pk.from); break; }
                             if (players.Count >= 8 || phase != Phase.Lobby) { host.Kick(pk.from); break; }
                             byte id = nextId++;
-                            connToId[pk.from] = id;
+                            connToId[pk.from] = id; host.SetPlayer(pk.from, id);
+                            uint tok = host.TokenOf(pk.from);
                             players[id] = new Player { id = id, name = Clean(name), team = 0 };
                             Balance();
-                            host.Send(pk.from, Wire.Make(Msg.Welcome, w => { w.Write(id); w.Write(mode); }));
+                            host.Send(pk.from, Wire.Make(Msg.Welcome, w => { w.Write(id); w.Write(mode); w.Write(Wire.Version); w.Write(tok); }));
                             Broadcast(RosterMsg());
                             AddFeed(Clean(name) + " JOINED");
                             Sfx.I.Play("confirm", .7f);
@@ -344,11 +337,9 @@ namespace TorchTag
                     case Msg.Pose:
                         {
                             if (!connToId.TryGetValue(pk.from, out from)) break;
-                            r.ReadByte();
-                            ReadPose(r, from);
-                            // relay with the true sender id
-                            var data = (byte[])pk.data.Clone(); data[0] = from;
-                            host.SendAll(Wire.Make(Msg.Pose, w => w.Write(data)), pk.from);
+                            // this phone's fast lane doesn't work: its poses come here; pass them on with the true sender id
+                            if (!PoseData.Get(pk.data, 0, pk.data.Length, out ps)) break;
+                            ps.id = from; TakePose(ps); host.SendPose(ps, from);
                             break;
                         }
                     case Msg.Shot:
@@ -455,7 +446,7 @@ namespace TorchTag
         bool helloSent;
         void ClientNet()
         {
-            if (client.Connected && !helloSent) { helloSent = true; client.Send(Wire.Make(Msg.Hello, w => w.Write(MyName))); Status = "Joining..."; }
+            if (client.Connected && !helloSent) { helloSent = true; client.Send(Wire.Make(Msg.Hello, w => { w.Write(MyName); w.Write(Wire.Version); })); Status = "Joining..."; }
             if (client.Lost)
             {
                 bool wasIn = myId != 255;
@@ -464,6 +455,8 @@ namespace TorchTag
                 g.Hud.Message(wasIn ? "The host closed the game or the Wi-Fi dropped." : "Couldn't reach that game.\n\nBoth phones must be on the same Wi-Fi or hotspot. On the joining phone, try turning mobile data off, then join again.");
                 return;
             }
+            PoseData ps;
+            while (client.Poses.TryDequeue(out ps)) TakePose(ps);
             Packet pk;
             while (client != null && client.Inbox.TryDequeue(out pk))
             {
@@ -472,10 +465,15 @@ namespace TorchTag
                 {
                     case Msg.Welcome:
                         myId = r.ReadByte(); mode = r.ReadByte(); Status = ""; helloSent = true;
+                        if (pk.data.Length < 7 || r.ReadByte() != Wire.Version)
+                        {
+                            Leave(); helloSent = false; g.ToMenu(); g.Hud.Message("The host has a different version of Room Wars.\n\nUpdate the app on both phones, then join again."); return;
+                        }
+                        client.StartFast(r.ReadUInt32());
                         Sfx.I.Play("confirm", .8f);
                         break;
                     case Msg.Roster: ReadRoster(r); break;
-                    case Msg.Pose: { byte id = r.ReadByte(); ReadPose(r, id); break; }
+                    case Msg.Pose: if (PoseData.Get(pk.data, 0, pk.data.Length, out ps)) TakePose(ps); break;
                     case Msg.Shot: { byte id = r.ReadByte(); ShowShot(id, r); break; }
                     case Msg.Damage:
                         {
@@ -492,7 +490,7 @@ namespace TorchTag
                     case Msg.End: OnEnd(r.ReadString()); break;
                     case Msg.Score: { byte what = r.ReadByte(); if (what == 1) { phase = Phase.Lobby; g.MpLobby(); } break; }
                     case Msg.Bye:
-                        Leave(); helloSent = false; g.ToMenu(); g.Hud.Message("The host closed the game."); return;
+                        byte myIdWas = myId; Leave(); helloSent = false; g.ToMenu(); g.Hud.Message(myIdWas == 255 ? "Couldn't join: the two phones have different versions of Room Wars.\n\nUpdate the app on both phones, then join again." : "The host closed the game."); return;
                 }
             }
         }
@@ -513,20 +511,153 @@ namespace TorchTag
         }
 
         /* ---------- messages both ways ---------- */
-        static byte[] PoseMsg(byte id, Vector3 p, Quaternion q, float fy, byte gun, byte flags)
+        void TakePose(PoseData d)
         {
-            return Wire.Make(Msg.Pose, w => { w.Write(id); w.Write(p.x); w.Write(p.y); w.Write(p.z); w.Write(q.x); w.Write(q.y); w.Write(q.z); w.Write(q.w); w.Write(fy); w.Write(gun); w.Write(flags); });
+            if (d.id == myId) return;
+            var p = new Vector3(d.px, d.py, d.pz); var q = new Quaternion(d.qx, d.qy, d.qz, d.qw);
+            if (d.id == 0)
+            {
+                // how much the host's phone moves (degrees + cm, per 50 ms), for lining up
+                float el = Mathf.Clamp(Time.unscaledTime - hostPoseAt, .01f, 1);
+                if (el > .012f) { hostMove = Mathf.Lerp(hostMove, (Quaternion.Angle(hostCamRot, q) + Vector3.Distance(hostCamPos, p) * 100) * .05f / el, .5f); hostCamPos = p; hostCamRot = q; hostPoseAt = Time.unscaledTime; }
+            }
+            if ((d.flags & 2) == 0) return;            // that phone hasn't lined up yet: its position means nothing here
+            if (d.id != 0 && !players.ContainsKey(d.id)) return;
+            var rm = GetRemote(d.id);
+            if (!rm.track.Push(d.t, p, q, d.fy)) return;
+            // their ARCore corrected its map: what we learned may no longer fit, so learn faster again
+            if (rm.jumps != rm.track.Jumps) { rm.jumps = rm.track.Jumps; rm.align.Loosen(); }
+            rm.gun = d.gun; rm.aiming = (d.flags & 1) != 0; rm.realFloor = (d.flags & 8) != 0;
         }
-        void ReadPose(BinaryReader r, byte id)
+
+        // the person at one moment (host time), in this phone's space
+        bool BodyAt(Remote rm, double t, out Body b, out Vector3 phone, out Quaternion q)
         {
-            var p = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
-            var q = new Quaternion(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
-            float fy = r.ReadSingle(); byte gun = r.ReadByte(); byte flags = r.ReadByte();
-            if (id == myId) return;
-            if (id == 0) { hostMove = Quaternion.Angle(hostCamRot, q) + Vector3.Distance(hostCamPos, p) * 100; hostCamPos = p; hostCamRot = q; hostPoseAt = Time.unscaledTime; }
-            if ((flags & 2) == 0) return;            // that phone hasn't lined up yet: its position means nothing here
-            var rm = GetRemote(id);
-            rm.Push(Time.unscaledTime, p, q, fy); rm.gun = gun; rm.aiming = (flags & 1) != 0;
+            b = new Body(); phone = Vector3.zero; q = Quaternion.identity;
+            if (!rm.track.Sample(t, out var p, out var hq, out var fy)) return false;
+            float fl = ToLocal(new Vector3(0, fy, 0)).y; phone = ToLocal(p); q = Qi * hq;
+            // both phones found the real floor and it's the same floor: use ours, so heights can't creep apart
+            if (rm.realFloor && g.floor.Ready && !g.floor.Fallback && Mathf.Abs(fl - g.floor.Y) < .4f) { phone.y += g.floor.Y - fl; fl = g.floor.Y; }
+            b = rm.align.Apply(phone, q, fl);
+            return true;
+        }
+
+        /* ---------- shots at people ---------- */
+        public const float AimHelp = .07f;                    // aim assist: a shot this close to the body still counts
+        public bool OnTarget { get; private set; }             // the crosshair is on someone you can hit
+        // the nearest player this shot hits, tested against the picture on the screen right now
+        public bool RayPlayers(Ray ray, float extra, out Remote who, out Zone zone, out float dist) => RayAt(ray, Shown, extra, out who, out zone, out dist);
+        bool RayAt(Ray ray, double t, float extra, out Remote who, out Zone zone, out float dist)
+        {
+            who = null; zone = Zone.Body; dist = float.MaxValue;
+            foreach (var rm in remotes.Values)
+            {
+                if (!CanHit(rm) || rm.track.Ahead(t) > 1.2f) continue;
+                if (!BodyAt(rm, t, out var b, out _, out _)) continue;
+                // no fresh news for a moment: allow a little for what they may have done since
+                float e = extra + Mathf.Min(.06f, rm.track.Ahead(t) * rm.track.Vel.magnitude * .35f);
+                if (b.Hit(ray.origin, ray.direction, e, out var z, out var d, out _) && d < dist) { who = rm; zone = z; dist = d; }
+            }
+            return who != null;
+        }
+
+        // a shot that hit nobody is tested once more when the exact pose for that moment has arrived (a few hundredths of a
+        // second later), and against the person the camera saw in that picture
+        class Late { public Ray ray; public double t; public float dmg, extra, until; public bool posed; }
+        readonly List<Late> late = new List<Late>();
+        public void Missed(Ray ray, float dmg)
+        {
+            if (phase != Phase.Fight || mode == 2 || late.Count > 40) return;
+            late.Add(new Late { ray = ray, t = Shown, dmg = dmg, extra = Settings.AimAssist ? AimHelp : .02f, until = Time.unscaledTime + .35f });
+        }
+        void LateShots()
+        {
+            for (int i = late.Count - 1; i >= 0; i--)
+            {
+                var s = late[i]; bool over = Time.unscaledTime > s.until; Remote who = null; var zone = Zone.Body; float dist = 0;
+                if (!s.posed)
+                {
+                    bool known = true;
+                    foreach (var rm in remotes.Values) if (CanHit(rm) && rm.track.Newest < s.t && rm.track.Ahead(s.t) < 1) known = false;
+                    if (known || over) { s.posed = true; if (!RayAt(s.ray, s.t, s.extra, out who, out zone, out dist)) who = null; }
+                }
+                if (who == null && s.posed)
+                {
+                    if (eyes.Wanted && !eyes.Broken && eyes.Newest + HostOff < s.t - .005 && !over) continue;      // that picture is still being looked at
+                    late.RemoveAt(i);
+                    if (!RaySeen(s, out who, out zone, out dist)) continue;
+                }
+                else if (who == null) continue;
+                else late.RemoveAt(i);
+                if (g.floor && g.floor.Blocked(s.ray, dist, out _)) continue;
+                g.Weapon.PlayerHit(who, zone, s.dmg, s.ray.origin + s.ray.direction * dist);
+            }
+        }
+        // is the shot inside the outline of a player the camera saw at that moment?
+        bool RaySeen(Late s, out Remote who, out Zone zone, out float dist)
+        {
+            who = null; zone = Zone.Body; dist = 0;
+            if (!eyes.Wanted) return false;
+            var pic = eyes.Near(s.t - HostOff, .06); if (pic == null) return false;
+            var l = Quaternion.Inverse(pic.rot) * s.ray.direction; if (l.z < .2f) return false;
+            float u = l.x / l.z, v = l.y / l.z;
+            for (int k = 0; k < pic.n; k++)
+            {
+                var b = pic.box[k]; if (b.player < 0) continue;
+                float w = b.u1 - b.u0, h = b.v1 - b.v0;
+                if (u < b.u0 + w * .12f || u > b.u1 - w * .12f || v < b.v0 || v > b.v1 - h * .02f) continue;
+                if (!remotes.TryGetValue((byte)b.player, out who) || !CanHit(who) || !BodyAt(who, s.t, out var body, out _, out _)) { who = null; continue; }
+                dist = Vector3.Dot(body.head - s.ray.origin, s.ray.direction); if (dist < .3f) { who = null; continue; }
+                float down = (b.v1 - v) / h;
+                zone = !b.cutTop && down < .13f && Mathf.Abs(u - (b.u0 + b.u1) * .5f) < w * .3f ? Zone.Weak : !b.cutTop && !b.cutBottom && down > .56f ? Zone.Legs : Zone.Body;
+                return true;
+            }
+            return false;
+        }
+
+        // the camera saw people: work out which player each one is, and pull that player's hit area onto the body
+        readonly List<Remote> cand = new List<Remote>();
+        void OnSeen(Seen s)
+        {
+            if (!Active || !Aligned) return;
+            double t = s.t + HostOff;
+            for (int k = 0; k < s.n; k++)
+            {
+                var b = s.box[k]; float uc = (b.u0 + b.u1) * .5f, vc = (b.v0 + b.v1) * .5f;
+                var dir = (s.rot * new Vector3(uc, vc, 1)).normalized;
+                Remote best = null; float c1 = 9, c2 = 9;
+                foreach (var rm in remotes.Values)
+                {
+                    float c = Cost(rm, t, s, b, dir);
+                    if (c < c1) { c2 = c1; c1 = c; best = rm; } else if (c < c2) c2 = c;
+                }
+                // clearly this player, and this is clearly the best person for them in the picture
+                if (best == null || c1 > 1 || c2 < c1 * 1.7f + .25f) continue;
+                bool sure = true;
+                for (int j = 0; j < s.n && sure; j++)
+                    if (j != k) { var o = s.box[j]; float c = Cost(best, t, s, o, (s.rot * new Vector3((o.u0 + o.u1) * .5f, (o.v0 + o.v1) * .5f, 1)).normalized); if (c < c1 * 1.7f + .25f) sure = false; }
+                if (!sure || !BodyAt(best, t, out var body, out var phone, out var q)) continue;
+                s.box[k].player = best.id;
+                if (!best.align.See(t, phone, q, best.track.Vel.magnitude, s.pos, dir)) { s.box[k].player = -1; continue; }
+                // top of the head, when the phone isn't tilted sideways much
+                if (!b.cutTop && !b.cutBottom && Mathf.Abs((s.rot * Vector3.right).y) < .2f)
+                {
+                    var top = s.rot * new Vector3(uc, b.v1, 1); float flat = Mathf.Sqrt(top.x * top.x + top.z * top.z);
+                    var to = body.head - s.pos; to.y = 0;
+                    if (flat > .3f) best.align.SeeTop(s.pos.y + top.y / flat * to.magnitude, body.head.y);
+                }
+            }
+        }
+        // how badly a seen person fits a player: 0 perfect, above 1 not them
+        float Cost(Remote rm, double t, Seen s, SeenBox b, Vector3 dir)
+        {
+            if (rm.track.Ahead(t) > .5f || !BodyAt(rm, t, out var body, out var phone, out var q)) return 9;
+            var to = body.head - s.pos; to.y = 0; float d = to.magnitude;
+            if (d < .7f || Vector3.Dot(to, new Vector3(dir.x, 0, dir.z)) <= 0) return 9;
+            float gap = Mathf.Abs(rm.align.Gap(phone, q, s.pos, dir, out float sg));
+            // a whole person should look about as tall as someone at that distance
+            if (!b.cutTop && !b.cutBottom) { float tall = (b.v1 - b.v0) * d, real = body.head.y - body.floorY + .13f; if (tall < real * .5f || tall > real * 1.7f) return 9; }
+            return gap / Mathf.Min(1.2f, Mathf.Max(.22f, 3 * sg));
         }
 
         // called by the weapon for each shot (once, with the first pellet's end point)
@@ -555,7 +686,7 @@ namespace TorchTag
         // the local weapon hit another player's zone
         public bool CanHit(Remote rm)
         {
-            if (phase != Phase.Fight || !MeAlive || rm == null) return false;
+            if (phase != Phase.Fight || !MeAlive || rm == null || mode == 2) return false;      // co-op: shots pass through friends
             Player t, me = Me; if (!players.TryGetValue(rm.id, out t) || !t.alive) return false;
             return !(mode == 1 && me != null && me.team == t.team);
         }
@@ -637,18 +768,20 @@ namespace TorchTag
             if (Time.unscaledTime - hostPoseAt > .4f) { Status = "Waiting for the host's phone..."; return; }
             // host's phone moving (more than ~1.5 degrees or 1.5 cm between updates): its pose and the picture disagree
             if (hostMove > 1.5f) { Status = "Host: hold your phone still"; return; }
+            Vector3 hostP = hostCamPos; Quaternion hostR = hostCamRot; Remote hr;
+            if (remotes.TryGetValue(0, out hr) && client.Clock.Ready && hr.track.Ahead(Shown) < .2f && hr.track.Sample(Shown, out var hp, out var hq, out _)) { hostP = hp; hostR = hq; }
             // the image's normal points out of the host's screen, i.e. opposite to where the host's camera looks
             var nc = im.transform.up; nc.y = 0;
-            var nh = -(hostCamRot * Vector3.forward); nh.y = 0;
+            var nh = -(hostR * Vector3.forward); nh.y = 0;
             if (nc.sqrMagnitude < .05f || nh.sqrMagnitude < .05f)
             {
                 // screen held flat: use the image's top edge instead
-                nc = im.transform.forward; nc.y = 0; nh = hostCamRot * Vector3.up; nh.y = 0;
+                nc = im.transform.forward; nc.y = 0; nh = hostR * Vector3.up; nh.y = 0;
                 if (nc.sqrMagnitude < .05f || nh.sqrMagnitude < .05f) return;
             }
             float yaw = Vector3.SignedAngle(nc.normalized, nh.normalized, Vector3.up) * Mathf.Deg2Rad;
             var q = Quaternion.Euler(0, yaw * Mathf.Rad2Deg, 0);
-            var t = hostCamPos - q * im.transform.position;
+            var t = hostP - q * im.transform.position;
             yawSum += new Vector2(Mathf.Cos(yaw), Mathf.Sin(yaw)); sampleT.Add(t); samples++;
             AlignProgress = Mathf.Clamp01(samples / 36f);
             Status = "Hold still...";
@@ -661,6 +794,7 @@ namespace TorchTag
                 for (int i = sampleT.Count / 4; i < sampleT.Count * 3 / 4; i++) { sum += sampleT[i]; k++; }
                 Q = Quaternion.Euler(0, y, 0); Qi = Quaternion.Inverse(Q); T = k > 0 ? sum / k : sampleT[0];
                 Aligned = true; AlignProgress = 1; Status = "";
+                foreach (var o in remotes.Values) o.align.Reset();
                 images.enabled = false;
                 client.Send(Wire.Make(Msg.Aligned, w => w.Write(true)));
                 Sfx.I.Play("lockon", 1); TT.Vibrate(40);
@@ -684,16 +818,6 @@ namespace TorchTag
             if (remotes.TryGetValue(id, out rm)) return rm;
             rm = new Remote { id = id };
             rm.root = new GameObject("player-" + id);
-            var rb = rm.root.AddComponent<Rigidbody>(); rb.isKinematic = true; rb.useGravity = false;
-            var hgo = new GameObject("head"); hgo.transform.SetParent(rm.root.transform, false);
-            rm.head = hgo.AddComponent<SphereCollider>(); rm.head.radius = .13f;
-            hgo.AddComponent<HitBox>().Set(rm, Zone.Weak);
-            var bgo = new GameObject("body"); bgo.transform.SetParent(rm.root.transform, false);
-            rm.body = bgo.AddComponent<CapsuleCollider>(); rm.body.radius = .22f; rm.body.direction = 1;
-            bgo.AddComponent<HitBox>().Set(rm, Zone.Body);
-            var lgo = new GameObject("legs"); lgo.transform.SetParent(rm.root.transform, false);
-            rm.legs = lgo.AddComponent<CapsuleCollider>(); rm.legs.radius = .17f; rm.legs.direction = 1;
-            lgo.AddComponent<HitBox>().Set(rm, Zone.Legs);
             // glowing ring on the floor under them, in their team colour
             var ring = GameObject.CreatePrimitive(PrimitiveType.Quad); Destroy(ring.GetComponent<Collider>());
             ring.transform.SetParent(rm.root.transform, false); ring.transform.localRotation = Quaternion.Euler(90, 0, 0);
@@ -708,30 +832,19 @@ namespace TorchTag
         static readonly int TintId = Shader.PropertyToID("_TintColor"), ColorId = Shader.PropertyToID("_Color");
         void UpdateRemotes()
         {
-            float now = Time.unscaledTime - .1f;
+            double now = Shown; float dt = Time.unscaledDeltaTime;
             foreach (var rm in remotes.Values)
             {
-                Vector3 p; Quaternion q; float fy;
                 Player pl; players.TryGetValue(rm.id, out pl);
                 bool alive = pl == null || pl.alive;
-                rm.valid = rm.Sample(now, out p, out q, out fy);
-                rm.root.SetActive(rm.valid && phase != Phase.Browse);
-                if (!rm.valid) continue;
-                p = ToLocal(p); q = Qi * q; fy = ToLocal(new Vector3(0, fy, 0)).y;
-                rm.PhonePos = p; rm.FloorY = fy;
-                var f = q * Vector3.forward; f.y = 0; if (f.sqrMagnitude < 1e-4f) f = q * Vector3.up; f.y = 0; if (f.sqrMagnitude < 1e-4f) f = Vector3.forward; f.Normalize();
-                // their eyes are behind the phone; the body hangs below the head down to their floor
-                var head = p - f * .24f + Vector3.up * .04f;
-                head.y = Mathf.Max(head.y, fy + .9f);
-                rm.HeadPos = head;
-                float neck = head.y - .2f, hip = Mathf.Min(fy + .92f, head.y - .5f);
+                rm.valid = BodyAt(rm, now, out var b, out _, out _);
+                bool show = rm.valid && phase != Phase.Browse; if (rm.root.activeSelf != show) rm.root.SetActive(show);
+                if (!rm.valid) { rm.shown = false; continue; }
+                // hits use the exact place; what you see glides there (moves on at their speed, then closes the rest)
+                if (!rm.shown || (b.head - rm.HeadPos).sqrMagnitude > 1) { rm.HeadPos = b.head; rm.shown = true; }
+                else { rm.HeadPos += Qi * rm.track.Vel * dt; rm.HeadPos = Vector3.Lerp(rm.HeadPos, b.head, 1 - Mathf.Exp(-dt * 16)); }
+                var head = rm.HeadPos; float fy = b.floorY;
                 rm.root.transform.position = new Vector3(head.x, fy, head.z);
-                rm.head.transform.position = head;
-                rm.body.transform.position = new Vector3(head.x, (neck + hip) * .5f, head.z);
-                rm.body.height = Mathf.Max(.45f, neck - hip + rm.body.radius * 2);
-                rm.legs.transform.position = new Vector3(head.x, (hip + fy + .04f) * .5f, head.z);
-                rm.legs.height = Mathf.Max(.4f, hip - fy + rm.legs.radius);
-                foreach (var c in rm.root.GetComponentsInChildren<Collider>()) c.enabled = alive && phase == Phase.Fight;
                 rm.ring.position = new Vector3(head.x, fy + .01f, head.z);
                 rm.flash = Mathf.Max(0, rm.flash - Time.unscaledDeltaTime * 5);
                 float pulse = 1 + .08f * Mathf.Sin(Time.unscaledTime * 4 + rm.id);

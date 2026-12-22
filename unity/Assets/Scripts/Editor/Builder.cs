@@ -63,7 +63,7 @@ namespace TorchTag.EditorTools
             Directory.CreateDirectory(Gen); Directory.CreateDirectory("Assets/Scenes");
             Player();
             XR();
-            ImportSettings();
+            ImportSettings(); LiteLib();
             AssetDatabase.Refresh();
             var mats = Materials();
             var plane = PlanePrefab(mats.alpha);
@@ -241,6 +241,16 @@ namespace TorchTag.EditorTools
             AssetDatabase.SaveAssets();
             Debug.Log("[TorchTag] marker library: " + lib.count + " image");
             return lib;
+        }
+
+        // LiteRT (finds people in the camera picture): Android ARM64 only
+        static void LiteLib()
+        {
+            var so = AssetImporter.GetAtPath("Assets/Plugins/Android/libs/arm64-v8a/libtensorflowlite_jni.so") as PluginImporter;
+            if (!so) { Debug.LogError("[TorchTag] LiteRT library missing"); return; }
+            so.SetCompatibleWithAnyPlatform(false); so.SetCompatibleWithEditor(false);
+            so.SetCompatibleWithPlatform(BuildTarget.Android, true); so.SetPlatformData(BuildTarget.Android, "CPU", "ARM64");
+            so.SaveAndReimport();
         }
 
         static GameObject PlanePrefab(Material alpha)

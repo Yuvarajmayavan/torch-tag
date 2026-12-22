@@ -2,7 +2,7 @@
 // A glowing Power Core stands on the floor in front of the host. Robots attack the nearest player or the core;
 // suicide drones dive at it. Survive 10 waves (Titans on 5 and 10) to win; if the core is destroyed, the squad loses.
 // Downed players come back after 6 s. Each phone also gets its own flying energy drinks.
-// The host runs every robot and sends their places 10 times a second; the other phones show puppets that follow,
+// The host runs every robot and sends their places 20 times a second; the other phones show puppets that follow,
 // send their hits to the host, and the host decides damage, kills and score.
 using System.Collections.Generic;
 using System.IO;
@@ -153,7 +153,7 @@ namespace TorchTag
             if (CoreHp <= 0 && !ended && mp.Fighting) { ended = true; mp.CoopEnd(false, Wave); }
 
             snapT -= dt;
-            if (snapT <= 0) { snapT = .1f; mp.SendAllMsg(Snapshot()); }
+            if (snapT <= 0) { snapT = .05f; mp.SendAllMsg(Snapshot()); }
         }
 
         void NextWave()

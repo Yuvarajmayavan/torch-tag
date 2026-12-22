@@ -183,7 +183,7 @@ namespace TorchTag
                 {
                     bool on = i < shownRooms.Count;
                     roomBtns[i].transform.parent.gameObject.SetActive(on);
-                    if (on) { var r = shownRooms[i]; roomBtns[i].text = r.name + "  ·  " + r.players + (r.players == 1 ? " PLAYER" : " PLAYERS") + "  ·  " + ModeName(r.mode); }
+                    if (on) { var r = shownRooms[i]; roomBtns[i].text = r.name + "  ·  " + r.players + (r.players == 1 ? " PLAYER" : " PLAYERS") + "  ·  " + (r.old ? "NEEDS THE SAME APP VERSION" : ModeName(r.mode)); }
                 }
                 { var myIp = Net.Wire.LocalIPv4();
                   mpStatus.text = !string.IsNullOrEmpty(mp.Status) ? mp.Status
@@ -263,10 +263,9 @@ namespace TorchTag
 
         static string ModeName(byte m) => m == 2 ? "SQUAD VS ROBOTS" : m == 1 ? "TEAMS" : "FREE FOR ALL";
 
-        // every frame in a multiplayer match
-        public void TickMp(float dt, Mp mp)
+        float mpTextT;
+        void MpTexts(Mp mp)
         {
-            if (!mpFight.activeSelf) return;
             var me = mp.Me;
             if (mp.mode == 2)
             {
@@ -288,6 +287,14 @@ namespace TorchTag
             int s = Mathf.CeilToInt(mp.TimeLeft);
             if (mp.mode != 2) mpTime.text = (mp.mode == 1 ? "FIRST TEAM TO " : "FIRST TO ") + mp.Target + "  ·  " + (s / 60) + ":" + (s % 60).ToString("00");
             mpFeed.text = string.Join("\n", mp.feed.ToArray());
+        }
+
+        // every frame in a multiplayer match
+        public void TickMp(float dt, Mp mp)
+        {
+            if (!mpFight.activeSelf) return;
+            // ten times a second is plenty for text; building it every frame made garbage and small hitches
+            mpTextT -= dt; if (mpTextT <= 0) { mpTextT = .1f; MpTexts(mp); }
 
             bool dead = !mp.MeAlive && mp.Fighting;
             if (mpDeath.activeSelf != dead) mpDeath.SetActive(dead);

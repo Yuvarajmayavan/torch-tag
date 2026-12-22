@@ -7,6 +7,8 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- needed to hold the low-latency Wi-Fi lock during a match -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- in-app update: lets Room Wars open Android's installer for its own downloaded update -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 </manifest>

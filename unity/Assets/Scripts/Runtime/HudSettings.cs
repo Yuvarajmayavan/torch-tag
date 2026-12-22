@@ -56,6 +56,7 @@ namespace TorchTag
             Row(cp, 1, "HANDED", "Which side fires.", new[] { "RIGHT", "LEFT" }, () => Settings.LeftHanded ? 1 : 0, v => Settings.LeftHanded = v == 1);
             Row(cp, 2, "AIM ASSIST", "Near misses on robots still count.", new[] { "OFF", "ON" }, () => Settings.AimAssist ? 1 : 0, v => Settings.AimAssist = v == 1);
             Row(cp, 3, "CROSSHAIR", "Colour of the aim mark.", Settings.CrossNames, () => Settings.Crosshair, v => Settings.Crosshair = v);
+            Row(cp, 4, "PLAYER LOCK", "Multiplayer: the camera finds people so hits land on the real body. Turn off only if the game lags.", new[] { "OFF", "ON" }, () => Settings.CameraLock ? 1 : 0, v => Settings.CameraLock = v == 1);
             settings.SetActive(false);
         }
 

@@ -13,6 +13,7 @@ namespace TorchTag
         public static float MusicVol { get => PlayerPrefs.GetFloat("rw-mvol", .55f); set { PlayerPrefs.SetFloat("rw-mvol", value); Apply(); } }
         public static bool Vibration { get => PlayerPrefs.GetInt("rw-vib", 1) == 1; set { PlayerPrefs.SetInt("rw-vib", value ? 1 : 0); Apply(); } }
         public static bool AimAssist { get => PlayerPrefs.GetInt("rw-assist", 1) == 1; set => PlayerPrefs.SetInt("rw-assist", value ? 1 : 0); }
+        public static bool CameraLock { get => PlayerPrefs.GetInt("rw-lock", 1) == 1; set => PlayerPrefs.SetInt("rw-lock", value ? 1 : 0); }   // multiplayer: find people in the camera picture
         public static int Controls { get => PlayerPrefs.GetInt("rw-ctrl", 0); set => PlayerPrefs.SetInt("rw-ctrl", value); }                // 0 split screen, 1 buttons
         public static bool LeftHanded { get => PlayerPrefs.GetInt("rw-left", 0) == 1; set => PlayerPrefs.SetInt("rw-left", value ? 1 : 0); }
         public static int Crosshair { get => PlayerPrefs.GetInt("rw-cross", 0); set => PlayerPrefs.SetInt("rw-cross", value); }

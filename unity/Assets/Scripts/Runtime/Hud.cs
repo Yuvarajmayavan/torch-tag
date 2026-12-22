@@ -51,7 +51,7 @@ namespace TorchTag
             msg = Panel("msg", new Color(0, 0, 0, .75f)); msgText = Label(msg.transform, "", 40, Color.white, new Vector2(.5f, .5f), new Vector2(0, 40), new Vector2(1400, 300));
             Btn(msg.transform, "OK", new Vector2(.5f, .5f), new Vector2(0, -150), new Vector2(360, 110), () => msg.SetActive(false), true);
             msg.SetActive(false);
-            fpsText = Label(canvas, "", 26, Dim, new Vector2(0, 1), new Vector2(110, -30), new Vector2(200, 40)); fpsText.gameObject.SetActive(Settings.ShowFps);
+            fpsText = Label(canvas, "", 26, Dim, new Vector2(0, 1), new Vector2(330, -30), new Vector2(640, 40), TextAnchor.MiddleLeft); fpsText.gameObject.SetActive(Settings.ShowFps);
             Show("menu");
         }
 
@@ -340,7 +340,7 @@ namespace TorchTag
             float ca = (1 - w.Aim * .85f) * (scoped ? 0 : 1);
             cross[0].anchoredPosition = new Vector2(0, gap); cross[1].anchoredPosition = new Vector2(0, -gap);
             cross[2].anchoredPosition = new Vector2(-gap, 0); cross[3].anchoredPosition = new Vector2(gap, 0);
-            var xc = Settings.CrossColor;
+            var xc = game.Mp && game.Mp.OnTarget ? new Color(1f, .22f, .2f) : Settings.CrossColor;     // red: on a player you can hit
             foreach (var r in cross) r.GetComponent<Image>().color = new Color(xc.r, xc.g, xc.b, .9f * ca);
             crossDot.color = new Color(Cyan.r, Cyan.g, Cyan.b, scoped ? 0 : 1);
 
@@ -423,7 +423,7 @@ namespace TorchTag
                 for (int i = 0; i < 4; i++) if (statFill[i]) statFill[i].fillAmount = Mathf.Lerp(statFill[i].fillAmount, statTo[i], udt * (6 - i));
             if (!fpsText || !fpsText.gameObject.activeSelf) return;
             fpsAcc += Time.unscaledDeltaTime; fpsN++;
-            if (fpsAcc >= .5f) { fpsText.text = Mathf.RoundToInt(fpsN / fpsAcc) + " FPS"; fpsAcc = 0; fpsN = 0; }
+            if (fpsAcc >= .5f) { fpsText.text = Mathf.RoundToInt(fpsN / fpsAcc) + " FPS" + (g.Mp && g.Mp.Active ? "  ·  " + g.Mp.NetInfo : ""); fpsAcc = 0; fpsN = 0; }
         }
     }
 }

@@ -11,7 +11,7 @@ namespace TorchTag
     public static class AndroidNet
     {
 #if UNITY_ANDROID && !UNITY_EDITOR
-        static AndroidJavaObject mlock;
+        static AndroidJavaObject mlock, wlock;
         static bool bound;
         static AndroidJavaObject Activity()
         {
@@ -37,6 +37,14 @@ namespace TorchTag
                                 mlock = wm.Call<AndroidJavaObject>("createMulticastLock", "roomwars");
                                 mlock.Call("setReferenceCounted", false);
                                 mlock.Call("acquire");
+                                // 3) Low-latency Wi-Fi: normally the Wi-Fi chip naps between packets and adds 50-200 ms bumps
+                                try
+                                {
+                                    int sdk; using (var v = new AndroidJavaClass("android.os.Build$VERSION")) sdk = v.GetStatic<int>("SDK_INT");
+                                    wlock = wm.Call<AndroidJavaObject>("createWifiLock", sdk >= 29 ? 4 : 3, "roomwars");
+                                    wlock.Call("setReferenceCounted", false); wlock.Call("acquire");
+                                }
+                                catch (Exception e) { wlock = null; Debug.Log("Room Wars: wifi lock: " + e.Message); }
                             }
                         }
                     }
@@ -66,6 +74,7 @@ namespace TorchTag
         {
 #if UNITY_ANDROID && !UNITY_EDITOR
             try { if (mlock != null) { mlock.Call("release"); mlock.Dispose(); mlock = null; } } catch { }
+            try { if (wlock != null) { wlock.Call("release"); wlock.Dispose(); wlock = null; } } catch { }
             if (!bound) return;
             try
             {

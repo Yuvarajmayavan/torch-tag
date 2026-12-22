@@ -442,13 +442,16 @@ namespace TorchTag
             if (gun.slide) gun.slide.localPosition = gun.slide0 + new Vector3(0, 0, .03f) / Mathf.Max(.001f, gun.m.scale);
 
             Vector3 muzzleW = gun.holder.TransformPoint(gun.m.muzzle);
+            Physics.SyncTransforms();                          // robots moved this frame: test against where they are now, not up to 20 ms ago
+            // shooting at real people is hard enough: single bullets fly straighter in player-against-player games
+            float tight = g.Mp && g.Mp.Active && !g.Mp.IsCoop && s.pellets <= 1 ? .45f : 1;
+            var mid = CenterRay; var right = cam.transform.right; var up = cam.transform.up;
             int pellets = Mathf.Max(1, s.pellets);
             int hits = 0, heads = 0, kills = 0;
             for (int p = 0; p < pellets; p++)
             {
-                Vector2 jit = Random.insideUnitCircle * (Spread + (pellets > 1 ? s.spread : 0));
-                var dir = (cam.transform.forward + cam.transform.right * jit.x + cam.transform.up * jit.y).normalized;
-                var ray = new Ray(cam.transform.position, dir);
+                Vector2 jit = Random.insideUnitCircle * (Spread * tight + (pellets > 1 ? s.spread : 0));
+                var ray = new Ray(mid.origin, (mid.direction + right * jit.x + up * jit.y).normalized);
                 int r = Hit(ray, s, muzzleW, p == 0 || pellets == 1);
                 if (r >= 1) hits++; if (r >= 2) heads++; if (r >= 3) kills++;
             }
@@ -456,11 +459,39 @@ namespace TorchTag
             if (gun.ammo == 0) Reload();
         }
 
+        // exactly through the crosshair. The camera's lens centre is a little off the middle of the screen on most phones, so
+        // straight ahead of the camera is not quite where the crosshair points
+        public Ray CenterRay
+        {
+            get { var o = cam.transform.position; var r = cam.ViewportPointToRay(new Vector3(.5f, .5f, 0)); return new Ray(o, r.direction); }
+        }
+
+        // another player was hit: the host checks it and keeps the score. Also called a moment later for a late hit
+        public void PlayerHit(Remote who, Zone zone, float dmg, Vector3 at)
+        {
+            g.Mp.LocalHit(who, zone, dmg, at);
+            g.Hud.DamageNumber(at, dmg * TT.ZoneMul(zone), zone == Zone.Weak);
+            g.Hud.HitMarker(zone == Zone.Weak ? 1 : 0);
+            Sfx.I.Play("hm_hit", .55f, Random.Range(.95f, 1.05f));
+        }
+
         // returns 0 miss, 1 body, 2 weak spot, 3 kill
         int Hit(Ray ray, WeaponStats s, Vector3 muzzleW, bool tracer)
         {
             const int mask = ~(1 << ViewLayer);
             bool got = Physics.Raycast(ray, out var hit, 90, mask, QueryTriggerInteraction.Ignore);
+            // other players: tested against where they were in the picture you aimed at (Mp), unless a robot is in front
+            bool pvp = g.Mp && g.Mp.Fighting && !g.Mp.IsCoop;
+            if (pvp && g.Mp.RayPlayers(ray, Settings.AimAssist ? Mp.AimHelp : 0, out var who, out var pz, out float pd))
+            {
+                var at = ray.origin + ray.direction * pd;
+                Vector3 stop = at; bool wallHit = g.floor && g.floor.Blocked(ray, pd, out stop); if (wallHit) at = stop;
+                if (tracer) { Fx.I.Tracer(muzzleW, at, new Color(1, .82f, .5f, .9f), s.cls == "sniper" ? .03f : .016f, s.cls == "sniper" ? .12f : .06f); g.Mp.LocalShot(muzzleW, at, TT.WeaponIndex(s.id)); }
+                if (wallHit) { WallMark(at, ray, s, tracer); return 0; }
+                PlayerHit(who, pz, s.damage, at);
+                return pz == Zone.Weak ? 2 : 1;
+            }
+            if (pvp) g.Mp.Missed(ray, s.damage);
             // gentle aim help: a near miss that passes very close to a robot still counts
             if (!got || !hit.collider.GetComponent<HitBox>())
             {
@@ -476,23 +507,7 @@ namespace TorchTag
             if (drink) { drink.Collect(); return 1; }
             var hb = hit.collider.GetComponent<HitBox>();
             // a real wall or door in the way stops the shot: it marks the wall instead
-            if (hb && (hb.player != null || (hb.enemy != null && hb.enemy.alive)) && g.floor && g.floor.Blocked(ray, hit.distance, out var wall))
-            {
-                Fx.I.AddMark(wall, -ray.direction, null, s.cls == "shotgun" ? .08f : .11f, false);
-                Fx.I.Sparks(wall, -ray.direction, 6, new Color(1, .8f, .55f), 2.5f, .035f);
-                Fx.I.Smoke(wall, 1, .2f, new Color(.5f, .48f, .45f, .3f));
-                if (tracer) Sfx.I.PlayAt("metal" + Random.Range(1, 4), wall, .35f, Random.Range(.8f, .9f));
-                return 0;
-            }
-            if (hb && hb.player != null)
-            {
-                // another player: the host checks it and keeps the score
-                if (!g.Mp.CanHit(hb.player)) return 0;
-                g.Mp.LocalHit(hb.player, hb.zone, s.damage, hit.point);
-                g.Hud.DamageNumber(hit.point, s.damage * TT.ZoneMul(hb.zone), hb.zone == Zone.Weak);
-                Sfx.I.Play("hm_hit", .55f, Random.Range(.95f, 1.05f));
-                return hb.zone == Zone.Weak ? 2 : 1;
-            }
+            if (hb && hb.enemy != null && hb.enemy.alive && g.floor && g.floor.Blocked(ray, hit.distance, out var wall)) { WallMark(wall, ray, s, tracer); return 0; }
             if (hb && hb.enemy != null && hb.enemy.alive)
             {
                 var e = hb.enemy;
@@ -528,6 +543,15 @@ namespace TorchTag
             Fx.I.Sparks(hit.point, hit.normal, 6, new Color(1, .8f, .55f), 2.5f, .035f);
             Fx.I.Smoke(hit.point, 1, .25f, new Color(.5f, .48f, .45f, .35f));
             return 0;
+        }
+
+        // a real wall or door stopped the shot
+        void WallMark(Vector3 wall, Ray ray, WeaponStats s, bool tracer)
+        {
+            Fx.I.AddMark(wall, -ray.direction, null, s.cls == "shotgun" ? .08f : .11f, false);
+            Fx.I.Sparks(wall, -ray.direction, 6, new Color(1, .8f, .55f), 2.5f, .035f);
+            Fx.I.Smoke(wall, 1, .2f, new Color(.5f, .48f, .45f, .3f));
+            if (tracer) Sfx.I.PlayAt("metal" + Random.Range(1, 4), wall, .35f, Random.Range(.8f, .9f));
         }
 
         void Pose(Gun gun, float dt)
