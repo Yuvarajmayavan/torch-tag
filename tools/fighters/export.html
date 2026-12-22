@@ -1,0 +1,45 @@
+<!doctype html><html><body><script type="importmap">{"imports":{"three":"/nm/three/build/three.module.js","three/addons/":"/nm/three/examples/jsm/"}}</script>
+<script type="module">
+// Turns Microsoft Rocketbox characters (FBX, MIT licence) into the game's own small files: one clean skeleton in metres,
+// welded meshes, the few face shapes the game uses, and motions as bone turns. Coordinates are Unity's (x mirrored).
+import * as THREE from 'three'; import {FBXLoader} from 'three/addons/loaders/FBXLoader.js';
+const load=u=>new Promise((ok,no)=>new FBXLoader().load(u,ok,undefined,no));
+const V=THREE.Vector3,Q=THREE.Quaternion,M4=THREE.Matrix4;
+const b64=u8=>{let s='';for(let i=0;i<u8.length;i+=32768)s+=String.fromCharCode.apply(null,u8.subarray(i,i+32768));return btoa(s)};
+class W{constructor(){this.a=new Uint8Array(1<<16);this.n=0;this.v=new DataView(this.a.buffer)}need(k){if(this.n+k>this.a.length){const b=new Uint8Array(Math.max(this.a.length*2,this.n+k));b.set(this.a);this.a=b;this.v=new DataView(b.buffer)}}
+u8(x){this.need(1);this.v.setUint8(this.n,x);this.n++}i16(x){this.need(2);this.v.setInt16(this.n,Math.max(-32768,Math.min(32767,Math.round(x))),true);this.n+=2}u16(x){this.need(2);this.v.setUint16(this.n,x,true);this.n+=2}i32(x){this.need(4);this.v.setInt32(this.n,x,true);this.n+=4}f(x){this.need(4);this.v.setFloat32(this.n,x,true);this.n+=4}
+s(t){const e=new TextEncoder().encode(t);this.u8(e.length);for(const c of e)this.u8(c)}out(){return b64(this.a.subarray(0,this.n))}}
+const clean=n=>n.replace(/^Bip01_?/,'').replace(/[_ ]/g,'')||'Root';
+// world place of every bone, metres, without scale
+function rig(o,k){o.updateMatrixWorld(true);const bones=[];o.traverse(q=>{if(q.isBone)bones.push(q)});const p=new V,q=new Q,s=new V;return bones.map(b=>{b.matrixWorld.decompose(p,q,s);return{b,name:clean(b.name),p:p.clone().multiplyScalar(k),q:q.clone().normalize(),par:b.parent&&b.parent.isBone?bones.indexOf(b.parent):-1}})}
+const uq=q=>[q.x,-q.y,-q.z,q.w],up=p=>[-p.x,p.y,p.z];
+const SHAPES={'AA_VI_01_PP':'PP','AA_VI_02_FF':'FF','AA_VI_03_TH':'TH','AA_VI_04_DD':'DD','AA_VI_05_KK':'KK','AA_VI_06_CH':'CH','AA_VI_07_SS':'SS','AA_VI_08_nn':'NN','AA_VI_09_RR':'RR','AA_VI_10_aa':'AA','AA_VI_11_E':'EE','AA_VI_12_I':'II','AA_VI_13_O':'OO','AA_VI_14_U':'UU','AK_01_BrowDownLeft':'browDownL','AK_02_BrowDownRight':'browDownR','AK_03_BrowInnerUp':'browUp','AK_04_BrowOuterUpLeft':'browOutL','AK_05_BrowOuterUpRight':'browOutR','AK_09_EyeBlinkLeft':'blinkL','AK_10_EyeBlinkRight':'blinkR','AK_19_EyeSquintLeft':'squintL','AK_20_EyeSquintRight':'squintR','AK_21_EyeWideLeft':'wideL','AK_22_EyeWideRight':'wideR','AK_25_JawOpen':'jaw','AK_44_MouthSmileLeft':'smileL','AK_45_MouthSmileRight':'smileR','AK_30_MouthFrownLeft':'frownL','AK_31_MouthFrownRight':'frownR','AK_50_NoseSneerLeft':'sneerL','AK_51_NoseSneerRight':'sneerR'};
+window.fighter=async(url,drop,cut)=>{
+  const o=await load(url);o.updateMatrixWorld(true);const box=new THREE.Box3().setFromObject(o),k=box.max.y-box.min.y>10?.01:1;const R=rig(o,k);let mesh;o.traverse(q=>{if(q.isSkinnedMesh&&(!mesh||q.geometry.attributes.position.count>mesh.geometry.attributes.position.count))mesh=q});
+  const g=mesh.geometry,pos=g.attributes.position,nor=g.attributes.normal,uv=g.attributes.uv,si=g.attributes.skinIndex,sw=g.attributes.skinWeight,n=pos.count;mesh.skeleton.update();
+  const map=mesh.skeleton.bones.map(b=>R.findIndex(r=>r.b===b));const lin=new THREE.Matrix3().setFromMatrix4(mesh.matrixWorld),nm=new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld);
+  let err=0;const P=[],N=[];const t=new V,u=new V;for(let i=0;i<n;i++){mesh.getVertexPosition(i,t);t.applyMatrix4(mesh.matrixWorld);u.fromBufferAttribute(pos,i).applyMatrix4(mesh.matrixWorld);err=Math.max(err,t.distanceTo(u)*k);P.push(t.clone().multiplyScalar(k));N.push(new V().fromBufferAttribute(nor,i).applyMatrix3(nm).normalize())}
+  const mats=(Array.isArray(mesh.material)?mesh.material:[mesh.material]).map(m=>m.name.replace(/^[a-z]+\d+_/,''));
+  const groups=g.groups.length?g.groups:[{start:0,count:n,materialIndex:0}];
+  const dict=mesh.morphTargetDictionary||{},morph=[];for(const kx in dict){const s=kx.replace(/^blendShape\d+\./,'');if(SHAPES[s])morph.push([SHAPES[s],g.morphAttributes.position[dict[kx]]])}
+  // weld
+  const key=new Map(),keep=[],re=new Int32Array(n);const r=(x,m)=>Math.round(x*m);
+  const parts={};for(const gr of groups){const m=mats[gr.materialIndex];(parts[m]=parts[m]||[]).push([gr.start,gr.count])}
+  const subs=[];
+  for(const m of Object.keys(parts)){if(drop&&drop.includes(m))continue;const idx=[];for(const[a,c]of parts[m])for(let i=a;i<a+c;i++){if((i-a)%3==0&&cut&&cut[m]){const cx=(uv.getX(i)+uv.getX(i+1)+uv.getX(i+2))/3*1024,cy=(1-(uv.getY(i)+uv.getY(i+1)+uv.getY(i+2))/3)*1024;if(cut[m].some(q=>cx>q[0]&&cy>q[1]&&cx<q[2]&&cy<q[3])){i+=2;continue}}const h=m+'|'+r(P[i].x,2e4)+','+r(P[i].y,2e4)+','+r(P[i].z,2e4)+'|'+r(N[i].x,60)+','+r(N[i].y,60)+','+r(N[i].z,60)+'|'+r(uv.getX(i),8192)+','+r(uv.getY(i),8192);let j=key.get(h);if(j===undefined){j=keep.length;keep.push(i);key.set(h,j)}idx.push(j)}subs.push([m,idx])}
+  const w=new W;w.s('RWF1');w.u8(R.length);for(const b of R){const lp=new V,lq=new Q;if(b.par<0){lp.copy(b.p);lq.copy(b.q)}else{const p=R[b.par];lp.copy(b.p).sub(p.p).applyQuaternion(p.q.clone().invert());lq.copy(p.q).invert().multiply(b.q)}w.s(b.name);w.u8(b.par<0?255:b.par);for(const x of up(lp))w.f(x);for(const x of uq(lq))w.f(x)}
+  w.i32(keep.length);for(const i of keep)for(const x of up(P[i]))w.f(x);for(const i of keep)for(const x of up(N[i]))w.u8(Math.round(x*127)+128);for(const i of keep){w.f(uv.getX(i));w.f(uv.getY(i))}
+  for(const i of keep){const a=[];for(let c=0;c<4;c++){const ww=sw.getComponent(i,c);if(ww>0)a.push([ww,map[si.getComponent(i,c)]])}a.sort((x,y)=>y[0]-x[0]);while(a.length<4)a.push([0,0]);const s=a.reduce((x,y)=>x+y[0],0)||1;let left=255;for(let c=0;c<4;c++){const v=c==3?left:Math.min(left,Math.round(a[c][0]/s*255));left-=v;w.u8(a[c][1]);w.u8(v)}}
+  w.u8(subs.length);for(const[m,idx]of subs){w.s(m);w.i32(idx.length);for(let i=0;i<idx.length;i+=3){w.u16(idx[i]);w.u16(idx[i+2]);w.u16(idx[i+1])}}
+  w.u8(morph.length);const d=new V;let big=0;for(const[name,at]of morph){const list=[];for(let j=0;j<keep.length;j++){d.fromBufferAttribute(at,keep[j]).applyMatrix3(lin).multiplyScalar(k);if(d.lengthSq()>4e-9){list.push([j,-d.x,d.y,d.z]);big=Math.max(big,d.length())}}w.s(name);w.i32(list.length);for(const[j,x,y,z]of list){w.u16(j);w.i16(x*2e5);w.i16(y*2e5);w.i16(z*2e5)}}
+  return{data:w.out(),bytes:w.n,verts:keep.length,tris:subs.map(([m,i])=>m+' '+i.length/3),bones:R.length,shapes:morph.length,bindErr:err,maxShape:big,mats}};
+// a motion: turns of the body bones, and how the hips move, at 20 pictures a second
+window.move=async(url,name,fps=20,from=0,to=1e9)=>{
+  const o=await load(url);const c=o.animations.reduce((a,b)=>b.duration>a.duration?b:a);const mx=new THREE.AnimationMixer(o);const ac=mx.clipAction(c);ac.play();o.updateMatrixWorld(true);
+  const box=[];const R0=rig(o,1);const k=Math.max(...R0.map(r=>r.p.y))>10?.01:1;const skip=/Finger|Nub|Eye|Jaw|Lip|Mouth|Masseter|Caninus|Cheek|Eyebrow|Nose|Tongue|Toe0Nub|Footsteps/;
+  const R1=rig(o,k),use=R1.map((r,i)=>i).filter(i=>!skip.test(R1[i].name));to=Math.min(to,c.duration);const n=Math.max(2,Math.round((to-from)*fps)+1),w=new W;w.s(name);w.u16(n);w.f(fps);w.u8(use.length);for(const i of use)w.s(R1[i].name);
+  const pelvis=R1.findIndex(r=>r.name=='Pelvis');let hip=[];
+  for(let f=0;f<n;f++){mx.setTime(Math.min(to-.0001,from+f/fps));const R=rig(o,k);const h=R[pelvis].p;for(const x of up(h))w.f(x);hip.push(h.y);for(const i of use){const b=R[i],q=b.par<0?b.q.clone():R[b.par].q.clone().invert().multiply(b.q);for(const x of uq(q))w.i16(x*32767)}}
+  return{data:w.out(),bytes:w.n,frames:n,dur:c.duration,bones:use.length,hip:[Math.min(...hip),Math.max(...hip)],names:R1.map(r=>r.name)}};
+window.ready=1;
+</script></body></html>
