@@ -65,8 +65,10 @@ namespace TorchTag
         }
 
         /* ---------- every frame ---------- */
+        float coreWas = CoreMax;
         public void Tick(float dt)
         {
+            if (CoreHp < coreWas - 60) g.Hud.Call("core", 25); coreWas = CoreHp;
             if (!On) return;
             if (IsHost) TickHost(dt); else TickClient(dt);
             g.TickBoltsCoop(dt);
@@ -130,7 +132,7 @@ namespace TorchTag
                         gap = Wave >= Waves ? 2.5f : 5;
                         CoreHp = Mathf.Min(CoreMax, CoreHp + CoreMax * .1f);
                         g.Hud.Banner("WAVE " + Wave + " CLEAR", Wave >= Waves ? "" : "CORE REPAIRED +10%", 2.6f);
-                        Sfx.I.Play("waveclear", .9f);
+                        Sfx.I.Play("waveclear", .9f); g.Hud.Call("clear", 0);
                     }
                 }
             }

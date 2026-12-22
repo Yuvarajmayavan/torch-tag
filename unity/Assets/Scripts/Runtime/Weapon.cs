@@ -776,7 +776,7 @@ namespace TorchTag
             if (friend) { g.Hud.PersonHit("FRIEND", z, true); return; }
             if (who.downT > 0) { g.Hud.PersonHit("ALREADY DOWN", z, true); return; }
             float real = dmg * TT.ZoneMul(z); who.hp -= real; g.Hud.DamageNumber(at, real, z == Zone.Weak); g.Hud.HitMarker(3); TT.Vibrate(28);
-            if (who.hp <= 0) { who.hp = 0; who.downT = 4; g.Hud.PersonHit("PERSON DOWN", z, false); Sfx.I.Play("hm_kill", .9f); }
+            if (who.hp <= 0) { who.hp = 0; who.downT = 4; g.Hud.PersonHit("PERSON DOWN", z, false); Sfx.I.Play("hm_kill", .9f); g.Hud.Call("person", 60); }
             else g.Hud.PersonHit(z == Zone.Weak ? "HEAD HIT" : z == Zone.Legs ? "LEG HIT" : "BODY HIT", z, false);
         }
         public void LateMan(Track who, Zone z, float dmg, Vector3 at, People.Late l) { Fx.I.TakeBack(l.mark); ManHit(who, z, dmg, at); }

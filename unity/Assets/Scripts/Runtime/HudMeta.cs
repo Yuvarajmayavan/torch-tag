@@ -10,7 +10,7 @@ namespace TorchTag
     {
         Text coinText, missionsBadge, rewardText; Image xpFill; GameObject missionsPanel, skinStrip, badgeDot;
         readonly List<Image> skinSw = new List<Image>(); readonly List<Text> skinLbl = new List<Text>(); readonly List<GameObject> skinLock = new List<GameObject>();
-        Text skinName;
+        Text skinName; int buyAt = -1; float buyT;
         readonly Text[] msText = new Text[3], msProg = new Text[3], msBtn = new Text[3]; readonly Image[] msFill = new Image[3], msBtnBg = new Image[3];
         static readonly Color Coin = new Color(1f, .78f, .25f), Orange = new Color(1f, .58f, .2f);
 
@@ -37,7 +37,12 @@ namespace TorchTag
         void PickSkin(int i)
         {
             if (g.Weapon.Mine(g.Weapon.Cur)) { skinName.text = "THIS GUN IS PAINTED IN GUN STUDIO: TAP EDIT"; return; }
-            if (!Skins.Unlocked(i)) { Sfx.I.Play("dryfire", .6f); skinName.text = Skins.All[i].name + " UNLOCKS AT LEVEL " + Skins.All[i].level; return; }
+            if (!Skins.Unlocked(i))
+            {
+                // the first tap says what it costs, the second pays
+                int cost = Skins.Price(i); if (buyAt != i || Time.unscaledTime > buyT) { buyAt = i; buyT = Time.unscaledTime + 4; Sfx.I.Play("tap", .7f); skinName.text = Skins.All[i].name + "  ·  LEVEL " + Skins.All[i].level + (Progress.Coins >= cost ? ", OR TAP AGAIN TO OPEN IT FOR " + cost + " COINS" : ", OR " + cost + " COINS (YOU HAVE " + Progress.Coins + ")"); return; }
+                buyAt = -1; if (!Skins.Buy(i)) { Sfx.I.Play("dryfire", .6f); return; } Sfx.I.Play("victory", .7f);
+            }
             string id = g.Weapon.IdOf(g.Weapon.Cur);
             Skins.Set(id, i); g.Weapon.ApplySkin(id);
             Sfx.I.Play("pickup", .7f); TT.Vibrate(12);

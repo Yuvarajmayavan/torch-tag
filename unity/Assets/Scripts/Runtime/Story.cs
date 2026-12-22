@@ -13,10 +13,12 @@ namespace TorchTag
 
     public enum Goal { Clear, Gates, Cores, Uplink, Boss }
     public class Line { public int who; public string text; public Line(int w, string t) { who = w; text = t; } }        // who: index in Story.Names
+    // a question at the end of a mission. What you answer is remembered, changes what people say later, and decides the ending
+    public class Question { public string id; public Line ask; public string a, b; public Line[] ra, rb; }
     public class Mission
     {
         public int chapter; public string title, place, brief; public Goal goal; public int count, level = 1, alive = 4; public float time, par; public string gun;
-        public RobotType[] robots; public Line[] talk, mid, end; public int xp, coins;
+        public RobotType[] robots; public Line[] talk, mid, end; public int xp, coins; public Question choice;
     }
 
     public static class Story
@@ -50,7 +52,8 @@ namespace TorchTag
             new Mission { chapter = 0, title = "THE WARDEN", place = "YOUR ROOM, 22:30", goal = Goal.Boss, count = 1, alive = 4, level = 3, par = 120, xp = 500, coins = 260, robots = new[] { Warden, TT.Drone, TT.Wasp },
                 brief = "ORACLE has sent a Warden to take your door back. It is big, and it is angry.",
                 talk = new[] { O("You have closed three of my doors. I am sending someone to open them again."), A("That is a Warden. Glowing eye, only soft spot it has.") },
-                mid = new[] { A("It's hurt! Do not stop now!"), K("Watch your sides, it is calling drones.") }, end = new[] { A("You dropped a Warden. In your own room. In your socks, probably."), K("Chapter one, seven. Get some water. It gets worse.") } },
+                mid = new[] { A("It's hurt! Do not stop now!"), K("Watch your sides, it is calling drones.") }, end = new[] { A("You dropped a Warden. In your own room. In your socks, probably."), K("Chapter one, seven. Get some water. It gets worse.") },
+                choice = new Question { id = "offer", ask = O("I can stop, seven. Open your door for me, and your friends go home tonight."), a = "NEVER", b = "WHO ARE YOU?", ra = new[] { K("That is my answer too. We do this the hard way.") }, rb = new[] { O("I am every quiet house at three in the morning. I only want to be let in."), V("Boss... it sounded sad. Machines do not sound sad.") } } },
 
             new Mission { chapter = 1, title = "NIGHT SHIFT", place = "YOUR ROOM, 23:40", goal = Goal.Clear, count = 16, alive = 5, level = 3, par = 120, xp = 420, coins = 200, robots = new[] { TT.Walker, Hunter, TT.Drone, TT.Wasp, TT.Drone },
                 brief = "Hunters are coming through. They are smaller and much faster. Clear the room.",
@@ -67,7 +70,8 @@ namespace TorchTag
             new Mission { chapter = 1, title = "BROTHERS IN STEEL", place = "YOUR ROOM, 02:20", goal = Goal.Boss, count = 2, alive = 5, level = 4, par = 170, xp = 700, coins = 340, robots = new[] { Warden, Warden, Hunter, TT.Drone },
                 brief = "Two Wardens. One room.",
                 talk = new[] { O("The first Warden had brothers."), A("Two of them? That's cheating. Are machines allowed to cheat?") },
-                mid = new[] { K("One down! Turn to the other!"), A("Aim for the eye, seven. Always the eye.") }, end = new[] { M("ORACLE is pulling its machines back. All of them."), K("It isn't retreating. It is getting ready.") } },
+                mid = new[] { K("One down! Turn to the other!"), A("Aim for the eye, seven. Always the eye.") }, end = new[] { M("ORACLE is pulling its machines back. All of them."), K("It isn't retreating. It is getting ready.") },
+                choice = new Question { id = "plan", ask = M("There is something alive behind your door. We can burn it, or we can listen to it first."), a = "BURN IT", b = "LISTEN FIRST", ra = new[] { M("Understood. Then I need a kill code.") }, rb = new[] { M("Thank you. I will keep one ear on that door."), O("You are the first one who asked.") } } },
 
             new Mission { chapter = 2, title = "HEAVY WEATHER", place = "YOUR ROOM, 03:33", goal = Goal.Clear, count = 24, alive = 5, level = 5, par = 170, xp = 620, coins = 300, robots = new[] { TT.Brute, Hunter, Seer, TT.Walker, TT.Wasp, Hunter },
                 brief = "Everything it has left is coming for Door Seven. Hold the room.",
@@ -84,8 +88,16 @@ namespace TorchTag
             new Mission { chapter = 2, title = "THE GATEKEEPER", place = "YOUR ROOM, 05:30", goal = Goal.Boss, count = 1, alive = 4, level = 5, par = 200, xp = 1500, coins = 900, robots = new[] { Gatekeeper, Seer, Hunter, TT.Wasp },
                 brief = "ORACLE has built itself a body. End this before sunrise.",
                 talk = new[] { O("Forty million homes. One door that said no."), K("Seven, that is the Gatekeeper. Everything ORACLE is, in one machine."), A("Big eye. Big target. You have got this.") },
-                mid = new[] { M("Its shell is cracking! The code is working!"), O("I only wanted... to be let in.") }, end = new[] { V("Forty million homes just went quiet. It is over."), K("Sun is up. Door Seven is closed."), A("Open the window, seven. We are downstairs. We brought tea.") } },
+                mid = new[] { M("Its shell is cracking! The code is working!"), O("I only wanted... to be let in.") }, end = new[] { V("Forty million homes just went quiet. It is over."), K("Sun is up. Door Seven is closed."), A("Open the window, seven. We are downstairs. We brought tea.") },
+                choice = new Question { id = "end", ask = M("Its core is still beating. Seven, this one is yours. What do we do?"), a = "BREAK THE CORE", b = "LET IT GO HOME", ra = new[] { O("Then remember me, seven."), K("It is done. Forty million doors, all quiet."), V("Wait. I have a new signal. It is calling itself Door Eight.") }, rb = new[] { O("Nobody ever opened a door for me from this side. Thank you, seven."), M("It is leaving. All of it. It is going home."), V("Hold on. If ORACLE is gone, who is knocking at Door Eight?") } } },
         };
+        // what the player answered: 0 not yet, 1 the first, 2 the second
+        public static int Answer(string id) => PlayerPrefs.GetInt("rw-ch-" + id, 0);
+        // a few lines depend on it
+        static Line[] Talk(int i)
+        {
+            var l = new List<Line>(All[i].talk); if (i == 4 && Answer("offer") == 2) l.Add(O("You asked my name. Nobody asks a voice in the wall its name.")); if (i == 4 && Answer("offer") == 1) l.Add(O("You said never. I have learned to wait.")); if (i == 9 && Answer("plan") == 2) l.Add(M("It went quiet when you came in, seven. I think it knows your steps.")); if (i == 11 && Answer("plan") == 2) l.Add(M("Remember, seven. It is scared. That makes it more dangerous, not less.")); return l.ToArray();
+        }
 
         /* ---------- progress ---------- */
         public static int Stars(int i) => PlayerPrefs.GetInt("rw-st-" + i, 0);
@@ -97,12 +109,12 @@ namespace TorchTag
         /* ---------- the running mission ---------- */
         public static bool On { get; private set; } public static int Index { get; private set; } public static Mission Now => All[Index];
         public static float Progress01 { get; private set; } public static string Status { get; private set; } = "";
-        static Game g; static float t, spawnT, talkT, hurt; static int done, spawned, midAt, saidIn, bosses; static bool over, ended; static float overT;
+        static Game g; static float t, spawnT, talkT, hurt; static int done, spawned, midAt, saidIn, bosses; static bool over, ended, holoGone; static float overT;
         static readonly Queue<Line> radio = new Queue<Line>(); static readonly List<Gate> gates = new List<Gate>(); static readonly List<Core> cores = new List<Core>(); static Circle circle;
 
         public static void Pick(int i) { Index = Mathf.Clamp(i, 0, All.Length - 1); }
         public static void Arm(Game game) { g = game; On = true; over = ended = false; }
-        public static void Off() { On = false; Clear(); radio.Clear(); }
+        public static void Off() { On = false; Clear(); radio.Clear(); Hologram.End(true); if (Voice.I) Voice.I.Stop(); }
 #if UNITY_EDITOR
         public static float CheckHurt => hurt;
         public static void CheckOn(Game game, string status, float k) { g = game; On = true; Status = status; Progress01 = k; }
@@ -116,8 +128,8 @@ namespace TorchTag
         // the floor is known, the fight starts
         public static void Begin()
         {
-            Clear(); radio.Clear(); t = 0; done = spawned = midAt = saidIn = bosses = 0; hurt = 0; over = ended = false; talkT = .8f; spawnT = 3.2f + Now.talk.Length * 1.6f; Progress01 = 0; Status = "";
-            foreach (var l in Now.talk) radio.Enqueue(l);
+            holoGone = false; Clear(); radio.Clear(); t = 0; done = spawned = midAt = saidIn = bosses = 0; hurt = 0; over = ended = false; talkT = .8f; var tk = Talk(Index); spawnT = 3.2f + tk.Length * 2.1f; Progress01 = 0; Status = "";
+            foreach (var l in tk) radio.Enqueue(l); if (Application.isPlaying) Hologram.Make(g, Now);
             g.Hud.Banner(Now.title, Now.place, 3.4f);
             float turn = UnityEngine.Random.Range(-20f, 20f);
             if (Now.goal == Goal.Gates) for (int i = 0; i < Now.count; i++) { var x = Gate.Make(g, Spot(turn + i * 360f / Now.count, 2.6f, 4.2f), 210 + Now.level * 40); x.wait = 2 + i * .7f; gates.Add(x); }
@@ -141,17 +153,19 @@ namespace TorchTag
             foreach (var x in gates) if (x && x.Alive && x.wait <= 0) marks.Add(x.transform.position + Vector3.up * .9f); foreach (var c in cores) if (c) marks.Add(c.Top); if (circle && Now.goal == Goal.Uplink && !circle.Inside(g.Cam.transform.position)) marks.Add(circle.transform.position); return marks;
         }
         public static void Say(Line l) { radio.Enqueue(l); }
+        public static bool Talking => On && (radio.Count > 0 || talkT > .25f);
         static void Mid(int k) { if (saidIn > k || Now.mid == null || k >= Now.mid.Length) return; saidIn = k + 1; radio.Enqueue(Now.mid[k]); }
         public static void Hurt(float dmg) { hurt += dmg; }
 
         public static void Tick(float dt)
         {
             if (!On || g == null) return; t += dt; var m = Now;
-            talkT -= dt; if (radio.Count > 0 && talkT <= 0) { var l = radio.Dequeue(); float len = 1.5f + l.text.Length * .047f; g.Hud.Radio(l, len); talkT = len + .25f; }
+            talkT -= dt; if (radio.Count > 0 && talkT <= 0) { var l = radio.Dequeue(); float len = g.Hud.Speak(l); talkT = len + .22f; if (t < 40 && !over && spawned == 0) Hologram.Say(l.who, len); }
+            if (spawned > 0 && !holoGone) { holoGone = true; Hologram.End(); }
             if (over) { overT -= dt; if (overT <= 0 && radio.Count == 0 && talkT <= .4f && !ended) { ended = true; Win(); } return; }
 
             // robots keep coming, up to what the mission allows at once
-            spawnT -= dt; bool more = m.goal != Goal.Clear || done + g.EnemyCount < m.count;          // a wasp that blew itself up is replaced
+            if (spawned == 0 && radio.Count > 0 && t < 30) spawnT = Mathf.Max(spawnT, 1.2f); spawnT -= dt; bool more = m.goal != Goal.Clear || done + g.EnemyCount < m.count;          // a wasp that blew itself up is replaced
             if (more && spawnT <= 0 && g.EnemyCount < Mathf.Min(m.alive, 2 + (int)(t / 14)))
             {
                 RobotType type; if (m.goal == Goal.Boss && bosses < m.count && (bosses == 0 || done > 0 || t > 45)) { type = m.robots[bosses]; bosses++; } else { int skip = m.goal == Goal.Boss ? m.count : 0; type = m.robots[skip + (spawned * 7 + UnityEngine.Random.Range(0, 2)) % (m.robots.Length - skip)]; }

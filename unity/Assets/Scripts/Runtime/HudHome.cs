@@ -47,7 +47,7 @@ namespace TorchTag
             string[] em = { "WAVE", "DANCE", "CHEER", "CLAP" }; for (int i = 0; i < 4; i++) { int k = i; var b = Glass(t, new Vector2(.5f, 0), new Vector2(-60 + (i - 1.5f) * 152, 48), new Vector2(142, 56), new Color(.04f, .03f, .075f, .55f)); Label(b.transform, em[i], 21, new Color(1, 1, 1, .85f), c, Vector2.zero, new Vector2(140, 50), TextAnchor.MiddleCenter, true); Tap(b, () => EmoteMe(k), "none"); }
             // empty places left and right of you: friends stand there
             for (int i = 0; i < 2; i++) { var b = Img(t, "plus", TT.SRing, new Color(1, 1, 1, .55f), c, c, Vector2.zero, new Vector2(104, 104)); Pic(b.transform, Icon(Ico.Plus), Color.white, c, Vector2.zero, 46); Label(b.transform, "FRIEND", 18, new Color(1, 1, 1, .7f), new Vector2(.5f, 0), new Vector2(0, -20), new Vector2(160, 26), TextAnchor.MiddleCenter, true); Tap(b, () => g.OpenMultiplayer()); plus[i] = b.rectTransform; }
-            BuildMeta(t); BuildModes(); BuildArmory(); BuildHero(); BuildSettings();
+            BuildMeta(t); BuildGift(t); BuildModes(); BuildArmory(); BuildHero(); BuildSettings();
         }
         void Go()
         {
@@ -78,7 +78,7 @@ namespace TorchTag
             int best = PlayerPrefs.GetInt("tt-best", 0), nx = Story.NextUp; var m = Story.All[nx]; string st = Story.Finished ? "COMPLETE  ·  " + Story.Total + " / " + Story.All.Length * 3 + " STARS" : "CHAPTER " + (m.chapter + 1) + "  ·  " + m.title;
             modeName.text = ModeNames[mode]; modeInfo.text = mode == 0 ? st : mode == 1 && best > 0 ? "YOUR BEST  " + TT.Commas(best) : ModeSubs[mode]; modePic.sprite = ModeArt(mode); Crop(modePic, 560f / 236f, .30f); storyBar.fillAmount = mode != 0 ? 0 : Story.Finished ? 1 : nx / (float)Story.All.Length; modeSub[0].text = st;
             playTxt.text = mode == 0 ? (nx == 0 && Story.Total == 0 ? "START" : "CONTINUE") : mode == 2 || mode == 3 ? "SQUAD UP" : "START"; playSub.text = mode == 0 ? (Story.Finished ? "PLAY THE LAST MISSION AGAIN" : "MISSION " + (nx + 1) + "  ·  " + m.title) : ModeSubs[mode];
-            for (int i = 0; i < 5; i++) modeEdge[i].color = i == mode ? new Color(1f, .8f, .5f, 1) : Rim; menuName.text = Mp.MyName; menuLevel.text = "LEVEL " + Progress.Level + "  ·  " + FighterData.Names[FighterData.IndexOf(Loadout.Fighter)]; RefreshChip(); RefreshMeta();
+            for (int i = 0; i < 5; i++) modeEdge[i].color = i == mode ? new Color(1f, .8f, .5f, 1) : Rim; menuName.text = Mp.MyName; menuLevel.text = "LEVEL " + Progress.Level + "  ·  " + FighterData.Names[FighterData.IndexOf(Loadout.Fighter)]; RefreshChip(); RefreshMeta(); RefreshGift();
         }
         // shows only a band of a tall picture (k = middle of the band, from the top)
         static void Crop(Image i, float aspect, float k) { var s = i.sprite; if (!s || !s.texture) return; var r = s.rect; float h = r.width / aspect; if (h > r.height) return; var q = new Rect(r.x, Mathf.Clamp(r.yMax - r.height * k - h * .5f, r.y, r.yMax - h), r.width, h); i.sprite = Sprite.Create(s.texture, q, Mid, 100, 0, SpriteMeshType.FullRect); }
@@ -123,7 +123,7 @@ namespace TorchTag
             var qb = Glass(e, c, new Vector2(0, -206), new Vector2(1240, 150), new Color(.05f, .05f, .09f, .7f)); enFace = Img(qb.transform, "f", Face(0), Color.white, new Vector2(0, .5f), new Vector2(0, .5f), new Vector2(82, 0), new Vector2(122, 122)); enQuote = Label(qb.transform, "", 31, Color.white, new Vector2(0, .5f), new Vector2(680, 0), new Vector2(1020, 110), TextAnchor.MiddleLeft, true); enQuote.supportRichText = true;
             Btn(e, "HOME", c, new Vector2(-440, -372), new Vector2(360, 120), () => g.ToMenu()); Btn(e, "RETRY", c, new Vector2(-40, -372), new Vector2(360, 120), () => g.StartStory(Story.Index)); enNext = Btn(e, "NEXT MISSION", c, new Vector2(410, -372), new Vector2(460, 128), () => { pick = Mathf.Min(Story.Index + 1, Story.All.Length - 1); storyPicked = true; g.HomeQuiet(); Show("story"); }, true); enNext.fontSize = 40; enNextGo = enNext.transform.parent.gameObject; storyEnd.SetActive(false);
         }
-        bool storyPicked;
+        bool storyPicked, endSaid; Line endLine;
         void RefreshStory(bool fresh = true)
         {
             if (fresh && !storyPicked) pick = Story.NextUp; storyPicked = false; stStars.text = Story.Total + " / " + Story.All.Length * 3;
@@ -138,11 +138,11 @@ namespace TorchTag
         {
             var m = Story.Now; enTitle.text = finale ? "DOOR SEVEN IS CLOSED" : won ? "MISSION COMPLETE" : "YOU WENT DOWN"; enTitle.color = won ? Color.white : Red; enSub.text = finale ? "CAMPAIGN COMPLETE  ·  THANK YOU FOR PLAYING" : m.title + "  ·  " + (won ? (stars == 3 ? "PERFECT RUN" : stars == 2 ? "ONE STAR MISSING" : "FINISH FASTER AND TAKE LESS DAMAGE FOR MORE STARS") : "TRY AGAIN. MOVE THE PHONE TO DODGE");
             enStars = stars; enT = 0; foreach (var s in enStar) { s.color = new Color(1, 1, 1, .14f); s.transform.localScale = Vector3.one; } enTime.text = won ? Clock(time) : "--"; enScore.text = TT.Commas(score); enKills.text = kills.ToString(); enXp.text = "+" + xp; enCoins.text = "+" + coins; if (levelUp) { enSub.text += "  ·  LEVEL UP " + Progress.Level; if (Sfx.I) Sfx.I.Play("waveclear", .9f); }
-            var q = won ? m.end[m.end.Length - 1] : new Line(0, "Get up, seven. The door is still open."); enFace.sprite = Face(q.who); enQuote.text = "<color=#ffb033><size=22>" + Story.Names[q.who] + "</size></color>\n" + q.text; enNextGo.SetActive(won && !finale); Show("storyend");
+            var q = won ? m.end[m.end.Length - 1] : new Line(0, "Get up, seven. The door is still open."); endLine = won ? null : q; endSaid = false; CloseAsk(); enFace.sprite = Face(q.who); enQuote.text = "<color=#ffb033><size=22>" + Story.Names[q.who] + "</size></color>\n" + q.text; enNextGo.SetActive(won && !finale); Show("storyend"); Ask(m, won && Story.Index == Story.All.Length - 1); if (!won) askNow = null;
         }
         void TickStory(float dt)
         {
-            if (!storyEnd || !storyEnd.activeSelf) return; enT += dt; for (int s = 0; s < 3; s++) { float at = .5f + s * .4f; if (s >= enStars || enT < at) continue; float q = Mathf.Clamp01((enT - at) / .22f); if (enT - dt < at) { if (Sfx.I) Sfx.I.Play("confirm", .8f, 1 + s * .12f); TT.Vibrate(25); } enStar[s].color = Color.Lerp(new Color(1, 1, 1, 1), Sun, q); enStar[s].transform.localScale = Vector3.one * (1 + (1 - q) * 1.1f); }
+            if (!storyEnd || !storyEnd.activeSelf) return; enT += dt; if (askNow != null && askBox && !askBox.activeSelf && enT > 2.6f) OpenAsk(); TickAsk(dt); if (askNow == null && !endSaid && enT > 1.2f && endLine != null) { endSaid = true; if (Voice.I) Voice.I.Say(endLine.who, endLine.text); } for (int s = 0; s < 3; s++) { float at = .5f + s * .4f; if (s >= enStars || enT < at) continue; float q = Mathf.Clamp01((enT - at) / .22f); if (enT - dt < at) { if (Sfx.I) Sfx.I.Play("confirm", .8f, 1 + s * .12f); TT.Vibrate(25); } enStar[s].color = Color.Lerp(new Color(1, 1, 1, 1), Sun, q); enStar[s].transform.localScale = Vector3.one * (1 + (1 - q) * 1.1f); }
         }
 
         /* ---------- survival result ---------- */

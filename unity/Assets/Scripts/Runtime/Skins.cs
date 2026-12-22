@@ -33,7 +33,10 @@ namespace TorchTag
         }
         public static int Of(string gunId) => Mathf.Clamp(PlayerPrefs.GetInt("rw-skin-" + gunId, 0), 0, All.Length - 1);
         public static void Set(string gunId, int i) => PlayerPrefs.SetInt("rw-skin-" + gunId, i);
-        public static bool Unlocked(int i) => Progress.Level >= All[i].level;
+        public static bool Unlocked(int i) => Progress.Level >= All[i].level || PlayerPrefs.GetInt("rw-own-" + All[i].name, 0) == 1;
+        // a skin can be opened before its level with coins you earned
+        public static int Price(int i) => 150 + All[i].level * 110;
+        public static bool Buy(int i) { if (!Progress.Pay(Price(i))) return false; PlayerPrefs.SetInt("rw-own-" + All[i].name, 1); PlayerPrefs.Save(); return true; }
 
         static readonly int SkinId = Shader.PropertyToID("_Skin"), C1 = Shader.PropertyToID("_C1"), C2 = Shader.PropertyToID("_C2"), C3 = Shader.PropertyToID("_C3"),
             PaintId = Shader.PropertyToID("_Paint"), ColorId = Shader.PropertyToID("_Color"), Gloss = Shader.PropertyToID("_Gloss"), Metal = Shader.PropertyToID("_Metal");
@@ -59,6 +62,7 @@ namespace TorchTag
         public static int Need(int level) => 400 + (level - 1) * 250;          // XP to go from this level to the next
         public static int Level { get { int l = 1, x = Xp; while (x >= Need(l) && l < 60) { x -= Need(l); l++; } return l; } }
         public static float LevelK { get { int l = 1, x = Xp; while (x >= Need(l) && l < 60) { x -= Need(l); l++; } return x / (float)Need(l); } }
+        public static bool Pay(int n) { if (n > Coins) return false; Coins -= n; PlayerPrefs.Save(); return true; }
         // returns true when this gain reached a new level
         public static bool Add(int xp, int coins)
         {

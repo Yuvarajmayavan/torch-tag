@@ -597,6 +597,12 @@ namespace TorchTag
             return who != null;
         }
 
+        // the opponent whose outline the camera has right now, for the line of light around them
+        public bool Outline(out Seen pic, out Vector3 shift, out float dist, out byte id, out bool hot)
+        {
+            shift = Vector3.zero; dist = 0; id = 0; hot = false; pic = eyes ? eyes.Near(Shown - HostOff, .3) : null; if (phase != Phase.Fight || pic == null || pic.shape.box < 0 || pic.box[pic.shape.box].player < 0) return false; if (!remotes.TryGetValue((byte)pic.box[pic.shape.box].player, out var rm) || !CanHit(rm) || !BodyAt(rm, pic.t + HostOff, out var then, out _, out _) || !BodyAt(rm, Shown, out var now, out _, out _)) return false;
+            shift = now.head - then.head; dist = Mathf.Max(.5f, Vector3.Dot(then.head - pic.pos, pic.rot * Vector3.forward)); id = rm.id; hot = OnTarget; return true;
+        }
         bool ShapeOf(Remote rm, double t, Body now, Ray ray, float extra, out bool inside, out Zone zone, out float dist)
         {
             inside = false; zone = Zone.Body; dist = 0; if (!eyes.Wanted) return false;

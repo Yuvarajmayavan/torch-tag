@@ -183,7 +183,7 @@ namespace TorchTag
             AndroidNet.Release(); Story.Off();
             if (Hud) Hud.SetMpMode(false);
             ClearArena();
-            state = State.Menu;
+            state = State.Menu; if (Voice.I) Voice.I.Stop();
             floor.EndScan();
             Weapon.ClearInput();
             Weapon.SetPreview(true);
@@ -222,6 +222,7 @@ namespace TorchTag
             Sfx.I.Music("combat"); People.Clear();
             Sfx.I.Play("start", .9f);
             startT = 1.2f; waveGap = 0; storyStand = false;
+            if (!Story.On) Hud.Call("start", 0);
             if (Story.On) { wave = Story.Now.level; startT = .4f; Hud.SetWave(0, false); Story.Begin(); return; }
             NextWave();
         }
@@ -235,7 +236,7 @@ namespace TorchTag
             Hud.SetWave(wave, Training);
             if (Training) Hud.Banner("TRAINING", "LEFT HALF AIM  ·  RIGHT HALF FIRE", 3.2f);
             else Hud.Banner("WAVE " + wave, wave % 5 == 0 ? "TITAN INBOUND" : "", 2.2f);
-            Sfx.I.Play("wave", .9f);
+            Sfx.I.Play("wave", .9f); if (!Training && wave > 1) Hud.Call(wave % 5 == 0 ? "boss" : "wave", 0); lastCall = false;
         }
 
         /* ---------- multiplayer flow (Mp drives these) ---------- */
@@ -313,7 +314,7 @@ namespace TorchTag
         void GameOver(bool won)
         {
             state = State.Over;
-            Weapon.ClearInput();
+            Weapon.ClearInput(); if (!won && !Training && Voice.I) { Voice.I.Stop(); Voice.I.Call("down", 0); }
             if (Story.On && !won) { int c = runKills * 2; Progress.Add(Score / 30, c); Sfx.I.Play("defeat", 1); Sfx.I.Music("calm"); Hud.StoryOver(false, 0, 0, Score, runKills, Score / 30, c, false, false); return; }
             bool best = !Training && Score > bestAtStart;
             if (best) PlayerPrefs.SetInt("tt-best", Score);
@@ -404,9 +405,11 @@ namespace TorchTag
                     Hp = Mathf.Min(HpMax, Hp + 15);
                     Weapon.RefillAll();
                     Hud.Banner(Training ? "WELL DONE" : "WAVE CLEAR", Training ? "" : "+15 HEALTH", 2.6f);
-                    Sfx.I.Play("waveclear", .9f);
+                    Sfx.I.Play("waveclear", .9f); if (!Training) Hud.Call("clear", 0);
                 }
+                if (!Training && !lastCall && toSpawn.Count == 0 && waveSize > 3 && EnemyCount == 1) { lastCall = true; Hud.Call("last", 20); }
             }
+            Watch(dt, eye);
 
             for (int i = Enemies.Count - 1; i >= 0; i--)
             {
@@ -424,6 +427,12 @@ namespace TorchTag
             if (Hp < 30) { heartbeatT -= dt; if (heartbeatT <= 0) { Sfx.I.Play("heartbeat", .7f); heartbeatT = .9f; } }
         }
 
+        // your crew keeps an eye on you: behind you, badly hurt
+        bool lastCall; float watchT;
+        void Watch(float dt, Vector3 eye)
+        {
+            watchT -= dt; if (watchT > 0) return; watchT = .7f; if (Hp < 38 && calm < 2) { Hud.Call("low", 22); return; } var f = cam.transform.forward; f.y = 0; foreach (var e in Enemies) { if (!e.alive || e.InWarp) continue; var d = e.Pos - eye; d.y = 0; if (d.magnitude < 4.5f && Vector3.Angle(f, d) > 110) { Hud.Call("behind", 18); return; } }
+        }
         void Spawn(RobotType t)
         {
             var a = Asset(t.model);
@@ -504,7 +513,7 @@ namespace TorchTag
             var eye = cam.transform.position;
             var f = cam.transform.forward; f.y = 0; if (f.sqrMagnitude < .01f) f = Vector3.forward; f.Normalize();
             var at = eye + Quaternion.Euler(0, UnityEngine.Random.Range(-50f, 50f), 0) * f * UnityEngine.Random.Range(1.8f, 3f) + Vector3.up * UnityEngine.Random.Range(-.25f, .2f);
-            drink = EnergyDrink.Make(this, at);
+            drink = EnergyDrink.Make(this, at); Hud.Call("drink", 60);
         }
 
         RobotAsset Asset(string model) { foreach (var r in robots) if (r != null && r.model == model) return r; return null; }
@@ -518,7 +527,7 @@ namespace TorchTag
             Score += pts;
             Hud.SetScore(Score, Combo); Hud.Popup("+" + pts, (weak ? "WEAK SPOT  ·  " : "") + e.T.id.ToUpperInvariant() + (Combo > 1 ? "  x" + Combo : "")); Hud.Kill(weak);
             Story.Killed(e); runKills++; if (weak) runHeads++;
-            Missions.Add("kills"); if (weak) Missions.Add("heads");
+            Missions.Add("kills"); if (weak) Missions.Add("heads"); if (Combo >= 4) Hud.Call("streak", 35); else if (weak && UnityEngine.Random.value < .3f) Hud.Call("head", 30);
             Sfx.I.Play(weak ? "hm_head" : "hm_kill", .9f);
             TT.Vibrate(e.T.big ? 60 : 30);
         }
