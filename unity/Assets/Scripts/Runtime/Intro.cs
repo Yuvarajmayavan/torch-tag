@@ -14,11 +14,11 @@ namespace TorchTag
         static readonly Cut[] Film =
         {
             new Cut { say = O("Good evening. The doors are locked. The lights are off. You are safe."), name = "YOUR HOME ASSISTANT", hold = .8f },
-            new Cut { say = K("Six rooms this month. One minute it is a wall. The next minute, it is a door."), who = "kabir", move = "talkCool", a = new Vector3(-1.05f, 1.42f, -2.7f), b = new Vector3(-.60f, 1.46f, -2.25f), la = new Vector3(.44f, 1.36f, 0), lb = new Vector3(.36f, 1.40f, 0), blur = .42f, mood = -.4f },
-            new Cut { say = M("We call them rifts. Nobody knows who opens them. We only know where the next one will be."), who = "meera", move = "fTalkSure", a = new Vector3(.95f, 1.50f, -1.75f), b = new Vector3(.62f, 1.53f, -1.60f), la = new Vector3(-.44f, 1.47f, 0), lb = new Vector3(-.36f, 1.49f, 0), blur = .75f, mood = -.2f },
-            new Cut { say = V("Found it. Small room, one person inside. And boss... they are holding a phone."), who = "vix", move = "talkSure", a = new Vector3(-.70f, 1.02f, -2.15f), b = new Vector3(-.42f, 1.16f, -1.85f), la = new Vector3(.40f, 1.46f, 0), lb = new Vector3(.32f, 1.50f, 0), blur = .6f },
-            new Cut { say = A("A phone. Against robots. I love this job."), who = "arjun", move = "talkHot", a = new Vector3(.52f, 1.52f, -1.55f), b = new Vector3(.40f, 1.54f, -1.42f), la = new Vector3(-.32f, 1.52f, 0), lb = new Vector3(-.26f, 1.52f, 0), blur = .8f, mood = .9f },
-            new Cut { say = K("It will have to do. Get me a line to that room."), who = "kabir", move = "talkAngry", a = new Vector3(-.22f, 1.62f, -1.42f), b = new Vector3(-.12f, 1.62f, -1.10f), la = new Vector3(.03f, 1.60f, 0), lb = new Vector3(.02f, 1.61f, 0), blur = .9f, dim = .2f, mood = -.7f, hold = .7f },
+            new Cut { say = K("Six rooms this month. One minute it is a wall. The next minute, it is a door."), who = "kabir", move = "talkCool", a = new Vector3(.64f, 1.40f, -2.80f), b = new Vector3(.44f, 1.45f, -2.30f), la = new Vector3(.54f, 1.36f, 0), lb = new Vector3(.37f, 1.41f, 0), blur = .42f, mood = -.4f },
+            new Cut { say = M("We call them rifts. Nobody knows who opens them. We only know where the next one will be."), who = "meera", move = "fTalkSure", a = new Vector3(-.40f, 1.50f, -1.85f), b = new Vector3(-.29f, 1.53f, -1.62f), la = new Vector3(-.48f, 1.47f, 0), lb = new Vector3(-.34f, 1.49f, 0), blur = .75f, mood = -.2f },
+            new Cut { say = V("Found it. Small room, one person inside. And boss... they are holding a phone."), who = "vix", move = "talkSure", a = new Vector3(.46f, 1.06f, -2.20f), b = new Vector3(.34f, 1.18f, -1.85f), la = new Vector3(.54f, 1.42f, 0), lb = new Vector3(.40f, 1.49f, 0), blur = .6f },
+            new Cut { say = A("A phone. Against robots. I love this job."), who = "arjun", move = "talkHot", a = new Vector3(-.32f, 1.52f, -1.62f), b = new Vector3(-.24f, 1.54f, -1.44f), la = new Vector3(-.40f, 1.52f, 0), lb = new Vector3(-.30f, 1.52f, 0), blur = .8f, mood = .9f },
+            new Cut { say = K("It will have to do. Get me a line to that room."), who = "kabir", move = "talkAngry", a = new Vector3(.10f, 1.62f, -1.45f), b = new Vector3(.05f, 1.62f, -1.10f), la = new Vector3(.05f, 1.60f, 0), lb = new Vector3(.03f, 1.61f, 0), blur = .9f, dim = .2f, mood = -.7f, hold = .7f },
         };
         public static bool Seen => PlayerPrefs.GetInt("rw-intro", 0) == 1; public static Intro I;
         Game g; Hud hud; int at = -1; float t, len, black = 1, wantBlack = 1, titleT = -1; Action done; bool ending; Stage st;
@@ -56,11 +56,11 @@ namespace TorchTag
 
     public partial class Hud
     {
-        GameObject introBox; Image inBlack, inTop, inBottom, inLogo, inEye; Text inName, inText;
+        GameObject introBox; Image inBlack, inTop, inBottom, inLogo; RawImage inEye; Text inName, inText;
         void BuildIntro()
         {
             introBox = Panel("intro", new Color(0, 0, 0, 0)); var t = introBox.transform; var hit = introBox.GetComponent<Image>(); if (!hit) hit = introBox.AddComponent<Image>(); hit.color = new Color(0, 0, 0, 0); hit.raycastTarget = true; var b = introBox.AddComponent<Button>(); b.transition = Selectable.Transition.None; b.onClick.AddListener(() => { if (Intro.I) Intro.I.Skip(); });
-            inBlack = Img(t, "black", TT.SWhite, Color.black, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero); inEye = Img(t, "eye", TT.SGlow, Color.clear, Mid, Mid, new Vector2(0, 60), new Vector2(520, 520));
+            inBlack = Img(t, "black", TT.SWhite, Color.black, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero); inEye = Raw(t, FaceTex(4), Mid, new Vector2(0, 70), new Vector2(460, 460));
             inTop = Img(t, "top", TT.SWhite, Color.black, new Vector2(0, 1), new Vector2(1, 1), Vector2.zero, Vector2.zero); inBottom = Img(t, "bottom", TT.SWhite, Color.black, new Vector2(0, 0), new Vector2(1, 0), Vector2.zero, Vector2.zero); inTop.rectTransform.sizeDelta = inBottom.rectTransform.sizeDelta = new Vector2(400, 0);
             inName = Label(t, "", 24, Sun, new Vector2(.5f, 0), new Vector2(0, 118), new Vector2(1600, 32)); inText = Label(t, "", 36, Color.white, new Vector2(.5f, 0), new Vector2(0, 62), new Vector2(1900, 90), TextAnchor.MiddleCenter, true); Label(t, "TAP TO SKIP", 20, new Color(1, 1, 1, .4f), new Vector2(1, 1), new Vector2(-150, -48), new Vector2(240, 30), TextAnchor.MiddleRight, true);
             var lt = Resources.Load<Texture2D>("rw_logo"); inLogo = Img(t, "logo", lt ? TT.Spr(lt) : TT.SGlow, Color.clear, Mid, Mid, new Vector2(0, 40), new Vector2(1300, 330)); inLogo.preserveAspect = true; introBox.SetActive(false);
@@ -69,7 +69,7 @@ namespace TorchTag
         public void IntroFrame(float black, float bars, string who, string text, float logo, float t)
         {
             inBlack.color = new Color(0, 0, 0, black); float h = 150 * bars; inTop.rectTransform.sizeDelta = new Vector2(400, h * .72f * 2); inBottom.rectTransform.sizeDelta = new Vector2(400, h * 2); if (inName.text != who) inName.text = who; if (inText.text != text) inText.text = text; float a = Mathf.Clamp01(t * 5); inText.color = new Color(1, 1, 1, a); inName.color = new Color(Sun.r, Sun.g, Sun.b, a);
-            inEye.color = black > .5f && logo <= 0 && who.Length > 0 ? new Color(1, .16f, .12f, (.22f + .1f * Mathf.Sin(t * 2.6f)) * a * black) : Color.clear; inLogo.color = new Color(1, 1, 1, logo); inLogo.rectTransform.localScale = Vector3.one * (1 + .5f * Mathf.Pow(1 - Mathf.Clamp01(t / .3f), 2) + t * .012f);
+            inEye.color = black > .5f && logo <= 0 && who.Length > 0 ? new Color(1, 1, 1, (.72f + .28f * Mathf.Sin(t * 2.6f)) * Mathf.Clamp01(t * .8f) * black) : Color.clear; inEye.rectTransform.localScale = Vector3.one * (1 + .04f * Mathf.Sin(t * 2.6f) + t * .015f); inLogo.color = new Color(1, 1, 1, logo); inLogo.rectTransform.localScale = Vector3.one * (1 + .5f * Mathf.Pow(1 - Mathf.Clamp01(t / .3f), 2) + t * .012f);
         }
     }
 }

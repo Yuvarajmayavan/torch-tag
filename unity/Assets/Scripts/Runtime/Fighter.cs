@@ -50,6 +50,8 @@ namespace TorchTag
         public void Idle(float soft = .45f) { away = false; Play(idleMove, soft); }
         // one emote, then back to standing. The gun goes to the back while both hands are busy
         public void Emote(string name, bool gunAway = true) { away = gunAway; float len = Mathf.Min(Move.Get(name)?.Length ?? 0, 9); Play(name, .3f, false, () => { away = false; Idle(); }); backTo = len; }
+        // goes on until Idle() is called
+        public void Dance(string name) { away = true; Play(name, .35f); }
         public bool Emoting => !loop; bool away;
 
         public void Tick(float dt)

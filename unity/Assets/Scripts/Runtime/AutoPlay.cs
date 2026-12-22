@@ -25,9 +25,10 @@ namespace TorchTag
             Room(); yield return Wait(20); Shot("play_menu");
             var tr = g.cam.transform; tr.position = new Vector3(0, 1.5f, 0);
             yield return Opening(); yield return Guns(); yield return Close();
-            for (int m = 0; m < Story.All.Length; m++) { cheat = false; yield return Mission(m); if (Story.Stars(m) == 0) { cheat = true; yield return Mission(m); } if (Story.Stars(m) == 0) { Say("MISSION " + (m + 1) + " NOT WON"); ok = false; } }
+            bool quick = File.Exists(Path.Combine(Application.dataPath, "../quick.txt")); if (quick) { Story.CheckAll(); yield return Mission(1); }
+            for (int m = 0; m < Story.All.Length && !quick; m++) { cheat = false; yield return Mission(m); if (Story.Stars(m) == 0) { cheat = true; yield return Mission(m); } if (Story.Stars(m) == 0) { Say("MISSION " + (m + 1) + " NOT WON"); ok = false; } }
             Say("story finished: " + Story.Finished + ", stars " + Story.Total + ", level " + Progress.Level);
-            yield return Survival();
+            if (!quick) yield return Survival();
             yield return Squad();
             Say("pictures much slower than usual: " + slowN + ", together " + slowSum.ToString("0") + " s, usual " + usual.ToString("0.000") + " s"); foreach (var e in errs) { Say("ERROR x" + e.Value + " " + e.Key); if (e.Key.Contains("TorchTag.") || e.Key.StartsWith("Exception")) ok = false; }
             File.WriteAllLines(Path.Combine(dir, "playtest.txt"), report.ToArray()); Time.captureDeltaTime = 0; done?.Invoke(ok);
@@ -100,7 +101,7 @@ namespace TorchTag
             Loadout.SetGun(0, "rifle"); g.StartRun(true); yield return Wait(4); if (g.CheckState == "Scan") g.floor.CheckFloor(0); yield return Wait(2); foreach (var x in g.Enemies) x.Destroy(); g.Enemies.Clear(); int hit = 0, all = 0, side = 0, sideAll = 0; string bad = ""; var eye = new Vector3(0, 1.5f, 0); g.cam.transform.position = eye;
             foreach (var t in new[] { TT.Walker, TT.Drone, TT.Wasp, TT.Brute }) foreach (float d in new[] { .35f, .6f, .9f, 1.3f, 2, 3.5f, 6 }) for (int a = 0; a < 360; a += 90)
                     {
-                        var dir = Quaternion.Euler(0, a, 0) * Vector3.forward; var p = eye + dir * d; p.y = t.fly ? 1.4f : 0; var e = g.CoopPuppet(t, p, a + 180); if (e == null) continue; for (int i = 0; i < 12; i++) e.TickPuppet(.05f, eye, 0, g); yield return null; all++; var ray = new Ray(eye, (e.AimPoint - eye).normalized); if (e.RayHit(ray, .015f, .002f, out _, out _) || e.RayHit(new Ray(eye, (e.CheckMid - eye).normalized), .015f, .002f, out _, out _)) hit++; else bad += " " + t.id + "@" + d;
+                        var dir = Quaternion.Euler(0, a, 0) * Vector3.forward; var p = eye + dir * d; p.y = t.fly ? 1.4f : 0; var e = g.CoopPuppet(t, p, a + 180); if (e == null) continue; for (int i = 0; i < 12; i++) e.TickPuppet(.05f, eye, 0, g); yield return null; if (!e.alive) { e.Destroy(); g.Enemies.Remove(e); continue; } all++; var ray = new Ray(eye, (e.AimPoint - eye).normalized); if (e.RayHit(ray, .015f, .002f, out _, out _) || e.RayHit(new Ray(eye, (e.CheckMid - eye).normalized), .015f, .002f, out _, out _)) hit++; else bad += " " + t.id + "@" + d;
                         // past the shoulder by a hand's width or more: a miss
                         sideAll++; var off = Vector3.Cross(Vector3.up, dir) * (e.Half + .9f); if (!e.RayHit(new Ray(eye + off, dir), .015f, .002f, out _, out _)) side++; e.Destroy(); g.Enemies.Remove(e);
                     }

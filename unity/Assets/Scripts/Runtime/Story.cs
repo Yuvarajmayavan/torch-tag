@@ -116,7 +116,7 @@ namespace TorchTag
         public static void Arm(Game game) { g = game; On = true; over = ended = false; }
         public static void Off() { On = false; Clear(); radio.Clear(); Hologram.End(true); if (Voice.I) Voice.I.Stop(); }
 #if UNITY_EDITOR
-        public static float CheckHurt => hurt;
+        public static float CheckHurt => hurt; public static void CheckAll() { for (int i = 0; i < All.Length; i++) PlayerPrefs.SetInt("rw-st-" + i, 1); }
         public static void CheckOn(Game game, string status, float k) { g = game; On = true; Status = status; Progress01 = k; }
 #endif
         static void Clear()

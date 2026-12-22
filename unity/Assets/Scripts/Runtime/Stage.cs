@@ -64,6 +64,7 @@ namespace TorchTag
         // the people to show; those who left walk off, new ones step in
         public void People(List<Person> list)
         {
+            if (party) { party = false; foreach (var s in spots) if (s.f) s.f.Idle(); }
             foreach (var s in spots) { bool still = false; foreach (var p in list) if (p.key == s.p.key) still = true; if (!still) s.gone = true; }
             for (int i = spots.Count - 1; i >= 0; i--) if (spots[i].gone) { Kill(spots[i].f ? spots[i].f.gameObject : null); spots.RemoveAt(i); }
             int side = 1; foreach (var p in list)
@@ -87,7 +88,7 @@ namespace TorchTag
         public void Emote(string key, string move) { foreach (var s in spots) if (s.f && (s.p.key == key || (key == "me" && s.p.me)) && s.t >= 1) { s.f.Emote(move); s.f.Mood = .8f; moodT = 4; } }
         float moodT;
         // after a match: the winners dance, the others clap
-        public void Party(Func<Person, bool> won) { foreach (var s in spots) if (s.f) { bool f = FighterData.Female(s.f.Id); if (won(s.p)) { s.f.Emote(f ? "fDance" : "dance" + UnityEngine.Random.Range(1, 4)); s.f.Mood = 1; } else { s.f.Emote(f ? "fCheer" : "clap"); s.f.Mood = .2f; } } moodT = 9; }
+        public void Party(Func<Person, bool> won) { foreach (var s in spots) if (s.f) { bool f = FighterData.Female(s.f.Id); if (won(s.p)) { s.f.Dance(f ? "fDance" : "dance" + UnityEngine.Random.Range(1, 4)); s.f.Mood = 1; } else { s.f.Emote(f ? "fCheer" : "clap"); s.f.Mood = .2f; } } moodT = 9; party = true; } bool party;
         static readonly string[] Emotes = { "wave", "cheer4", "clap", "dance1", "dance2", "arms", "cheer3", "wave2", "dance3", "stretch" }, EmotesF = { "fWave", "fCheer", "fDance" };
         int emoteAt; public string NextEmote(string fighter) { var a = FighterData.Female(fighter) ? EmotesF : Emotes; return a[emoteAt++ % a.Length]; }
 
@@ -105,7 +106,7 @@ namespace TorchTag
                 case StageView.Guns: p = new Vector3(0, 1.25f, -3.6f); l = new Vector3(0, 1.1f, 0); bl = 1; dk = .5f; break;
                 case StageView.Squad: p = new Vector3(0, 1.30f, -4.75f); l = new Vector3(0, .92f, 0); break;
                 case StageView.SquadLeft: p = new Vector3(1.75f, 1.30f, -6.1f); l = new Vector3(1.75f, .80f, 0); break;
-                case StageView.SquadRight: p = new Vector3(-1.45f, 1.28f, -5.3f); l = new Vector3(-1.45f, .86f, 0); break;
+                case StageView.SquadRight: p = new Vector3(-1.72f, 1.30f, -5.9f); l = new Vector3(-1.72f, .84f, 0); break;
                 case StageView.Win: p = new Vector3(-1.16f, 1.22f, -3.75f); l = new Vector3(-1.16f, .98f, 0); bl = .34f; dk = .1f; break;
                 case StageView.Plain: bl = 1; dk = .55f; break;
             }
@@ -113,7 +114,7 @@ namespace TorchTag
         void Place(bool snap)
         {
             Want(out var p, out var l, out float bl, out float dk, out float _); float dt = snap ? 1 : Time.unscaledDeltaTime; if (snap || Free || !Application.isPlaying) { cp = p; cl = l; blur = bl; dim = dk; } else { slow = Mathf.Max(0, slow - dt); float st = slow > 0 ? .78f : .32f; cp = Vector3.SmoothDamp(cp, p, ref cpV, st, 99, dt); cl = Vector3.SmoothDamp(cl, l, ref clV, st, 99, dt); blur = Mathf.MoveTowards(blur, bl, dt * (slow > 0 ? .55f : 2.6f)); dim = Mathf.MoveTowards(dim, dk, dt * 1.8f); }
-            var q = Quaternion.LookRotation(cl - cp); var eye = cp + q * new Vector3(par.x * .13f, par.y * .06f, 0); q = Quaternion.LookRotation(cl - eye); var iq = Quaternion.Inverse(q); rig.localRotation = iq; rig.localPosition = -(iq * eye); if (back) { back.SetFloat("_Blur", blur); back.SetFloat("_Dim", dim); }
+            var q = Quaternion.LookRotation(cl - cp); var eye = cp + q * new Vector3(par.x * .13f, par.y * .06f, 0); q = Quaternion.LookRotation(cl - eye); var iq = Quaternion.Inverse(q); rig.localRotation = iq; rig.localPosition = -(iq * eye); if (back) { back.SetFloat("_Blur", blur); back.SetFloat("_Dim", dim); back.SetFloat("_Flat", Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.15f, .75f, (eye - HomeCam).magnitude))); }
         }
         public void Show(bool on)
         {
