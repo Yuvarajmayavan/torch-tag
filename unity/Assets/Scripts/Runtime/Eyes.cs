@@ -234,7 +234,7 @@ namespace TorchTag
         {
             var fc = FrameClock.I; if (!fc || !fc.Exact || !fc.IsNew) return;
             // about 12 a second; a slow phone gets fewer, so the game itself stays smooth
-            startAt = Time.unscaledTime; nextAt = startAt + Mathf.Clamp(Ms * .0024f, fGood ? .034f : .07f, .5f);
+            startAt = Time.unscaledTime; nextAt = startAt + Mathf.Clamp(Ms * .0024f, AutoSmooth.FewerLooks ? .09f : fGood ? .034f : .07f, .5f);
             if (!cam.TryGetIntrinsics(out var k) || !cam.TryAcquireLatestCpuImage(out var img)) return;
             using (img)
             {

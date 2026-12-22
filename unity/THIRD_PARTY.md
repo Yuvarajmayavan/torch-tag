@@ -7,6 +7,18 @@
 - `Assets/Plugins/Android/libs/arm64-v8a/libtensorflowlite_jni.so`: LiteRT (TensorFlow Lite) 1.0.1, from Google Maven
   `com.google.ai.edge.litert:litert:1.0.1`, Apache License 2.0.
 
-Licence text: https://www.apache.org/licenses/LICENSE-2.0
+- `Assets/Resources/face_find.bytes`, `face_points.bytes`: MediaPipe face detector (short range) and face landmark model
+  from `face_landmarker.task`, Google, Apache License 2.0. The face mesh in `Fighters/faces.bytes` is MediaPipe's canonical
+  face model, same licence.
+- `Assets/Resources/Fighters/*`: bodies, clothes, face shapes and motions from the Microsoft Rocketbox avatar library
+  (https://github.com/microsoft/Microsoft-Rocketbox), MIT License, Copyright (c) 2020 Microsoft Corporation. Converted and
+  given new outfits, colours and name tapes by tools/fighters. All faces are computer-made people.
+- `Assets/Resources/Voice/*`: spoken by Kokoro-82M (https://huggingface.co/hexgrad/Kokoro-82M), Apache License 2.0, through
+  kokoro-onnx (MIT). Made by tools/voice. No real person's voice was copied.
+- `Assets/Resources/Stage/*` and `rw_modes.jpg`: rendered by tools/stage in Blender. Props, surfaces and sky from Poly Haven
+  (https://polyhaven.com), CC0. The guns on the wall are the game's own.
 
-The camera pictures are only looked at on the phone; they are never saved or sent.
+Licence text: https://www.apache.org/licenses/LICENSE-2.0 and https://opensource.org/license/mit
+
+The camera pictures are only looked at on the phone; they are never saved or sent. A face photo a player puts on their
+fighter stays in the app's private folder; it is sent only to phones in the same room game, over the local Wi-Fi.

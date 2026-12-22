@@ -179,7 +179,7 @@ namespace TorchTag
                 cg.transform.localScale = Vector3.Lerp(cg.transform.localScale, Vector3.one, udt * 12);
                 if (cg.alpha >= 1) { cg.transform.localScale = Vector3.one; fading.RemoveAt(i); }
             }
-            TickHome(udt); TickArmory(udt); TickHero(udt); TickFps(udt);
+            TickWarm(); TickHome(udt); TickArmory(udt); TickHero(udt); TickFps(udt);
         }
     }
 }

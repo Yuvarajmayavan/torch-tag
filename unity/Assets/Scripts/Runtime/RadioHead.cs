@@ -1,20 +1,26 @@
 // The live face in the radio window: the real 3D person who is speaking (with a friend's face if you gave them one), lips on
 // the voice. ORACLE has no face: it is a ring of light that moves with its words. Drawn small, about 25 times a second.
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace TorchTag
 {
     public class RadioHead : MonoBehaviour
     {
-        RenderTexture rt; Fighter f; int who = -1; float t, now; bool on; Transform ring, core; Material mr, mc; readonly float[] buf = new float[256]; float loud; string faceWas;
+        class Man { public Fighter f; public int face; } readonly Dictionary<string, Man> men = new Dictionary<string, Man>(); RenderTexture rt; Fighter f; float t, now; bool on; Transform ring, core; Material mr, mc; readonly float[] buf = new float[256]; float loud;
         static readonly Vector3 At = new Vector3(0, -950, 0);
+        // makes a person ready before they are needed, so nothing stutters when they start to speak
+        public Fighter Ready(int w)
+        {
+            string id = Hud.CastOf[w]; if (id == null) return null; var pic = FacePic.Get(Hud.SlotOf(id)); int key = pic != null ? pic.Id : 0; if (!men.TryGetValue(id, out var m) || !m.f) { var x = Fighter.Make(id, transform, 30, 1024); if (!x) return null; x.transform.position = At; Portraits.Lit(x); m = new Man { f = x, face = 0 }; men[id] = m; x.gameObject.SetActive(false); }
+            if (m.face != key) { m.f.SetFace(pic); Portraits.Lit(m.f); m.face = key; } else m.f.Refresh(); return m.f;
+        }
         public Texture Show(int w)
         {
             try
             {
-                if (!rt) rt = new RenderTexture(224, 224, 16, RenderTextureFormat.ARGB32) { antiAliasing = 2, name = "radio" }; if (!rt.IsCreated()) rt.Create(); string id = Hud.CastOf[w]; string key = id == null ? "oracle" : id + (FacePic.Get(Hud.SlotOf(id)) != null ? FacePic.Get(Hud.SlotOf(id)).Id : 0);
-                if (key != faceWas) { faceWas = key; if (f) Destroy(f.gameObject); f = null; if (id != null) { f = Fighter.Make(id, transform, 30, 1024); if (!f) return null; f.transform.position = At; f.SetFace(FacePic.Get(Hud.SlotOf(id))); Portraits.Lit(f); } }
-                who = w; on = true; Orb(id == null); if (f) { f.gameObject.SetActive(true); bool fem = FighterData.Female(id); f.Play(w == 0 ? "talkSure" : fem ? "fTalk" : w == 2 ? "talkHot" : "talk", 0); f.Mood = w == 2 ? .35f : w == 0 ? -.15f : .1f; f.Speak(Voice.I ? Voice.I.Source : null); } t = 1; Tick(.03f); return rt;
+                if (!rt) rt = new RenderTexture(224, 224, 16, RenderTextureFormat.ARGB32) { antiAliasing = 2, name = "radio" }; if (!rt.IsCreated()) rt.Create(); string id = Hud.CastOf[w]; var x = Ready(w); if (id != null && !x) return null; if (f && f != x) f.gameObject.SetActive(false); f = x; on = true; Orb(id == null);
+                if (f) { f.gameObject.SetActive(true); f.Play(w == 0 ? "talkSure" : FighterData.Female(id) ? "fTalk" : w == 2 ? "talkHot" : "talk", 0); f.Mood = w == 2 ? .35f : w == 0 ? -.15f : .1f; f.Speak(Voice.I ? Voice.I.Source : null); } t = 1; Tick(.03f); return rt;
             }
             catch (System.Exception e) { Debug.LogError("Room Wars: radio face: " + e); return null; }
         }

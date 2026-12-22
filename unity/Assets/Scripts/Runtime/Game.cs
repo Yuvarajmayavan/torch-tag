@@ -93,7 +93,7 @@ namespace TorchTag
             LiveContent.I.CheckSoon();
             MyGuns = gameObject.AddComponent<MyGuns>(); MyGuns.Init(this);
 
-            MakeStage();
+            MakeStage(); smooth = gameObject.AddComponent<AutoSmooth>();
             for (int i = 0; i < 30; i++) bolts.Add(MakeBolt());
             lastCamPos = cam.transform.position;
             StartCoroutine(Boot());
@@ -132,12 +132,13 @@ namespace TorchTag
         bool AtHome => state == State.Menu || state == State.Boot || (state == State.MpMenu && (Mp.phase == Mp.Phase.Browse || Mp.phase == Mp.Phase.Off));
         // the lobby shows everybody on the stage too, but there the phone keeps looking around, so the lined-up places stay true.
         // A friend who still has to line up sees the camera instead
+        AutoSmooth smooth;
         bool OnStage => AtHome || state == State.Over || (state == State.MpMenu && (Mp.phase == Mp.Phase.Over || Mp.role == Mp.Role.Host || Mp.Aligned));
         void LateUpdate()
         {
             bool home = AtHome;
             floor.SetCamera(!home); People.Playing = state == State.Play || state == State.Paused || (state == State.Mp && Mp.IsCoop);
-            ShowHome(OnStage); if (Stage) Stage.Tick(Time.unscaledDeltaTime);
+            ShowHome(OnStage); if (Stage) Stage.Tick(Time.unscaledDeltaTime); if (smooth) smooth.Tick(state == State.Play || state == State.Mp);
         }
         void ShowHome(bool show)
         {
@@ -193,7 +194,7 @@ namespace TorchTag
 
         // back to the home state (camera off, no fight) while the campaign map is shown
         public void HomeQuiet() { ToMenu(); }
-        public void StartStory(int i) { Story.Pick(i); StartRun(false, true); }
+        public void StartStory(int i) { Story.Pick(i); var who = new List<int>(); foreach (var a in new[] { Story.Now.talk, Story.Now.mid, Story.Now.end }) if (a != null) foreach (var l in a) who.Add(l.who); StartRun(false, true); Hud.Warm(who); }
         public void StartRun(bool training, bool story = false)
         {
             if (ARSession.state == ARSessionState.Unsupported && !Application.isEditor) { Hud.Message("This phone does not support Google AR (ARCore)."); return; }
@@ -210,7 +211,7 @@ namespace TorchTag
             if (floor.Ready && !floor.Fallback) { BeginPlay(); return; }
             state = State.Scan; Weapon.Stow(true);
             floor.BeginScan();
-            Hud.Show("scan");
+            Hud.Show("scan"); if (!story) Hud.Warm(new[] { 0, 3, 2, 1 });
             Sfx.I.Music("calm");
         }
 
@@ -252,7 +253,7 @@ namespace TorchTag
         {
             state = State.MpMenu; Hud.SetMpMode(false);
             Weapon.ClearInput(); Weapon.SetPreview(true);
-            Hud.Show("mplobby");
+            Hud.Show("mplobby"); Hud.Warm(new[] { 0, 3, 2, 1 });
             Sfx.I.Music("calm");
         }
         public void MpFight()

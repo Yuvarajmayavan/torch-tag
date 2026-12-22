@@ -17,7 +17,7 @@ namespace TorchTag.EditorTools
             t0 = EditorApplication.timeSinceStartup; AutoPlay.Listen();
             EditorApplication.update += () =>
             {
-                if (over) return;
+                if (over) return; if (AutoPlay.Dead != null) { over = true; Debug.Log("[PlayTest] the robot player stopped: " + AutoPlay.Dead); EditorApplication.Exit(1); return; }
                 if (EditorApplication.timeSinceStartup - t0 > 1500) { over = true; Debug.LogError("[PlayTest] took too long"); EditorApplication.Exit(1); return; }
                 if (begun || !Application.isPlaying) { if (begun) EditorApplication.QueuePlayerLoopUpdate(); return; }
                 begun = true; string to = Path.GetFullPath(Path.Combine(Application.dataPath, "../../build/studio")); Directory.CreateDirectory(to);

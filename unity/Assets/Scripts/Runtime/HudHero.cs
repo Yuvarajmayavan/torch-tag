@@ -7,7 +7,7 @@ namespace TorchTag
 {
     public partial class Hud
     {
-        GameObject hero, faceBox; readonly Image[] heTile = new Image[7]; readonly RawImage[] heFace = new RawImage[7]; Text heName, heJob, heFaceTxt, heNote, faceHint, faceTitle; GameObject heRemove, heWear; Text heWearTxt; RawImage faceView; FaceNet faceNet; Image faceRing; int heroAt; FaceScan faceScan; bool castMode; Text castTxt; FacePic fresh; GameObject keepBox; float noteT;
+        GameObject hero, faceBox; readonly Image[] heTile = new Image[7]; readonly RawImage[] heFace = new RawImage[7]; Text heName, heJob, heFaceTxt, heNote, faceHint, faceTitle; GameObject heRemove, heWear; Text heWearTxt; RawImage faceView; FaceNet faceNet; Image faceRing; int heroAt; FaceScan faceScan; bool castMode; Text castTxt; FacePic fresh; GameObject keepBox; float noteT; int hePic = 7;
         // the story crew: who speaks (Line.who) and which fighter that is
         public static readonly string[] CastOf = { "kabir", "meera", "arjun", "vix", null };
         public static int SlotOf(string id) => FighterData.IndexOf(id);
@@ -45,8 +45,8 @@ namespace TorchTag
             if (!hero) return; if (!castMode) heroAt = FighterData.IndexOf(Loadout.Fighter); string id = FighterData.Ids[heroAt]; var face = FacePic.Get(castMode ? heroAt : -1); bool cov = FighterData.Covered(id); heName.text = FighterData.Names[heroAt]; heJob.text = FighterData.Jobs[heroAt];
             heFaceTxt.text = castMode ? "A FRIEND'S FACE FOR " + FighterData.Names[heroAt] : "YOUR FACE"; if (noteT <= 0) { heNote.color = Dim; heNote.text = cov ? "Ghost wears a mask, so a face doesn't show on this fighter." : castMode ? (face != null ? "This face speaks to you in the story." : "Scan a friend or pick their photo: they become part of the story.") : face != null ? "Your face is on every fighter, and friends see it in the lobby." : "Scan your face once and every fighter looks like you."; }
             heRemove.SetActive(face != null); heWear.SetActive(face != null && !castMode); heWearTxt.text = Loadout.WearFace ? "FACE: ON" : "FACE: OFF"; castTxt.text = castMode ? "BACK TO MY OWN FIGHTER" : "PUT FRIENDS INTO THE STORY";
-            for (int i = 0; i < 7; i++) { bool on = i == heroAt; heTile[i].color = on ? new Color(.86f, .25f, .22f, .9f) : new Color(.05f, .04f, .09f, .84f); heTile[i].transform.GetChild(0).GetComponent<Image>().color = on ? new Color(1f, .8f, .5f, .95f) : Rim; heFace[i].texture = Portraits.Get(FighterData.Ids[i], castMode ? FacePic.Get(i) : Loadout.WearFace ? FacePic.Mine : null); }
-            Dress(face);
+            for (int i = 0; i < 7; i++) { bool on = i == heroAt; heTile[i].color = on ? new Color(.86f, .25f, .22f, .9f) : new Color(.05f, .04f, .09f, .84f); heTile[i].transform.GetChild(0).GetComponent<Image>().color = on ? new Color(1f, .8f, .5f, .95f) : Rim; } hePic = 0;
+            if (!Application.isPlaying) for (int i = 0; i < 7; i++) heFace[i].texture = Portraits.Get(FighterData.Ids[i], null); Dress(face);
         }
         // the fighter on the stage, with this face
         void Dress(FacePic face) { if (!g.Stage) return; string id = FighterData.Ids[heroAt]; var p = new Stage.Person { key = "me", me = true, name = "", fighter = id, face = castMode || Loadout.WearFace || ReferenceEquals(face, fresh) && fresh != null ? face : null, gun = castMode ? (id == "kabir" ? "pistol" : id == "meera" ? "spectre" : id == "arjun" ? "goliath" : id == "vix" ? "smg" : "rifle") : Loadout.Gun(0), skin = castMode ? 0 : Skins.Of(Loadout.Gun(0)) }; g.Stage.People(new System.Collections.Generic.List<Stage.Person> { p }); }
@@ -62,6 +62,8 @@ namespace TorchTag
         }
         void TickHero(float dt)
         {
+            // the small pictures are made one at a time, so opening this screen never stops the game
+            if (hero && hero.activeSelf && hePic < 7 && Time.frameCount % 3 == 0) { int i = hePic++; heFace[i].texture = Portraits.Get(FighterData.Ids[i], castMode ? FacePic.Get(i) : Loadout.WearFace ? FacePic.Mine : null); }
             if (noteT > 0) { noteT -= dt; if (noteT <= 0 && hero.activeSelf) RefreshHero(); } if (!faceBox || !faceBox.activeSelf || !faceScan) return; var w = faceScan.Web; faceHint.text = faceScan.Hint; faceHint.color = faceScan.Hold > 0 ? Sun : Color.white; faceRing.fillAmount = Mathf.MoveTowards(faceRing.fillAmount, Mathf.Clamp01(faceScan.Hold), dt * 2.4f);
             if (w && w.width > 32)
             {

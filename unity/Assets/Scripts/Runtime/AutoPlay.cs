@@ -13,8 +13,8 @@ namespace TorchTag
     public class AutoPlay : MonoBehaviour
     {
         public static bool Fire; public string dir; public Action<bool> done; Game g; Camera ui; RenderTexture rt; readonly Dictionary<string, int> errs = new Dictionary<string, int>(); readonly List<string> report = new List<string>(); bool ok = true; GameObject room;
-        static AutoPlay I;
-        public static void Listen() { Application.logMessageReceived += (m, st, t) => { if (I == null || t == LogType.Log || t == LogType.Warning) return; if (m.Contains("FMOD") || m.Contains("audio device")) return; string f = ""; foreach (var l in (st ?? "").Split('\n')) if (l.Contains("TorchTag.")) { f = l.Trim(); break; } var k = t + ": " + m.Split('\n')[0] + "  @ " + f; I.errs[k] = I.errs.TryGetValue(k, out int n) ? n + 1 : 1; }; }
+        static AutoPlay I; public static string Dead;
+        public static void Listen() { Application.logMessageReceived += (m, st, t) => { if (I == null || t == LogType.Log || t == LogType.Warning) return; if (t == LogType.Exception && (st ?? "").Contains("AutoPlay")) { Dead = m + "\n" + st; File.WriteAllText(Path.Combine(I.dir, "playtest_stopped.txt"), string.Join("\n", I.report) + "\n" + Dead); } if (m.Contains("FMOD") || m.Contains("audio device")) return; string f = ""; foreach (var l in (st ?? "").Split('\n')) if (l.Contains("TorchTag.")) { f = l.Trim(); break; } var k = t + ": " + m.Split('\n')[0] + "  @ " + f; I.errs[k] = I.errs.TryGetValue(k, out int n) ? n + 1 : 1; }; }
         void Awake() { I = this; Time.captureDeltaTime = 1 / 30f; }
         void Say(string s) { report.Add(s); Debug.Log("[PlayTest] " + s); }
         IEnumerator Start()

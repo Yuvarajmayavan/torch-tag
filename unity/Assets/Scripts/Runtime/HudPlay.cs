@@ -92,6 +92,9 @@ namespace TorchTag
         // somebody talks to you: the voice, the words and their live face. Returns how long it takes
         public float Speak(Line l) { float v = Voice.I ? Voice.I.Say(l.who, l.text) : 0, len = v > 0 ? v + .35f : 1.5f + l.text.Length * .047f; Radio(l, len); return len; }
         public void Call(string kind, float gap = 12) { if (Story.Talking || !Voice.I) return; var l = Voice.I.Call(kind, gap); if (l != null) Radio(l, Voice.I.Source.clip.length + .3f); }
+        // everyone who may speak in this fight, made ready one by one while the floor is scanned
+        readonly Queue<int> warm = new Queue<int>(); public void Warm(IEnumerable<int> who) { warm.Clear(); foreach (int w in who) if (w < 4 && !warm.Contains(w)) warm.Enqueue(w); if (!head && Application.isPlaying) head = new GameObject("radioHead").AddComponent<RadioHead>(); }
+        void TickWarm() { if (warm.Count > 0 && head && Time.frameCount % 4 == 0) head.Ready(warm.Dequeue()); }
         RawImage radioLive; RadioHead head;
         public void Radio(Line l, float len)
         {

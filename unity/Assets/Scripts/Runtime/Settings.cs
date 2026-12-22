@@ -6,7 +6,7 @@ namespace TorchTag
 {
     public static class Settings
     {
-        public static int Quality { get => PlayerPrefs.GetInt("rw-quality", 0); set { PlayerPrefs.SetInt("rw-quality", value); Apply(); } }     // 0 smooth, 1 balanced, 2 ultra
+        public static int Quality { get => PlayerPrefs.GetInt("rw-quality", 0); set { PlayerPrefs.SetInt("rw-quality", value); Apply(); AutoSmooth.Again(); } }     // 0 smooth, 1 balanced, 2 ultra
         public static int Fps { get => PlayerPrefs.GetInt("rw-fps", 60); set { PlayerPrefs.SetInt("rw-fps", value); Apply(); } }
         public static bool ShowFps { get => PlayerPrefs.GetInt("tt-fps", 0) == 1; set => PlayerPrefs.SetInt("tt-fps", value ? 1 : 0); }
         public static float SoundVol { get => PlayerPrefs.GetFloat("rw-svol", 1); set { PlayerPrefs.SetFloat("rw-svol", value); Apply(); } }

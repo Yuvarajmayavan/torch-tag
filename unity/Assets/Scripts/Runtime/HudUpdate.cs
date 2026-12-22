@@ -36,7 +36,7 @@ namespace TorchTag
             var t = Btn(menu.transform, "", new Vector2(.5f, 1), new Vector2(0, -246), new Vector2(760, 86), OnUpdateTap, true);
             t.fontSize = 28; updateTxt = t; updateGo = t.transform.parent.gameObject; updateGo.SetActive(false);
             verTxt = Label(menu.transform, "v" + Application.version, 20, Dim, new Vector2(0, 0), new Vector2(150, 28), new Vector2(280, 30), TextAnchor.MiddleLeft, true);
-            newsTxt = Label(menu.transform, "", 20, new Color(1f, .85f, .45f), new Vector2(.5f, 1), new Vector2(0, -174), new Vector2(1100, 30), TextAnchor.MiddleCenter, true);
+            newsTxt = Label(menu.transform, "", 20, new Color(1f, .85f, .45f), new Vector2(.5f, 1), new Vector2(0, -126), new Vector2(1100, 30), TextAnchor.MiddleCenter, true);
             creditTxt = Label(menu.transform, "", 16, Dim, new Vector2(1, 1), new Vector2(-270, -200), new Vector2(500, 80), TextAnchor.UpperRight, true);
             StartCoroutine(CheckUpdate());
             StartCoroutine(LiveNews());
