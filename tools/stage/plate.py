@@ -10,6 +10,11 @@ l=im@np.array([.3,.59,.11],np.float32); yy,xx=np.mgrid[0:H,0:W]; sea=(z>38)&(z<2
 far=np.clip((z-40)/700,0,1)**.7; im=im*(1-far[...,None]*.35)+np.array([1.0,.42,.20],np.float32)*far[...,None]*.35*(z<5000)[...,None]
 y=grade(im,1.05); o=(y*255+.5).astype(np.uint8); os.makedirs('/home/claude/rw/unity/Assets/Resources/Stage',exist_ok=True); R='/home/claude/rw/unity/Assets/Resources/Stage/'
 cv2.imwrite('/tmp/lob.png',o[...,::-1]); cv2.imwrite(R+'home_c.jpg',cv2.resize(o,(2048,1024),interpolation=cv2.INTER_AREA)[...,::-1],[cv2.IMWRITE_JPEG_QUALITY,94,cv2.IMWRITE_JPEG_CHROMA_QUALITY,95])
+# the same picture out of focus, as a lens would do it (round spots of light): home_m a little, home_b a lot
+def lens(r,w,h,name):
+    k=2; a=cv2.resize(np.minimum(im,14),(W//k,H//k),interpolation=cv2.INTER_AREA); R=r*W/k; n=int(R)+2; yy,xx=np.mgrid[-n:n+1,-n:n+1]; d=np.hypot(xx,yy); disc=np.clip(R+.5-d,0,1)*(.82+.18*np.clip(d/R,0,1)**3); disc=(disc/disc.sum()).astype(np.float32)
+    b=cv2.filter2D(a,-1,disc,borderType=cv2.BORDER_REPLICATE); b=cv2.GaussianBlur(b,(0,0),max(.6,R*.10)); g=(grade(b,1.05)*255+.5).astype(np.uint8); cv2.imwrite(R_+name,cv2.resize(g,(w,h),interpolation=cv2.INTER_AREA)[...,::-1],[cv2.IMWRITE_JPEG_QUALITY,95,cv2.IMWRITE_JPEG_CHROMA_QUALITY,95])
+R_=R; lens(.0052,1024,512,'home_m.jpg'); lens(.0165,512,256,'home_b.jpg')
 gw,gh=224,96; zz=np.minimum(z,60); q=np.zeros((gh,gw),np.uint16)
 for j in range(gh):
     for i in range(gw):

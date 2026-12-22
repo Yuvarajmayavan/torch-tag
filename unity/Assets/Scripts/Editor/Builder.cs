@@ -62,7 +62,7 @@ namespace TorchTag.EditorTools
         public static void Check()
         {
             int code = 0;
-            try { Setup(); StudioCheck.Run(); } catch (Exception e) { Debug.LogError("[TorchTag] check failed: " + e); code = 1; }
+            Plain = true; try { Setup(); StudioCheck.Run(); } catch (Exception e) { Debug.LogError("[TorchTag] check failed: " + e); code = 1; }
             PlayTest.Begin(ScenePath, code);                 // then a robot player plays the whole game; it ends the editor
         }
 
@@ -202,6 +202,7 @@ namespace TorchTag.EditorTools
         }
 
         // the people's skins and the home stage: small on the phone, sharp where you look (faces, clothes)
+        public static bool Plain;       // the check draws without a graphics chip, which can't read packed pictures quickly: there they stay unpacked
         static void Pictures()
         {
             var l = new List<string>(); foreach (var d in new[] { "Assets/Resources/Fighters", "Assets/Resources/Stage" }) if (Directory.Exists(d)) foreach (var f in Directory.GetFiles(d)) if (f.EndsWith(".jpg") || f.EndsWith(".png")) l.Add(f.Replace('\\', '/')); AssetDatabase.StartAssetEditing(); int n = 0;
@@ -210,7 +211,7 @@ namespace TorchTag.EditorTools
                 foreach (var f in l)
                 {
                     var ti = AssetImporter.GetAtPath(f) as TextureImporter; if (!ti) continue; string nm = Path.GetFileNameWithoutExtension(f); bool col = nm.EndsWith("_c"), nor = nm.EndsWith("_n"), body = nm.Contains("_body"), head = nm.Contains("_head"), stage = f.Contains("/Stage/"), see = nm.Contains("opacity");
-                    int max = stage ? 2048 : see ? 512 : col ? (body ? 2048 : 1024) : nor ? (body ? 1024 : 512) : 512; var fmt = stage || see || col && head ? TextureImporterFormat.ASTC_5x5 : col && body ? TextureImporterFormat.ASTC_8x8 : nor ? TextureImporterFormat.ASTC_6x6 : TextureImporterFormat.ASTC_8x8; string tag = "rw2:" + max + fmt; if (ti.userData == tag) continue;
+                    int max = stage ? 2048 : see ? 512 : col ? (body ? 2048 : 1024) : nor ? (body ? 1024 : 512) : 512; var fmt = stage || see || col && head ? TextureImporterFormat.ASTC_5x5 : col && body ? TextureImporterFormat.ASTC_8x8 : nor ? TextureImporterFormat.ASTC_6x6 : TextureImporterFormat.ASTC_8x8; if (Plain) { fmt = TextureImporterFormat.RGBA32; if (!stage) max = Mathf.Min(max, 1024); } string tag = "rw2:" + max + fmt; if (ti.userData == tag) continue;
                     ti.textureType = TextureImporterType.Default; ti.sRGBTexture = col; ti.mipmapEnabled = true; ti.streamingMipmaps = false; ti.anisoLevel = col ? 4 : 1; ti.maxTextureSize = max; ti.wrapMode = stage ? TextureWrapMode.Clamp : TextureWrapMode.Repeat; ti.filterMode = FilterMode.Trilinear; ti.alphaIsTransparency = see; ti.alphaSource = see ? TextureImporterAlphaSource.FromInput : TextureImporterAlphaSource.None; ti.textureCompression = TextureImporterCompression.CompressedHQ;
                     ti.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = "Android", overridden = true, maxTextureSize = max, format = fmt, compressionQuality = 50 }); ti.userData = tag; ti.SaveAndReimport(); n++;
                 }

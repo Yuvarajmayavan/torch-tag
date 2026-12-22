@@ -160,7 +160,7 @@ namespace TorchTag
         // for the build's own check: the home stage and lens on the gun camera
         public void CheckHome(bool on, float aspect, StageView v = StageView.Home)
         {
-            if (on && !Stage) MakeStage(); ShowHome(on); if (Stage && on) Stage.CheckShow(v);
+            if (on && !Weapon) Weapon = FindObjectOfType<Weapon>(); if (on && !Stage) MakeStage(); ShowHome(on); if (Stage && on) Stage.CheckShow(v);
             if (on) viewCam.projectionMatrix = Matrix4x4.Perspective(ViewSync.HomeFov, aspect, viewCam.nearClipPlane, viewCam.farClipPlane); else viewCam.ResetProjectionMatrix();
         }
 #endif
