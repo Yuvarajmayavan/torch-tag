@@ -86,10 +86,20 @@ namespace TorchTag
         // live camera
         public void Open(string forWhom)
         {
-            title = forWhom; Hint = "STARTING THE CAMERA"; Hold = 0; HasFace = had = false; fromPhoto = false; openAt = Time.unscaledTime; Run(); if (Application.isEditor) return; string dev = null; foreach (var d in WebCamTexture.devices) if (d.isFrontFacing) { dev = d.name; break; }
+            title = forWhom; Hint = "STARTING THE CAMERA"; Hold = 0; HasFace = had = false; fromPhoto = false; openAt = Time.unscaledTime; Run(); if (Application.isEditor) return;
+#if UNITY_ANDROID && !UNITY_EDITOR
+            // somebody who has not played yet was never asked for the camera
+            if (!UnityEngine.Android.Permission.HasUserAuthorizedPermission(UnityEngine.Android.Permission.Camera)) { asked = true; Hint = "PLEASE ALLOW THE CAMERA"; UnityEngine.Android.Permission.RequestUserPermission(UnityEngine.Android.Permission.Camera); return; }
+#endif
+            Camera();
+        }
+        bool asked;
+        void Camera()
+        {
+            asked = false; Hint = "STARTING THE CAMERA"; openAt = Time.unscaledTime; string dev = null; foreach (var d in WebCamTexture.devices) if (d.isFrontFacing) { dev = d.name; break; }
             if (dev == null) { Hint = "NO FRONT CAMERA. CHOOSE A PHOTO"; return; } web = new WebCamTexture(dev, 1280, 720, 30); web.Play();
         }
-        public void Close() { if (web) { web.Stop(); Destroy(web); web = null; } stop = true; go.Set(); th = null; HasFace = false; Hold = 0; step = 0; }
+        public void Close() { asked = false; if (web) { web.Stop(); Destroy(web); web = null; } stop = true; go.Set(); th = null; HasFace = false; Hold = 0; step = 0; }
         void OnDestroy() { Close(); }
 
         // a photo from the gallery, through Android's own picker
@@ -114,7 +124,11 @@ namespace TorchTag
 
         void Update()
         {
-            PollPick(); if (err != null) { Debug.Log("Room Wars: face finder: " + err); err = null; Failed = true; Hint = "NOT SUPPORTED ON THIS PHONE"; OnSay?.Invoke(Hint); }
+            PollPick();
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if (asked && Time.frameCount % 10 == 0) { if (UnityEngine.Android.Permission.HasUserAuthorizedPermission(UnityEngine.Android.Permission.Camera)) Camera(); else if (Application.isFocused && Time.unscaledTime - openAt > 2) Hint = "NO CAMERA PERMISSION. CHOOSE A PHOTO"; }
+#endif
+            if (err != null) { Debug.Log("Room Wars: face finder: " + err); err = null; Failed = true; Hint = "NOT SUPPORTED ON THIS PHONE"; OnSay?.Invoke(Hint); }
             if (step == 2) Finished(); if (step != 0 || th == null) return;
             if (oneShot != null) { pic = oneShot; oneShot = null; fromPhoto = true; had = false; step = 1; go.Set(); return; }
             if (web && web.isPlaying && web.didUpdateThisFrame && web.width > 32) { int n = web.width * web.height; if (px == null || px.Length != n) px = new Color32[n]; web.GetPixels32(px); webW = web.width; webH = web.height; rot = web.videoRotationAngle; flip = web.videoVerticallyMirrored; fromPhoto = false; step = 1; go.Set(); }
