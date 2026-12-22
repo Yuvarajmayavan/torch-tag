@@ -101,7 +101,7 @@ jobs:
           buildsPath: build
           buildMethod: TorchTag.EditorTools.Builder.Build
           versioning: Custom
-          version: 0.6.${{ github.run_number }}
+          version: 0.7.${{ github.run_number }}
           androidVersionCode: ${{ github.run_number }}
           allowDirtyBuild: true
           customParameters: -ttKeyPass ${{ env.TT_KEY_PASS }}
@@ -133,8 +133,8 @@ jobs:
       - name: Publish APK as a release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: apk-0.6.${{ github.run_number }}
-          name: Room Wars APK 0.6.${{ github.run_number }}
+          tag_name: apk-0.7.${{ github.run_number }}
+          name: Room Wars APK 0.7.${{ github.run_number }}
           target_commitish: ${{ github.sha }}
           body: |
             Android test build of Room Wars (Unity + ARCore), ${{ steps.apk.outputs.size }} MB.

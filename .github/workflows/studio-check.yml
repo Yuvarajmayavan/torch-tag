@@ -55,6 +55,7 @@ jobs:
           buildName: TorchTag
           buildsPath: build
           buildMethod: TorchTag.EditorTools.Builder.Check
+          manualExit: true
           versioning: None
           allowDirtyBuild: true
 

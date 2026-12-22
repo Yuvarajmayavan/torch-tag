@@ -20,7 +20,7 @@ namespace TorchTag
 
         void BuildSettings()
         {
-            settings = Panel("settings", new Color(.01f, .015f, .025f, .94f));
+            settings = Panel("settings", new Color(.025f, .015f, .05f, .9f));
             var c = new Vector2(.5f, .5f);
             Label(settings.transform, "SETTINGS", 64, Color.white, new Vector2(0, 1), new Vector2(330, -85), new Vector2(560, 90), TextAnchor.MiddleLeft);
             Btn(settings.transform, "DONE", new Vector2(1, 1), new Vector2(-170, -80), new Vector2(260, 90), () => ShowSettings(false), true).fontSize = 36;
@@ -28,7 +28,7 @@ namespace TorchTag
             for (int i = 0; i < 3; i++)
             {
                 int k = i;
-                var t = Img(settings.transform, "tab", TT.SWhite, Color.clear, new Vector2(0, 1), new Vector2(0, 1), new Vector2(230, -260 - i * 100), new Vector2(360, 84));
+                var t = Glass(settings.transform, new Vector2(0, 1), new Vector2(230, -260 - i * 108), new Vector2(360, 92));
                 t.raycastTarget = true; t.gameObject.AddComponent<Pop>();
                 var b = t.gameObject.AddComponent<Button>(); b.targetGraphic = t;
                 b.onClick.AddListener(() => { setTab = k; Sfx.I.Play("tap", .8f); RefreshSettings(); });
@@ -63,14 +63,14 @@ namespace TorchTag
         void Row(Transform page, int i, string name, string help, string[] opts, Func<int> get, Action<int> set)
         {
             float y = -60 - i * 150;
-            Label(page, name, 32, Color.white, new Vector2(0, 1), new Vector2(260, y + 18), new Vector2(520, 44), TextAnchor.MiddleLeft);
-            Label(page, help, 22, Dim, new Vector2(0, 1), new Vector2(260, y - 22), new Vector2(520, 60), TextAnchor.UpperLeft, true);
+            Label(page, name, 32, Color.white, new Vector2(0, 1), new Vector2(440, y + 24), new Vector2(880, 44), TextAnchor.MiddleLeft);
+            Label(page, help, 22, Dim, new Vector2(0, 1), new Vector2(440, y - 34), new Vector2(880, 64), TextAnchor.UpperLeft, true);
             var ch = new Choice { bg = new Image[opts.Length], tx = new Text[opts.Length], get = get };
             float w = Mathf.Min(220, 820f / opts.Length - 10);
             for (int k = 0; k < opts.Length; k++)
             {
                 int v = k;
-                var bg = Img(page, "opt", TT.SWhite, Color.clear, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-(opts.Length - k - .5f) * (w + 10), y), new Vector2(w, 70));
+                var bg = Glass(page, new Vector2(1, 1), new Vector2(-(opts.Length - k - .5f) * (w + 10), y), new Vector2(w, 78));
                 bg.raycastTarget = true; bg.gameObject.AddComponent<Pop>();
                 var b = bg.gameObject.AddComponent<Button>(); b.targetGraphic = bg;
                 b.onClick.AddListener(() => { set(v); Sfx.I.Play("tap", .8f); TT.Vibrate(10); RefreshSettings(); });
@@ -85,8 +85,8 @@ namespace TorchTag
             {
                 bool on = i == setTab;
                 setPages[i].SetActive(on);
-                setTabs[i].color = on ? new Color(1, 1, 1, .1f) : Color.clear;
-                setTabTxt[i].color = on ? new Color(1f, .62f, .25f) : new Color(1, 1, 1, .6f);
+                setTabs[i].color = on ? new Color(.86f, .25f, .22f, .88f) : Ink;
+                setTabTxt[i].color = on ? Color.white : new Color(1, 1, 1, .7f);
             }
             foreach (var ch in choices)
             {
@@ -94,7 +94,7 @@ namespace TorchTag
                 for (int k = 0; k < ch.bg.Length; k++)
                 {
                     bool on = k == cur;
-                    ch.bg[k].color = on ? new Color(1f, .5f, .28f, .95f) : new Color(1, 1, 1, .07f);
+                    ch.bg[k].color = on ? new Color(1f, .62f, .2f, 1) : Ink;
                     ch.tx[k].color = on ? new Color(.08f, .04f, .02f) : new Color(1, 1, 1, .75f);
                     var sh = ch.tx[k].GetComponent<Shadow>(); if (sh) sh.enabled = !on;
                 }

@@ -456,7 +456,7 @@ namespace TorchTag
             if (pvLight) pvLight.SetActive(on);
             if (guns.Count == 0) return;
             G.holder.gameObject.SetActive(true);
-            foreach (var gun in guns) { gun.hands?.Show(!on); gun.arms?.Show(!on); if (!on) gun.pivot.gameObject.SetActive(true); }        // the menu shows the bare gun
+            foreach (var gun in guns) { gun.hands?.Show(!on); gun.arms?.Show(!on); if (!on) gun.pivot.gameObject.SetActive(true); gun.flashR.enabled = false; if (gun.jetR) gun.jetR.enabled = false; if (gun.light) gun.light.enabled = false; }        // the menu shows the bare gun
             if (on) { pvAuto = 1; }
         }
         public void PreviewStep(int d) { Picked = true; Select(Cur + d, true); Sfx.I.Play("draw", .6f); SetPreview(true); }
@@ -543,7 +543,7 @@ namespace TorchTag
                 if (t.fingerId == aimFinger) { if (end) aimFinger = -1; else { aim = true; AimPos = t.position; } }
             }
 #if UNITY_EDITOR
-            if (Input.GetMouseButton(0)) fire = true;
+            if (Input.GetMouseButton(0) || AutoPlay.Fire) fire = true;
             if (Input.GetMouseButton(1)) aim = true;
 #endif
         }

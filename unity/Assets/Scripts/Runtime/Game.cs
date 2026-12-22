@@ -126,7 +126,7 @@ namespace TorchTag
             ToMenu();
             if (!Hud.HasProfile) Hud.ShowProfile();
             if (ARSession.state == ARSessionState.NeedsInstall) yield return ARSession.Install();
-            if (ARSession.state == ARSessionState.Unsupported)
+            if (ARSession.state == ARSessionState.Unsupported && !Application.isEditor)
                 Hud.Message("This phone does not support Google AR (ARCore). The game needs it to place robots in your room.");
         }
 
@@ -170,6 +170,7 @@ namespace TorchTag
             poster.localScale = new Vector3(w * 1.02f, h * 1.02f, 1);
         }
 #if UNITY_EDITOR
+        public string CheckState => state.ToString();
         // for the build's own check: every screen, drawn into pictures. shot(name, home picture or fight)
         public void CheckHud(Weapon w, System.Action<string, bool> shot)
         {
@@ -220,7 +221,7 @@ namespace TorchTag
         public void StartStory(int i) { Story.Pick(i); StartRun(false, true); }
         public void StartRun(bool training, bool story = false)
         {
-            if (ARSession.state == ARSessionState.Unsupported) { Hud.Message("This phone does not support Google AR (ARCore)."); return; }
+            if (ARSession.state == ARSessionState.Unsupported && !Application.isEditor) { Hud.Message("This phone does not support Google AR (ARCore)."); return; }
             Time.timeScale = 1;
             ClearArena(); Story.Off(); if (story) Story.Arm(this);
             Training = training;

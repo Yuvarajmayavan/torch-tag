@@ -44,6 +44,9 @@ namespace TorchTag
         public float Top;             // world height of the top of the model above its feet
 
         public Vector3 Pos => root.transform.position;
+#if UNITY_EDITOR
+        public Vector3 AimPoint { get { foreach (var h in root.GetComponentsInChildren<HitBox>()) if (h.zone == Zone.Weak) return h.transform.TransformPoint(h.GetComponent<SphereCollider>() ? h.GetComponent<SphereCollider>().center : Vector3.zero); return Pos + Vector3.up * (T.fly ? 0 : Top * .6f); } }
+#endif
 
         public Enemy(RobotType t, GameObject prefab, AnimationClip[] clips, Vector3 pos, float yaw, int wave, Game g)
         {

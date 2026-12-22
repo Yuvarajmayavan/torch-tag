@@ -63,7 +63,7 @@ namespace TorchTag.EditorTools
         {
             int code = 0;
             try { Setup(); StudioCheck.Run(); } catch (Exception e) { Debug.LogError("[TorchTag] check failed: " + e); code = 1; }
-            if (Application.isBatchMode) EditorApplication.Exit(code);
+            PlayTest.Begin(ScenePath, code);                 // then a robot player plays the whole game; it ends the editor
         }
 
         static void Setup()

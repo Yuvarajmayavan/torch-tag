@@ -214,6 +214,9 @@ namespace TorchTag
             Ready = false; Fallback = false; ScanTime = 0; Scanning = true;
             if (planes) { planes.enabled = true; SetPlanesVisible(true); }
         }
+#if UNITY_EDITOR
+        public void CheckFloor(float y) => SetFloor(y, false);
+#endif
         public void EndScan()
         {
             Scanning = false;

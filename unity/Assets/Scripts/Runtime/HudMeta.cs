@@ -80,7 +80,7 @@ namespace TorchTag
         void BuildMissions()
         {
             var c = new Vector2(.5f, .5f);
-            missionsPanel = Panel("missions", new Color(.025f, .015f, .05f, .93f));
+            missionsPanel = Panel("missions", new Color(.025f, .015f, .05f, .97f));
             Label(missionsPanel.transform, "DAILY MISSIONS", 60, Color.white, new Vector2(.5f, 1), new Vector2(0, -110), new Vector2(1200, 90));
             Label(missionsPanel.transform, "NEW MISSIONS EVERY DAY", 24, Sun, new Vector2(.5f, 1), new Vector2(0, -170), new Vector2(1200, 36), TextAnchor.MiddleCenter, true);
             for (int i = 0; i < 3; i++)
@@ -144,7 +144,7 @@ namespace TorchTag
         float rewardHideT;
         void TickMeta(float udt)
         {
-            if (rewardText && rewardText.gameObject.activeSelf) { rewardHideT -= udt; if (rewardHideT <= 0 || (menu && menu.activeSelf)) rewardText.gameObject.SetActive(false); }
+            if (rewardText && rewardText.gameObject.activeSelf) { rewardText.rectTransform.anchoredPosition = new Vector2(0, mpOver && mpOver.activeSelf ? -276 : -86); rewardHideT -= udt; if (rewardHideT <= 0 || (menu && menu.activeSelf)) rewardText.gameObject.SetActive(false); }
         }
     }
 }
