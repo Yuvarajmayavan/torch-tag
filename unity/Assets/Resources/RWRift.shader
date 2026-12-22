@@ -23,10 +23,11 @@ Shader "RoomWars/Rift"
                 float r = length(i.p) / max(.02, _Open), t = _Time.y * _Spin; if (r > 1.25) return 0;
                 float a = r * 4.2 - t * 1.6, s = sin(a), c = cos(a); float2 q = float2(i.p.x * c - i.p.y * s, i.p.x * s + i.p.y * c) / max(.02, _Open);
                 float f = fbm(q * 3.1 + float2(0, t * .4)), g = fbm(q * 7 - t * .6);
-                float rim = .84 + (f - .5) * .16, ring = exp(-pow((r - rim) / .045, 2)), halo = exp(-pow((r - rim) / .16, 2)) * .55;
+                float rim = .84 + (f - .5) * .16, ring = exp(-pow((r - rim) / .045, 2)), halo = exp(-pow((r - rim) / (r > rim ? .095 : .16), 2)) * .55;
                 float body = smoothstep(rim + .02, rim - .12, r), arms = pow(saturate(f * 1.35 - .25), 2.2) * smoothstep(.05, .5, r) * body, spark = pow(g, 9) * 7 * body;
                 float3 col = _Color.rgb * (arms * 1.5 + halo) + lerp(_Color.rgb, _Hot.rgb, .7) * ring * 1.5 + _Hot.rgb * spark; col += float3(1, .2, .15) * _Hurt * (halo + arms + .25 * body);
-                return fixed4(col, saturate(body * .82 + ring));
+                // the glow ends round, before the edge of the sheet it is drawn on
+                float edge = smoothstep(1, .88, length(i.p)); return fixed4(col * edge, saturate(body * .82 + ring) * edge);
             }
             ENDCG
         }

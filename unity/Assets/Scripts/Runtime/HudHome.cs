@@ -8,7 +8,7 @@ namespace TorchTag
 {
     public partial class Hud
     {
-        Text playTxt, playSub, modeName, modeInfo, menuName, menuLevel, overTitle, overScore, overInfo; Image modePic, storyBar; int mode; GameObject modePanel; readonly Image[] modeTab = new Image[5], modeEdge = new Image[5]; readonly Text[] modeSub = new Text[5]; readonly RectTransform[] plus = new RectTransform[2]; RawImage chipFace; Text emoteHint;
+        Text playTxt, playSub, modeName, modeInfo, menuName, menuLevel, overTitle, overScore, overInfo; Image modePic, storyBar; int mode; GameObject modePanel; readonly Image[] modeTab = new Image[5], modeEdge = new Image[5]; readonly Text[] modeSub = new Text[5]; readonly RectTransform[] plus = new RectTransform[2]; readonly CanvasGroup[] plusG = new CanvasGroup[2]; RawImage chipFace; Text emoteHint;
         static readonly string[] ModeNames = { "STORY", "SURVIVAL", "MULTIPLAYER", "SQUAD VS ROBOTS", "TRAINING" };
         static readonly string[] ModeSubs = { "", "ENDLESS WAVES IN YOUR ROOM", "FRIENDS ON THE SAME WI-FI", "TEAM UP, DEFEND THE CORE", "PRACTISE WITH NO RISK" };
         static readonly string[] ModeText = { "Twelve missions in your own room. ORACLE opens doors behind you, and your crew talks you through.", "Wave after wave comes through the portals. How long can you hold your room?", "Shoot your friends for real. Free for all or two teams, up to 8 phones.", "You and your friends stand around one core and fight the same robots.", "Targets and slow drones. Learn the guns and the reload." };
@@ -46,7 +46,7 @@ namespace TorchTag
             menuName = Label(t, "", 40, Color.white, new Vector2(.5f, 0), new Vector2(-60, 140), new Vector2(700, 50)); menuLevel = Label(t, "", 21, Sun, new Vector2(.5f, 0), new Vector2(-60, 106), new Vector2(700, 30), TextAnchor.MiddleCenter, true);
             string[] em = { "WAVE", "DANCE", "CHEER", "CLAP" }; for (int i = 0; i < 4; i++) { int k = i; var b = Glass(t, new Vector2(.5f, 0), new Vector2(-60 + (i - 1.5f) * 152, 48), new Vector2(142, 56), new Color(.04f, .03f, .075f, .55f)); Label(b.transform, em[i], 21, new Color(1, 1, 1, .85f), c, Vector2.zero, new Vector2(140, 50), TextAnchor.MiddleCenter, true); Tap(b, () => EmoteMe(k), "none"); }
             // empty places left and right of you: friends stand there
-            for (int i = 0; i < 2; i++) { var b = Img(t, "plus", TT.SRing, new Color(1, 1, 1, .55f), c, c, Vector2.zero, new Vector2(104, 104)); Pic(b.transform, Icon(Ico.Plus), Color.white, c, Vector2.zero, 46); Label(b.transform, "FRIEND", 18, new Color(1, 1, 1, .7f), new Vector2(.5f, 0), new Vector2(0, -20), new Vector2(160, 26), TextAnchor.MiddleCenter, true); Tap(b, () => g.OpenMultiplayer()); plus[i] = b.rectTransform; }
+            for (int i = 0; i < 2; i++) { var b = Img(t, "plus", TT.SRing, new Color(1, 1, 1, .55f), c, c, Vector2.zero, new Vector2(104, 104)); Pic(b.transform, Icon(Ico.Plus), Color.white, c, Vector2.zero, 46); Label(b.transform, "FRIEND", 18, new Color(1, 1, 1, .7f), new Vector2(.5f, 0), new Vector2(0, -20), new Vector2(160, 26), TextAnchor.MiddleCenter, true); Tap(b, () => g.OpenMultiplayer()); plus[i] = b.rectTransform; plusG[i] = b.gameObject.AddComponent<CanvasGroup>(); plusG[i].alpha = Application.isPlaying ? 0 : 1; }
             BuildMeta(t); BuildGift(t); BuildModes(); BuildArmory(); BuildHero(); BuildSettings();
         }
         void Go()
@@ -84,7 +84,7 @@ namespace TorchTag
         static void Crop(Image i, float aspect, float k) { var s = i.sprite; if (!s || !s.texture) return; var r = s.rect; float h = r.width / aspect; if (h > r.height) return; var q = new Rect(r.x, Mathf.Clamp(r.yMax - r.height * k - h * .5f, r.y, r.yMax - h), r.width, h); i.sprite = Sprite.Create(s.texture, q, Mid, 100, 0, SpriteMeshType.FullRect); }
         void TickHome(float dt)
         {
-            if (!menu || !menu.activeSelf || !g.Stage || !g.viewCam) return; var size = canvas.rect.size; for (int i = 0; i < 2; i++) { var v = g.Stage.ScreenOf(new Vector3(i == 0 ? -1.18f : 1.18f, .98f, .35f)); plus[i].anchoredPosition = new Vector2((v.x - .5f) * size.x, (v.y - .5f) * size.y); float p = 1 + .04f * Mathf.Sin(Time.unscaledTime * 2.2f + i); plus[i].localScale = Vector3.one * p; }
+            if (!menu || !menu.activeSelf || !g.Stage || !g.viewCam) return; var size = canvas.rect.size; for (int i = 0; i < 2; i++) { var v = g.Stage.ScreenOf(new Vector3(i == 0 ? -1.18f : 1.18f, .98f, .35f)); plus[i].anchoredPosition = new Vector2((v.x - .5f) * size.x, (v.y - .5f) * size.y); float p = 1 + .04f * Mathf.Sin(Time.unscaledTime * 2.2f + i); plus[i].localScale = Vector3.one * p; plusG[i].alpha = Mathf.MoveTowards(plusG[i].alpha, g.Stage.Settled ? 1 : 0, dt * (g.Stage.Settled ? 2.2f : 9)); plusG[i].blocksRaycasts = plusG[i].alpha > .5f; }
         }
 
         /* ---------- the campaign ---------- */

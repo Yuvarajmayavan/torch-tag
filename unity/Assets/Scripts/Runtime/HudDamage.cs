@@ -39,8 +39,8 @@ namespace TorchTag
             d.t.gameObject.SetActive(true);
         }
 
-        // numbers still in the air when a round ends must not hang over the result
-        void ClearDamage() { foreach (var d in dmgNums) if (d != null) { d.life = 0; d.t.gameObject.SetActive(false); } }
+        // numbers still in the air and the red edges of the last hit must not hang over the next screen
+        void ClearDamage() { foreach (var d in dmgNums) if (d != null) { d.life = 0; d.t.gameObject.SetActive(false); } dmgT = lowPulse = 0; if (vignette) vignette.color = new Color(1, .06f, .1f, 0); for (int i = 0; i < 4; i++) { hurtT[i] = 0; if (hurtArc[i]) hurtArc[i].color = new Color(1, .12f, .12f, 0); } }
 
         void TickDamage(float dt, Camera cam)
         {

@@ -116,6 +116,8 @@ namespace TorchTag
             Want(out var p, out var l, out float bl, out float dk, out float _); float dt = snap ? 1 : Time.unscaledDeltaTime; if (snap || Free || !Application.isPlaying) { cp = p; cl = l; blur = bl; dim = dk; } else { slow = Mathf.Max(0, slow - dt); float st = slow > 0 ? .78f : .32f; cp = Vector3.SmoothDamp(cp, p, ref cpV, st, 99, dt); cl = Vector3.SmoothDamp(cl, l, ref clV, st, 99, dt); blur = Mathf.MoveTowards(blur, bl, dt * (slow > 0 ? .55f : 2.6f)); dim = Mathf.MoveTowards(dim, dk, dt * 1.8f); }
             var q = Quaternion.LookRotation(cl - cp); var eye = cp + q * new Vector3(par.x * .13f, par.y * .06f, 0); q = Quaternion.LookRotation(cl - eye); var iq = Quaternion.Inverse(q); rig.localRotation = iq; rig.localPosition = -(iq * eye); if (back) { back.SetFloat("_Blur", blur); back.SetFloat("_Dim", dim); back.SetFloat("_Flat", Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.15f, .75f, (eye - HomeCam).magnitude))); }
         }
+        // the camera stands where this view wants it (no longer on its way)
+        public bool Settled { get { Want(out var p, out _, out _, out _, out _); return (cp - p).sqrMagnitude < .06f; } }
         public void Show(bool on)
         {
             if (On == on && gameObject.activeSelf == on) return; On = on; gameObject.SetActive(on); if (g.sun) g.sun.enabled = !on; if (on) { QualitySettings.shadows = ShadowQuality.All; QualitySettings.shadowResolution = ShadowResolution.High; QualitySettings.shadowDistance = 9; QualitySettings.skinWeights = SkinWeights.FourBones; if (dust) dust.Play(); foreach (var s in spots) if (s.f) s.f.Refresh(); } else if (g.floor) g.floor.ShadowsAgain();
