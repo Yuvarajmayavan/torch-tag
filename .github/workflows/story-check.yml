@@ -54,6 +54,25 @@ jobs:
           echo "${{ matrix.part }}" > unity/story.txt
           if [[ "$MSG" != *"[only "* || "$MSG" == *"[only "*"${{ matrix.part }}"*"]"* ]]; then echo "go=yes" >> "$GITHUB_OUTPUT"; else echo "go=no" >> "$GITHUB_OUTPUT"; fi
 
+      - name: Watch for a standstill
+        if: steps.run.outputs.go == 'yes'
+        run: |
+          (sudo apt-get -qq update && sudo apt-get -qq install -y gdb) > /dev/null 2>&1 || true
+          mkdir -p stacks
+          cat > /tmp/watch.sh <<'W'
+          cd "$1"; n=0
+          while true; do
+            sleep 30; f=$(ls -t build/studio 2>/dev/null | head -1); [ -z "$f" ] && continue
+            age=$(( $(date +%s) - $(stat -c %Y "build/studio/$f") )); [ $age -lt 240 ] && continue
+            P=$(ps -eo pid,rss,args --sort=-rss | grep -i "[U]nity" | grep -v "docker\|xvfb-run\|unity-builder" | head -1 | awk '{print $1}'); [ -z "$P" ] && continue
+            n=$((n+1)); [ $n -gt 6 ] && exit 0
+            { echo "newest $f, $age s old, process $P"; ps -L -p $P -o lwp,pcpu,time,comm --sort=-pcpu | head -30; } > stacks/top_$n.txt
+            sudo timeout 100 gdb -p $P -batch -ex "set sysroot /proc/$P/root" -ex "set print frame-arguments none" -ex "thread apply all bt 22" > stacks/stack_$n.txt 2>&1
+            sleep 45
+          done
+          W
+          nohup bash /tmp/watch.sh "$PWD" > /tmp/watch.log 2>&1 &
+
       - name: Check in Unity
         if: steps.run.outputs.go == 'yes'
         uses: game-ci/unity-builder@v4
@@ -84,3 +103,9 @@ jobs:
           name: story-${{ matrix.part }}
           path: build/studio
           if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.run.outputs.go == 'yes'
+        with:
+          name: stacks-${{ matrix.part }}
+          path: stacks
+          if-no-files-found: ignore
