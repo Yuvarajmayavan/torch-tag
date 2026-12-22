@@ -123,6 +123,7 @@ namespace TorchTag
             menu.SetActive(which == "menu"); scan.SetActive(which == "scan"); play.SetActive(which == "play" || which == "pause");
             pause.SetActive(which == "pause"); over.SetActive(which == "over");
             if (which != "play") { scope.SetActive(false); foreach (var a in arrows) a.gameObject.SetActive(false); }
+            if (which != "play" && which != "pause") ClearDamage();
             if (which == "menu") RefreshMenu(); if (which == "story") RefreshStory();
             if (which == "play") ApplyControls();
             if (settings && which != "menu") settings.SetActive(false);

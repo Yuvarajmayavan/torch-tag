@@ -39,6 +39,9 @@ namespace TorchTag
             d.t.gameObject.SetActive(true);
         }
 
+        // numbers still in the air when a round ends must not hang over the result
+        void ClearDamage() { foreach (var d in dmgNums) if (d != null) { d.life = 0; d.t.gameObject.SetActive(false); } }
+
         void TickDamage(float dt, Camera cam)
         {
             if (dmgLayer == null || cam == null) return;

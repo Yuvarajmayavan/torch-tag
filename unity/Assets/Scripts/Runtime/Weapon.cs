@@ -410,6 +410,8 @@ namespace TorchTag
             Cur = i; reloadT = 0; cool = .25f; swapT = instant ? 0 : 1; boltT = pumpT = -1; slideKick = 0; Still(G);
             if (!instant) Sfx.I.Play("draw", .8f);
         }
+        // put away while the floor is scanned, so nothing covers the view; comes back with the draw move
+        public void Stow(bool on) { if (guns.Count == 0) return; if (on) G.holder.gameObject.SetActive(false); else Select(Cur, false); }
         public void Next() { if (!preview && guns.Count > 1) Select(Cur + 1, false); }
         public void RefillAll() { foreach (var gun in guns) gun.ammo = gun.s.mag; reloadT = 0; }
 

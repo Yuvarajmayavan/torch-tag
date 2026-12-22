@@ -109,7 +109,7 @@ namespace TorchTag
             anim.Base(t.aIdle, 0);
             model.localScale = Vector3.one * .001f;     // warp-in grows it
 
-            if (wave >= 3 && !t.kamikaze && Random.value < .25f + wave * .02f) AddShield(g);
+            if (wave >= 3 && !t.kamikaze && !t.boss && Random.value < .25f + wave * .02f) AddShield(g);
         }
 
         void AddShield(Game g)

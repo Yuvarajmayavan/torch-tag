@@ -234,7 +234,7 @@ namespace TorchTag
             runKills = runHeads = 0;
             Hud.SetScore(0, 1);
             if (floor.Ready && !floor.Fallback) { BeginPlay(); return; }
-            state = State.Scan;
+            state = State.Scan; Weapon.Stow(true);
             floor.BeginScan();
             Hud.Show("scan");
             Sfx.I.Music("calm");
@@ -242,7 +242,7 @@ namespace TorchTag
 
         void BeginPlay()
         {
-            floor.EndScan();
+            floor.EndScan(); Weapon.Stow(false);
             state = State.Play;
             Hud.Show("play");
             Sfx.I.Music("combat"); People.Clear();
@@ -401,8 +401,8 @@ namespace TorchTag
             Hud.Tick(dt, this);
 
             comboT -= dt; if (comboT <= 0 && Combo > 1) { Combo = 1; }
-            // story: catch your breath. Five seconds without a hit and health comes back
-            calm += dt; if (Story.On && calm > 5 && Hp < HpMax) Hp = Mathf.Min(HpMax, Hp + dt * 16);
+            // story: catch your breath. A few seconds without a hit and health comes back
+            calm += dt; if (Story.On && calm > 3.5f && Hp < HpMax) Hp = Mathf.Min(HpMax, Hp + dt * 22);
 
             if (startT <= 0 && !storyStand) TickDrinks(dt);
 
@@ -551,6 +551,7 @@ namespace TorchTag
         {
             if (Coop != null && Coop.On) { Coop.Blast(from, dmg); return; }
             if (state != State.Play || storyStand) return;
+            if (Story.On) dmg *= Story.Now.chapter == 0 ? .7f : .5f;          // more robots at once in the later chapters, so each hit counts less
             Hp -= dmg; calm = 0; Story.Hurt(dmg);
             Hud.Hurt(from);
             Sfx.I.Play("hurt", .9f);
