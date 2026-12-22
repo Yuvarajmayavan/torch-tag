@@ -68,7 +68,7 @@ namespace TorchTag
             if (w && w.width > 32)
             {
                 // the camera picture may lie on its side; shown like a mirror
-                faceView.texture = w; faceView.enabled = true; int a = w.videoRotationAngle; bool side = a == 90 || a == 270; float asp = side ? w.height / (float)w.width : w.width / (float)w.height; float h = 720 * (asp < 1 ? 1 / asp : 1), wd = h * asp; var r = faceView.rectTransform; r.sizeDelta = side ? new Vector2(h, wd) : new Vector2(wd, h); r.localRotation = Quaternion.Euler(0, 0, -a); r.localScale = side ? new Vector3(1, w.videoVerticallyMirrored ? 1 : -1, 1) : new Vector3(-1, w.videoVerticallyMirrored ? -1 : 1, 1);
+                faceView.texture = w; faceView.enabled = true; int a = faceScan.Angle; bool side = a == 90 || a == 270; float asp = side ? w.height / (float)w.width : w.width / (float)w.height; float h = 720 * (asp < 1 ? 1 / asp : 1), wd = h * asp; var r = faceView.rectTransform; r.sizeDelta = side ? new Vector2(h, wd) : new Vector2(wd, h); r.localRotation = Quaternion.Euler(0, 0, -a); r.localScale = side ? new Vector3(1, w.videoVerticallyMirrored ? 1 : -1, 1) : new Vector3(-1, w.videoVerticallyMirrored ? -1 : 1, 1);
                 faceNet.rectTransform.sizeDelta = new Vector2(wd, h);
             }
             else faceView.enabled = false; faceNet.enabled = faceScan.HasFace; if (faceScan.HasFace) faceNet.Set(faceScan.Pts, faceScan.PicW, faceScan.PicH, faceScan.Hold);

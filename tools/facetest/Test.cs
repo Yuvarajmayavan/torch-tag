@@ -1,0 +1,6 @@
+using System; using System.IO; using TorchTag; using UnityEngine;
+static class T { static void Main(string[] a) {
+  byte[] m1=File.ReadAllBytes(Environment.GetEnvironmentVariable("RES")+"face_find.bytes"), m2=File.ReadAllBytes(Environment.GetEnvironmentVariable("RES")+"face_points.bytes"); var f=new FaceFinder(m1,m2); var o=new Vector3[478]; var sw=new System.Diagnostics.Stopwatch();
+  foreach(var p in a){ var b=File.ReadAllBytes(p); int w=BitConverter.ToInt32(b,0),h=BitConverter.ToInt32(b,4); var d=new byte[w*h*3]; Buffer.BlockCopy(b,8,d,0,d.Length); var pic=new RgbPic{w=w,h=h,d=d}; sw.Restart(); bool ok=f.Find(pic,o,false,true); long t1=sw.ElapsedMilliseconds; string j=ok?(FaceFinder.Judge(pic,o,true)??"GOOD")+" / as a photo: "+(FaceFinder.Judge(pic,o,false)??"GOOD"):"no face"; Console.WriteLine(Path.GetFileName(p)+" "+w+"x"+h+" "+ok+" "+t1+" ms "+j);
+    if(ok){var c=FaceFinder.Cut(pic,o,"x");File.WriteAllBytes(p+".cut",c.jpg);using(var s=new BinaryWriter(File.Create(p+".cutpts")))foreach(var q in c.pts){s.Write(q.x);s.Write(q.y);s.Write(q.z);}}
+    using(var s=new BinaryWriter(File.Create(p+".pts"))) for(int i=0;i<478;i++){ s.Write(ok?o[i].x:-1);s.Write(o[i].y);s.Write(o[i].z);} } } }

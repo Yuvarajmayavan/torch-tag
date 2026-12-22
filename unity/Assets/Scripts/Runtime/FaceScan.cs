@@ -24,9 +24,10 @@ namespace TorchTag
         public void Dispose() { find?.Dispose(); points?.Dispose(); find = points = null; }
 
         // the best face: middle, size and turn, in pixels
-        bool Detect(RgbPic p, out Vector2 c, out float size, out float roll)
+        // looks in one square of the picture (left, top, side)
+        bool Detect(RgbPic p, float left, float top, float s, out Vector2 c, out float size, out float roll)
         {
-            c = Vector2.zero; size = roll = 0; float s = Mathf.Max(p.w, p.h), ox = (s - p.w) / 2, oy = (s - p.h) / 2, k = s / 128; int o = 0, step = Mathf.Max(1, (int)(k / 3));
+            c = Vector2.zero; size = roll = 0; float ox = -left, oy = -top, k = s / 128; int o = 0, step = Mathf.Max(1, (int)(k / 3));
             for (int y = 0; y < 128; y++) for (int x = 0; x < 128; x++) { float r = 0, g = 0, b = 0; int n = 0; int x0 = (int)(x * k - ox), y0 = (int)(y * k - oy); for (int j = y0; j < y0 + k; j += step) { if (j < 0 || j >= p.h) continue; for (int i = x0; i < x0 + k; i += step) { if (i < 0 || i >= p.w) continue; int q = (j * p.w + i) * 3; r += p.d[q]; g += p.d[q + 1]; b += p.d[q + 2]; n++; } } if (n > 0) { r /= n; g /= n; b /= n; } inA[o++] = r / 127.5f - 1; inA[o++] = g / 127.5f - 1; inA[o++] = b / 127.5f - 1; }
             Buffer.BlockCopy(inA, 0, bytesA, 0, bytesA.Length); if (Lite.TfLiteTensorCopyFromBuffer(find.inp, bytesA, (UIntPtr)(uint)bytesA.Length) != 0 || Lite.TfLiteInterpreterInvoke(find.it) != 0) return false; find.Out(iBox, box); find.Out(iScore, cls);
             // the biggest of the sure ones, so a friend in the background isn't taken
@@ -43,10 +44,13 @@ namespace TorchTag
         }
         static void Frame(Vector3[] o, out Vector2 c, out float size, out float roll, float margin) { Vector2 lo = Vector2.one * 1e9f, hi = -lo; var e = o[263] - o[33]; roll = Mathf.Atan2(e.y, e.x); for (int i = 0; i < 468; i++) { lo = Vector2.Min(lo, o[i]); hi = Vector2.Max(hi, o[i]); } c = (lo + hi) / 2; size = Mathf.Max(hi.x - lo.x, hi.y - lo.y) * margin; }
         // finds the 478 points of the nearest face, in pixels. had = the last picture had a face at o (faster, steadier)
-        public bool Find(RgbPic p, Vector3[] o, bool had)
+        // deep: a photo from the gallery, where the face may be small, is also searched piece by piece
+        public bool Find(RgbPic p, Vector3[] o, bool had, bool deep = false)
         {
             Vector2 c; float size, roll; if (had) { Frame(o, out c, out size, out roll, 1.5f); if (Points(p, c, size, roll, o)) return true; }
-            if (!Detect(p, out c, out size, out roll) || !Points(p, c, size, roll, o)) return false; Frame(o, out c, out size, out roll, 1.5f); return Points(p, c, size, roll, o);
+            float S = Mathf.Max(p.w, p.h); bool ok = Detect(p, (p.w - S) / 2, (p.h - S) / 2, S, out c, out size, out roll) && Points(p, c, size, roll, o);
+            if (!ok && deep) foreach (float part in new[] { .5f, .28f }) { float q = Mathf.Max(96, S * part), best = 0; for (float y = 0; y < p.h - q * .25f; y += q * .5f) for (float x = 0; x < p.w - q * .25f; x += q * .5f) if (Detect(p, x, y, q, out var c1, out float s1, out float r1) && s1 > best) { best = s1; c = c1; size = s1; roll = r1; } ok = best > 0 && Points(p, c, size, roll, o); if (ok) break; }
+            if (!ok) return false; Frame(o, out c, out size, out roll, 1.5f); return Points(p, c, size, roll, o);
         }
 
         // the straightened photo of the face, ready to be kept
@@ -131,7 +135,7 @@ namespace TorchTag
             if (err != null) { Debug.Log("Room Wars: face finder: " + err); err = null; Failed = true; Hint = "NOT SUPPORTED ON THIS PHONE"; OnSay?.Invoke(Hint); }
             if (step == 2) Finished(); if (step != 0 || th == null) return;
             if (oneShot != null) { pic = oneShot; oneShot = null; fromPhoto = true; had = false; step = 1; go.Set(); return; }
-            if (web && web.isPlaying && web.didUpdateThisFrame && web.width > 32) { int n = web.width * web.height; if (px == null || px.Length != n) px = new Color32[n]; web.GetPixels32(px); webW = web.width; webH = web.height; rot = web.videoRotationAngle; flip = web.videoVerticallyMirrored; fromPhoto = false; step = 1; go.Set(); }
+            if (web && web.isPlaying && web.didUpdateThisFrame && web.width > 32) { int n = web.width * web.height; if (px == null || px.Length != n) px = new Color32[n]; web.GetPixels32(px); webW = web.width; webH = web.height; used = missed % 3 == 2 ? missed / 3 % 4 * 90 : good; rot = (web.videoRotationAngle + used) % 360; flip = web.videoVerticallyMirrored; fromPhoto = false; step = 1; go.Set(); }
             else if (web && Time.unscaledTime - openAt > 6 && web.width <= 32) Hint = "CAMERA BUSY. CHOOSE A PHOTO";
         }
         // upright picture from what the camera gives (it may lie on its side)
@@ -145,15 +149,18 @@ namespace TorchTag
                 }
         }
         int webW, webH;
+        // some phones say the wrong thing about which way their front camera lies: while no face is found, every third picture is tried
+        // another way round, and the way that shows a face is kept
+        int used, good, missed; public int Angle => web ? (web.videoRotationAngle + good) % 360 : 0;
         void Work()
         {
-            FaceFinder f = null; try { f = new FaceFinder(m1, m2); while (true) { go.WaitOne(); if (stop) break; if (step != 1) continue; if (!fromPhoto) Turn(); found = f.Find(pic, work, had); judged = found ? FaceFinder.Judge(pic, work, !fromPhoto) : null; step = 2; } } catch (Exception e) { if (!stop) err = e.GetType().Name + ": " + e.Message; } finally { f?.Dispose(); }
+            FaceFinder f = null; try { f = new FaceFinder(m1, m2); while (true) { go.WaitOne(); if (stop) break; if (step != 1) continue; if (!fromPhoto) Turn(); found = f.Find(pic, work, had, fromPhoto); judged = found ? FaceFinder.Judge(pic, work, !fromPhoto) : null; step = 2; } } catch (Exception e) { if (!stop) err = e.GetType().Name + ": " + e.Message; } finally { f?.Dispose(); }
         }
         void Finished()
         {
             step = 0; HasFace = had = found; PicW = pic.w; PicH = pic.h; if (found) Array.Copy(work, Pts, 478);
             if (fromPhoto) { fromPhoto = false; had = false; HasFace = false; if (!found) { OnSay?.Invoke("NO FACE FOUND. USE A CLEAR FRONT PHOTO"); return; } if (judged != null) { OnSay?.Invoke(judged); return; } OnFace?.Invoke(FaceFinder.Cut(pic, Pts, title)); return; }
-            if (!found) { Hint = "PUT YOUR FACE IN THE FRAME"; Hold = 0; return; } if (judged != null) { Hint = judged; Hold = Mathf.Max(0, Hold - .2f); return; }
+            if (!found) { missed++; Hint = "PUT YOUR FACE IN THE FRAME"; Hold = 0; return; } missed = 0; good = used; if (judged != null) { Hint = judged; Hold = Mathf.Max(0, Hold - .2f); return; }
             Hint = "HOLD STILL"; Hold += .13f; if (Hold >= 1) { Hold = 0; var face = FaceFinder.Cut(pic, Pts, title); TT.Vibrate(60); OnFace?.Invoke(face); }
         }
     }
