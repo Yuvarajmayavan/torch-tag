@@ -43,7 +43,7 @@ namespace TorchTag
         public static Sprite SEdge => sEdge ? sEdge : sEdge = Sliced("rw_edge");
         static Sprite Cell(string n, int i, int cols, int rows) { var t = Resources.Load<Texture2D>(n); if (!t) return TT.SWhite; float w = t.width / (float)cols, h = t.height / (float)rows; return Sprite.Create(t, new Rect(i % cols * w, t.height - (i / cols + 1) * h, w, h), Mid, 100, 0, SpriteMeshType.FullRect); }
         public static Sprite Icon(Ico i) => sIcon[(int)i] ? sIcon[(int)i] : sIcon[(int)i] = Cell("rw_icons", (int)i, 8, 4);
-        // the picture of whoever speaks: the real 3D crew (with your friends' faces, if you gave them any), or ORACLE's eye
+        // the picture of whoever speaks: the real 3D crew (with your friends' faces, if you gave them any), or Vedha's eye
         static Texture2D oracle; public static Texture FaceTex(int who) { if (who >= 0 && CastOf[who] != null) { var t = Portraits.Get(CastOf[who], FacePic.Get(SlotOf(CastOf[who]))); if (t) return t; } return oracle ? oracle : oracle = Resources.Load<Texture2D>("rw_oracle"); }
         static readonly string[] GunOrder = { "pistol", "magnum", "smg", "spectre", "rifle", "burst", "dmr", "lmg", "shotgun", "riot", "sniper", "goliath" };
         public static Sprite GunPic(string id) { int i = Mathf.Max(0, Array.IndexOf(GunOrder, id)); return sGun[i] ? sGun[i] : sGun[i] = Cell("rw_guns", i, 3, 4); }

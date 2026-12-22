@@ -103,11 +103,12 @@ def spoken(k,t,lang):                                 # the sentence as sounds, 
     for i,w in enumerate(used): p=k.tokenizer.phonemize(PH[i],lang).strip(' .'); assert p in ph,(t,PH[i],p,ph); ph=ph.replace(p,SAY[w],1)
     return ph
 def main():
-    os.makedirs(OUT,exist_ok=True); L=lines(); want={f'v_{key(w,t)}.ogg' for w,t,_ in L}; print(len(L),'lines',sum(len(t) for _,t,_ in L),'letters'); mine={}
-    # real recordings win: tools/voice/real/<key>.wav (see real.py)
+    os.makedirs(OUT,exist_ok=True); L=lines(); want={f'v_{key(w,t)}.ogg' for w,t,_ in L}; print(len(L),'lines',sum(len(t) for _,t,_ in L),'letters')
+    # lines spoken by real people (real.py) stay as they are
+    book=H+'/real.txt'; mine=set(open(book).read().split()) if os.path.exists(book) else set()
     for f in os.listdir(OUT):
         if f.endswith('.ogg') and f not in want: os.remove(OUT+f)
-    only=[a for a in sys.argv[1:] if not a.startswith('--')]; todo=[(w,t,p) for w,t,p in L if '--all' in sys.argv or not os.path.exists(OUT+f'v_{key(w,t)}.ogg') or any(o in t for o in only)]
+    only=[a for a in sys.argv[1:] if not a.startswith('--')]; todo=[(w,t,p) for w,t,p in L if key(w,t) not in mine and ('--all' in sys.argv or not os.path.exists(OUT+f'v_{key(w,t)}.ogg') or any(o in t for o in only))]
     from kokoro_onnx import Kokoro; import sherpa_onnx as so; k=Kokoro(TTS+'kokoro.onnx',TTS+'voices.bin'); mix={w:sum(k.get_voice_style(n)*a for n,a in v) for w,(v,_) in CAST.items()}
     m=glob.glob(ASR+'*encoder.int8.onnx')[0]; rec=so.OfflineRecognizer.from_whisper(encoder=m,decoder=m.replace('encoder','decoder'),tokens=glob.glob(ASR+'*tokens.txt')[0],num_threads=2)
     def hear(y): s=rec.create_stream(); s.accept_waveform(16000,resample_poly(np.concatenate([np.zeros(6000),y,np.zeros(9000)]),2,3).astype(np.float32)); rec.decode_stream(s); return s.result.text.strip()

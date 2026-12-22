@@ -15,8 +15,12 @@
   given new outfits, colours and name tapes by tools/fighters. All faces are computer-made people.
 - `Assets/Resources/Voice/*`: spoken by Kokoro-82M (https://huggingface.co/hexgrad/Kokoro-82M), Apache License 2.0, through
   kokoro-onnx (MIT). Made by tools/voice. No real person's voice was copied.
-- `Assets/Resources/Stage/*` and `rw_modes.jpg`: rendered by tools/stage in Blender. Props, surfaces and sky from Poly Haven
-  (https://polyhaven.com), CC0. The guns on the wall are the game's own.
+- `Assets/Resources/Stage/*`, `Door/*` and `rw_modes.jpg`: built and rendered by tools/stage in Blender. Props, surfaces and skies
+  from Poly Haven (https://polyhaven.com), CC0. The door, the murungai tree, the old house, the auto and the guns on the wall
+  are the game's own; the photo of the girl is a painting (tools/stage/cards.py), not a real child.
+- `Assets/Resources/Cards/*`: Tamil words set in Noto Serif Tamil (https://notofonts.github.io), SIL Open Font License 1.1.
+- `Assets/Resources/Music/boss.ogg`, `film_*.ogg`: written for the game (tools/sound/score.py). Melody instruments are played with
+  the FluidR3 GM sound bank by Frank Wen, MIT License; the Tamil drums and all story sounds in `Audio/` are made from scratch.
 
 Licence text: https://www.apache.org/licenses/LICENSE-2.0 and https://opensource.org/license/mit
 

@@ -55,7 +55,7 @@ namespace TorchTag
         // the floor is known, the mission starts
         public static void Begin()
         {
-            holoGone = false; Clear(); radio.Clear(); soon.Clear(); t = tDone = 0; done = spawned = bosses = extra = 0; hurt = 0; over = Scene = HoldFire = waiting = still = false; behind = boss = null; steps = null; step = 0; talkT = .8f; spawnT = 1; Progress01 = 0; Status = ""; var m = Now; cued = new bool[m.cues != null ? m.cues.Length : 0]; radio.AddRange(m.talk); going = true; foreach (var l in m.talk) if (l.act == "go") going = false;
+            holoGone = false; Clear(); radio.Clear(); soon.Clear(); t = tDone = 0; done = spawned = bosses = extra = 0; hurt = 0; over = Scene = HoldFire = waiting = still = red = false; behind = boss = null; steps = null; step = 0; talkT = .8f; spawnT = 1; Progress01 = 0; Status = ""; var m = Now; cued = new bool[m.cues != null ? m.cues.Length : 0]; radio.AddRange(m.talk); going = true; foreach (var l in m.talk) if (l.act == "go") going = false;
             // the first mission of a chapter, and the last one, begin like a film: bars and words, no gun, no display, until robots come
             Hologram.Make(g, m); if (Voice.I) Voice.I.Place = VoiceAt; bool slow = m.talk[0].act == "chapter" || Index == 11; if (!slow) g.Hud.Banner(m.title, m.place, 3.4f); else SceneOn();
             if (Index > 0) { Door7.Stand(g, true); if (Index == 11 || Index == 10) { Door7.I?.Paints(Door7.Gold, 9); Door7.I?.Sleepers(0); } else if (Index >= 4) Door7.I?.Paints(new Color(1, .32f, .10f), 9); }
@@ -86,6 +86,9 @@ namespace TorchTag
         public static bool Talking => On && (radio.Count > 0 || talkT > .25f);
         // robots behind the player are announced by the crew, but the first time somebody else does it
         public static bool Hush(string kind) => On && kind == "behind" && Index == 0 && cued.Length > 0 && !cued[0]; public static void Hurt(float dmg) { hurt += dmg; }
+        public static bool VedhaRed => Film.On && Film.I.Name == "opening" ? false : Told(3) || Film.On || On && (Index == 3 || Index == 2 && red); static bool red;
+        // a scene the player already knows: a tap goes on to the next words
+        public static void NextLine() { if (!On || !Scene || waiting || Stars(Index) == 0 || radio.Count == 0 || talkT < .3f) return; talkT = .05f; if (Voice.I) Voice.I.Stop(); }
 
         // where a voice comes from: robots, people who stand in the room, or somewhere around the player (Vedha has no body)
         static Vector3? VoiceAt(int who)
@@ -193,7 +196,7 @@ namespace TorchTag
                 case "shut": if (d) d.Swing(false, true); return .8f;
                 case "hush": s.Music("none"); return .5f;
                 case "silence": return .5f;
-                case "red": g.Hud.AllRed(6.5f); if (d) { d.Paints(Door7.RedLight, 6); d.Bright(2.2f); d.Swing(true); } s.Play("film_hit", 1); TT.Vibrate(160); s.Ambient(null, 0); return 1.2f;
+                case "red": red = true; g.Hud.AllRed(6.5f); if (d) { d.Paints(Door7.RedLight, 6); d.Bright(2.2f); d.Swing(true); } s.Play("film_hit", 1); TT.Vibrate(160); s.Ambient(null, 0); return 1.2f;
                 case "stillness": still = true; stillT = 0; s.Ambient(null, 0); s.Play("power_out", .9f); s.Music("none"); if (d) d.Bright(0); return 2.2f;
                 case "taps": for (int i = 0; i < 3; i++) Later(.25f + i * .40f, () => { s.Play("tap3", .95f); TT.Vibrate(28); }); g.Hud.RadioNoise(1.8f); return 2.2f;
                 case "dead": s.Play("static", .9f); g.Hud.RadioNoise(1.4f); g.Hud.RadioOff(); return 1.6f;

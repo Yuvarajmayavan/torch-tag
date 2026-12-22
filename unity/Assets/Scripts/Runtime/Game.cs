@@ -212,7 +212,7 @@ namespace TorchTag
         public void HomeQuiet() { ToMenu(); }
         public void StartStory(int i)
         {
-            Story.Pick(i); if (ARSession.state != ARSessionState.Unsupported || Application.isEditor) { Squad.End(); if (i == 10) { if (Story.Answer("major") == 2) Squad.Prepare(this, "major"); else Squad.Prepare(this, "arjun", "ghost"); } if (i == 11) Squad.Prepare(this, "kabir", "arjun", "vix", "meera", "ghost", Story.Answer("major") == 2 ? "major" : "kabir"); } StartRun(false, true, true); Hud.Warm(Story.Cast(i));
+            Story.Pick(i); if (ARSession.state != ARSessionState.Unsupported || Application.isEditor) { Story.Off(); if (i == 10) { if (Story.Answer("major") == 2) Squad.Prepare(this, "major"); else Squad.Prepare(this, "arjun", "ghost"); } if (i == 11) Squad.Prepare(this, "kabir", "arjun", "vix", "meera", "ghost", Story.Answer("major") == 2 ? "major" : "kabir"); } StartRun(false, true, true); Hud.Warm(Story.Cast(i));
         }
         public void StartRun(bool training, bool story = false, bool keepSquad = false)
         {
