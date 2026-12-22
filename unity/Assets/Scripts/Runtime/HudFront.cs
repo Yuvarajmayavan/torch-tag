@@ -41,12 +41,12 @@ namespace TorchTag
             var c = new Vector2(.5f, .5f);
             /* loading */
             loading = Panel("loading", new Color(0, 0, 0, 1));
-            // 0.5: a quiet showroom, the logo in the middle, one thin line of progress (no busy poster)
-            var bgTex = Resources.Load<Texture2D>("rw_studio") ?? Resources.Load<Texture2D>("rw_poster");
+            // the garage, soft, the logo in the middle, one thin line of progress
+            var bgTex = Resources.Load<Texture2D>("Stage/home_c");
             if (bgTex)
             {
                 var pi = Img(loading.transform, "bg", TT.Spr(bgTex), Color.white, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-                var fit = pi.gameObject.AddComponent<AspectRatioFitter>(); fit.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent; fit.aspectRatio = bgTex.width / (float)bgTex.height;
+                var fit = pi.gameObject.AddComponent<AspectRatioFitter>(); fit.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent; fit.aspectRatio = 2.4f; pi.color = new Color(.62f, .58f, .62f);
             }
             Img(loading.transform, "shade", TT.SVignette, new Color(0, 0, 0, .5f), Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             var logoTex = Resources.Load<Texture2D>("rw_logo");

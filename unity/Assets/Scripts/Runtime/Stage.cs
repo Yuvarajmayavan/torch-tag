@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace TorchTag
 {
-    public enum StageView { Home, Hero, Face, Guns, Squad, SquadLeft, Plain }
+    public enum StageView { Home, Hero, Face, Guns, Squad, SquadLeft, SquadRight, Plain }
 
     public class Stage : MonoBehaviour
     {
@@ -80,6 +80,8 @@ namespace TorchTag
         }
         public void Emote(string key, string move) { foreach (var s in spots) if (s.f && (s.p.key == key || (key == "me" && s.p.me)) && s.t >= 1) { s.f.Emote(move); s.f.Mood = .8f; moodT = 4; } }
         float moodT;
+        // after a match: the winners dance, the others clap
+        public void Party(Func<Person, bool> won) { foreach (var s in spots) if (s.f) { bool f = FighterData.Female(s.f.Id); if (won(s.p)) { s.f.Emote(f ? "fDance" : "dance" + UnityEngine.Random.Range(1, 4)); s.f.Mood = 1; } else { s.f.Emote(f ? "fCheer" : "clap"); s.f.Mood = .2f; } } moodT = 9; }
         static readonly string[] Emotes = { "wave", "cheer4", "clap", "dance1", "dance2", "arms", "cheer3", "wave2", "dance3", "stretch" }, EmotesF = { "fWave", "fCheer", "fDance" };
         int emoteAt; public string NextEmote(string fighter) { var a = FighterData.Female(fighter) ? EmotesF : Emotes; return a[emoteAt++ % a.Length]; }
 
@@ -94,6 +96,7 @@ namespace TorchTag
                 case StageView.Guns: p = new Vector3(0, 1.25f, -3.6f); l = new Vector3(0, 1.1f, 0); bl = 1; dk = .5f; break;
                 case StageView.Squad: p = new Vector3(0, 1.30f, -4.75f); l = new Vector3(0, .92f, 0); break;
                 case StageView.SquadLeft: p = new Vector3(1.75f, 1.30f, -6.1f); l = new Vector3(1.75f, .80f, 0); break;
+                case StageView.SquadRight: p = new Vector3(-1.45f, 1.28f, -5.3f); l = new Vector3(-1.45f, .86f, 0); break;
                 case StageView.Plain: bl = 1; dk = .55f; break;
             }
         }

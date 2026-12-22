@@ -37,13 +37,14 @@ namespace TorchTag
     {
         static readonly Color Ink = new Color(.03f, .04f, .075f, .74f), Sun = new Color(1f, .69f, .2f), Rose = new Color(1f, .3f, .42f), Rim = new Color(1, 1, 1, .16f), Night = new Color(.07f, .03f, .05f);
         static readonly Vector2 Mid = new Vector2(.5f, .5f);
-        static Sprite sPanel, sEdge; static readonly Sprite[] sIcon = new Sprite[32], sFace = new Sprite[5], sGun = new Sprite[12];
+        static Sprite sPanel, sEdge; static readonly Sprite[] sIcon = new Sprite[32], sGun = new Sprite[12];
         static Sprite Sliced(string n) { var t = Resources.Load<Texture2D>(n); return t ? Sprite.Create(t, new Rect(0, 0, t.width, t.height), Mid, 100, 0, SpriteMeshType.FullRect, Vector4.one * t.width * .3125f) : TT.SWhite; }
         public static Sprite SPanel => sPanel ? sPanel : sPanel = Sliced("rw_panel");
         public static Sprite SEdge => sEdge ? sEdge : sEdge = Sliced("rw_edge");
         static Sprite Cell(string n, int i, int cols, int rows) { var t = Resources.Load<Texture2D>(n); if (!t) return TT.SWhite; float w = t.width / (float)cols, h = t.height / (float)rows; return Sprite.Create(t, new Rect(i % cols * w, t.height - (i / cols + 1) * h, w, h), Mid, 100, 0, SpriteMeshType.FullRect); }
         public static Sprite Icon(Ico i) => sIcon[(int)i] ? sIcon[(int)i] : sIcon[(int)i] = Cell("rw_icons", (int)i, 8, 4);
-        public static Sprite Face(int i) => sFace[i] ? sFace[i] : sFace[i] = Cell("rw_faces", i, 5, 1);
+        // the picture of whoever speaks: the real 3D crew (with your friends' faces, if you gave them any), or ORACLE's eye
+        static Texture2D oracle; public static Texture FaceTex(int who) { if (who < 4 && CastOf[who] != null) { var t = Portraits.Get(CastOf[who], FacePic.Get(SlotOf(CastOf[who]))); if (t) return t; } return oracle ? oracle : oracle = Resources.Load<Texture2D>("rw_oracle"); }
         static readonly string[] GunOrder = { "pistol", "magnum", "smg", "spectre", "rifle", "burst", "dmr", "lmg", "shotgun", "riot", "sniper", "goliath" };
         public static Sprite GunPic(string id) { int i = Mathf.Max(0, Array.IndexOf(GunOrder, id)); return sGun[i] ? sGun[i] : sGun[i] = Cell("rw_guns", i, 3, 4); }
         static void Gone(UnityEngine.Object o) { if (!o) return; if (Application.isPlaying) UnityEngine.Object.Destroy(o); else UnityEngine.Object.DestroyImmediate(o); }

@@ -97,15 +97,19 @@ namespace TorchTag
             mpDeath.SetActive(false);
             mpFight.SetActive(false);
 
-            /* results */
-            mpOver = Panel("mpover", new Color(.02f, .01f, .045f, .84f)); Glass(mpOver.transform, c, new Vector2(0, 30), new Vector2(1240, 500)).raycastTarget = false;
-            overMpTitle = Label(mpOver.transform, "", 92, Color.white, new Vector2(.5f, 1), new Vector2(0, -140), new Vector2(1600, 130));
-            overMpList = Label(mpOver.transform, "", 34, Color.white, c, new Vector2(0, 40), new Vector2(1100, 420), TextAnchor.UpperCenter, true);
-            overMpList.supportRichText = true;
-            var ag = Btn(mpOver.transform, "PLAY AGAIN", new Vector2(.5f, 0), new Vector2(210, 140), new Vector2(400, 120), () => g.Mp.StartMatch(), true); againGo = ag.transform.parent.gameObject;
-            var lg = Btn(mpOver.transform, "LOBBY", new Vector2(.5f, 0), new Vector2(-210, 140), new Vector2(400, 120), () => g.Mp.BackToLobby()); lobbyGo = lg.transform.parent.gameObject;
-            overMpWait = Label(mpOver.transform, "WAITING FOR THE HOST", 30, Dim, new Vector2(.5f, 0), new Vector2(0, 150), new Vector2(900, 50), TextAnchor.MiddleCenter, true);
-            Btn(mpOver.transform, "LEAVE", new Vector2(0, 1), new Vector2(150, -70), new Vector2(220, 80), () => g.ToMenu()).fontSize = 28;
+            /* results: the list on the left, everyone on the stage on the right (winners dance) */
+            mpOver = Panel("mpover", new Color(0, 0, 0, 0)); var ot = mpOver.transform; Side(ot, true, 1500, .88f); Band(ot, true, 200, .6f); Band(ot, false, 240, .7f); var mid = new Vector2(0, .5f);
+            overMpTitle = Label(ot, "", 84, Color.white, new Vector2(0, 1), new Vector2(620, -190), new Vector2(1000, 110), TextAnchor.MiddleLeft); overMpList = Label(ot, "", 28, Sun, new Vector2(0, 1), new Vector2(620, -266), new Vector2(1000, 44), TextAnchor.MiddleLeft, true); overMpList.supportRichText = true;
+            for (int i = 0; i < 8; i++)
+            {
+                var row = Glass(ot, mid, new Vector2(580, 160 - i * 74), new Vector2(920, 68), new Color(.04f, .03f, .07f, .78f)); Slide(row, new Vector2(-90, 0), .1f + i * .05f); overRow[i] = row; overBar[i] = Img(row.transform, "b", TT.SWhite, Sun, new Vector2(0, 0), new Vector2(0, 1), new Vector2(3, 0), new Vector2(6, 0));
+                overPos[i] = Label(row.transform, "", 34, Color.white, mid, new Vector2(48, 0), new Vector2(60, 60)); overFace[i] = Raw(row.transform, null, mid, new Vector2(118, 0), new Vector2(60, 60)); overName[i] = Label(row.transform, "", 30, Color.white, mid, new Vector2(350, 0), new Vector2(380, 56), TextAnchor.MiddleLeft, true);
+                overKills[i] = Label(row.transform, "", 34, Color.white, new Vector2(1, .5f), new Vector2(-280, 0), new Vector2(200, 56), TextAnchor.MiddleRight); overKills[i].supportRichText = true; overDeaths[i] = Label(row.transform, "", 24, Dim, new Vector2(1, .5f), new Vector2(-110, 0), new Vector2(190, 56), TextAnchor.MiddleRight, true); overDeaths[i].supportRichText = true;
+            }
+            var ag = Btn(ot, "PLAY AGAIN", new Vector2(1, 0), new Vector2(-330, 116), new Vector2(520, 140), () => g.Mp.StartMatch(), true); ag.fontSize = 52; againGo = ag.transform.parent.gameObject;
+            var lg = Btn(ot, "LOBBY", new Vector2(1, 0), new Vector2(-760, 104), new Vector2(300, 116), () => g.Mp.BackToLobby()); lobbyGo = lg.transform.parent.gameObject;
+            overMpWait = Label(ot, "WAITING FOR THE HOST", 30, Dim, new Vector2(1, 0), new Vector2(-420, 116), new Vector2(760, 50), TextAnchor.MiddleRight, true);
+            Btn(ot, "LEAVE", new Vector2(0, 1), new Vector2(150, -78), new Vector2(230, 84), () => g.ToMenu()).fontSize = 28;
 
             mpBrowse.SetActive(false); mpLobby.SetActive(false); mpOver.SetActive(false);
         }
@@ -216,27 +220,18 @@ namespace TorchTag
             for (; ti < 8; ti++) if (lobTag[ti].gameObject.activeSelf) lobTag[ti].gameObject.SetActive(false);
         }
         int peopleN;
+        readonly Image[] overRow = new Image[8], overBar = new Image[8]; readonly Text[] overPos = new Text[8], overName = new Text[8], overKills = new Text[8], overDeaths = new Text[8]; readonly RawImage[] overFace = new RawImage[8];
         public void MpResults(Mp mp)
         {
-            overMpTitle.text = mp.Winner;
-            var list = new List<Net.Player>(mp.players.Values);
-            list.Sort((a, b) => b.kills != a.kills ? b.kills.CompareTo(a.kills) : a.deaths.CompareTo(b.deaths));
-            var sb = new StringBuilder();
-            if (mp.mode == 2)
-                sb.Append("<color=#4de6ff>WAVE ").Append(g.Coop.Wave).Append(" / ").Append(Coop.Waves).Append("   ·   SQUAD SCORE ").Append(g.Coop.Score).Append("</color>\n\n");
-            if (mp.mode == 1)
+            overMpTitle.text = mp.Winner; var list = new List<Net.Player>(mp.players.Values); list.Sort((x, y) => y.kills != x.kills ? y.kills.CompareTo(x.kills) : x.deaths.CompareTo(y.deaths)); int a = 0, b = 0; foreach (var p in list) if (p.team == 0) a += p.kills; else b += p.kills;
+            overMpList.text = mp.mode == 2 ? "WAVE " + g.Coop.Wave + " OF " + Coop.Waves + "  ·  SQUAD SCORE " + g.Coop.Score : mp.mode == 1 ? "<color=#4db8ff>BLUE " + a + "</color>  –  <color=#ff5a50>" + b + " RED</color>" : ModeName(mp.mode);
+            for (int i = 0; i < overRow.Length; i++)
             {
-                int a = 0, b = 0; foreach (var p in list) { if (p.team == 0) a += p.kills; else b += p.kills; }
-                sb.Append("<color=#4db8ff>BLUE ").Append(a).Append("</color>  –  <color=#ff5a50>").Append(b).Append(" RED</color>\n\n");
+                bool on = i < list.Count; overRow[i].gameObject.SetActive(on); if (!on) continue; var p = list[i]; bool me = p.id == mp.myId; FacePic f; mp.Faces.TryGetValue(p.id, out f); if (me) f = Loadout.WearFace && !FighterData.Covered(p.fighter) ? FacePic.Mine : null;
+                overPos[i].text = (i + 1).ToString(); overName[i].text = p.name; overName[i].color = me ? Sun : Color.white; overBar[i].color = mp.ColorOf(p.id); overKills[i].text = p.kills + "<size=20>  " + (mp.mode == 2 ? "ROBOTS" : "KILLS") + "</size>"; overDeaths[i].text = p.deaths + "<size=17>  " + (mp.mode == 2 ? "DOWN" : "DEATHS") + "</size>"; overFace[i].texture = Portraits.Get(p.fighter, f);
             }
-            int rank = 1;
-            foreach (var p in list)
-            {
-                string col = mp.mode == 1 ? (p.team == 0 ? "#4db8ff" : "#ff5a50") : (p.id == mp.myId ? "#ffc84a" : "#ffffff");
-                sb.Append(rank++).Append(".  <color=").Append(col).Append(">").Append(p.name).Append("</color>     ")
-                  .Append(p.kills).Append(mp.mode == 2 ? " ROBOTS  ·  " : " KILLS  ·  ").Append(p.deaths).Append(" DEATHS\n");
-            }
-            overMpList.text = sb.ToString();
+            if (!g.Stage) return; g.Stage.People(mp.People()); int top = list.Count > 0 ? list[0].kills : 0; bool draw = mp.Winner.StartsWith("DRAW");
+            g.Stage.Party(q => { Net.Player p; byte id; if (!byte.TryParse(q.key.Substring(1), out id) || !mp.players.TryGetValue(id, out p)) return false; return mp.mode == 2 ? mp.IWon : draw ? false : mp.mode == 1 ? p.team == (a > b ? 0 : 1) : p.kills == top; });
         }
 
         static string ModeName(byte m) => m == 2 ? "SQUAD VS ROBOTS" : m == 1 ? "TEAMS" : "FREE FOR ALL";
