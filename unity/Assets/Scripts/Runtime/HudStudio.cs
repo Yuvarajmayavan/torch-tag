@@ -11,9 +11,9 @@ namespace TorchTag
         void BuildStudio(Transform menuT)
         {
             studioRow = new GameObject("studio", typeof(RectTransform)); studioRow.transform.SetParent(menuT, false);
-            var r = studioRow.GetComponent<RectTransform>(); r.anchorMin = r.anchorMax = new Vector2(0, .5f); r.anchoredPosition = new Vector2(290, -352); r.sizeDelta = new Vector2(460, 84);
+            var r = studioRow.GetComponent<RectTransform>(); r.anchorMin = r.anchorMax = new Vector2(0, .5f); r.anchoredPosition = new Vector2(300, -354); r.sizeDelta = new Vector2(480, 84);
             var c = new Vector2(.5f, .5f);
-            newTxt = Btn(studioRow.transform, "GUN STUDIO", c, Vector2.zero, new Vector2(460, 84), () => g.MyGuns.Open(), true); newTxt.fontSize = 32;
+            newTxt = Btn(studioRow.transform, "GUN STUDIO", c, Vector2.zero, new Vector2(480, 84), () => g.MyGuns.Open(), true); newTxt.fontSize = 32;
             newGun = newTxt.transform.parent.GetComponent<RectTransform>();
             var e = Btn(studioRow.transform, "EDIT", c, new Vector2(80, 0), new Vector2(140, 84), () => g.MyGuns.Open(g.Weapon.IdOf(g.Weapon.Cur))); e.fontSize = 28; editGun = e.transform.parent.gameObject;
             delTxt = Btn(studioRow.transform, "DELETE", c, new Vector2(230, 0), new Vector2(140, 84), DeleteTap); delTxt.fontSize = 26; delGun = delTxt.transform.parent.gameObject;
@@ -34,7 +34,7 @@ namespace TorchTag
             studioRow.SetActive(!(skinStrip && skinStrip.activeSelf));
             editGun.SetActive(mine); delGun.SetActive(mine); delTxt.text = "DELETE"; delSure = 0;
             newTxt.text = mine ? "+ NEW" : "GUN STUDIO"; newTxt.fontSize = mine ? 28 : 32;
-            newGun.sizeDelta = new Vector2(mine ? 160 : 460, 84); newGun.anchoredPosition = new Vector2(mine ? -150 : 0, 0);
+            newGun.sizeDelta = new Vector2(mine ? 160 : 480, 84); newGun.anchoredPosition = new Vector2(mine ? -150 : 0, 0);
         }
     }
 }

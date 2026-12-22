@@ -22,6 +22,9 @@ Shader "RoomWars/Gun"
         _Glow ("Own light (Gun Studio)", Color) = (0,0,0,0)
         _GlowTex ("Where it glows", 2D) = "white" {}
         _Unit ("Metres per model unit", Float) = 1
+        _AO ("Use baked shade (vertex colour)", Float) = 0
+        _Heat ("Barrel glow", Range(0,1)) = 0
+        _HeatZ ("Muzzle position", Float) = 1
     }
     SubShader
     {
@@ -36,15 +39,16 @@ Shader "RoomWars/Gun"
             #include "UnityCG.cginc"
             #include "Lighting.cginc"
             #include "AutoLight.cginc"
-            fixed4 _Color, _C1, _C2, _C3, _Flash; float _Skin, _Paint, _Gloss, _Metal, _CamoScale, _UseTex, _Unit; fixed4 _Glow;
+            fixed4 _Color, _C1, _C2, _C3, _Flash; float _Skin, _Paint, _Gloss, _Metal, _CamoScale, _UseTex, _Unit, _AO, _Heat, _HeatZ; fixed4 _Glow;
             sampler2D _MainTex, _GlowTex; float4 _MainTex_ST;
-            struct v2f { float4 pos : SV_POSITION; float3 wn : TEXCOORD0; float3 wp : TEXCOORD1; float3 op : TEXCOORD2; float3 on : TEXCOORD3; float3 sh : TEXCOORD4; float2 uv : TEXCOORD5; };
-            v2f vert (appdata_base v)
+            struct v2f { float4 pos : SV_POSITION; float3 wn : TEXCOORD0; float3 wp : TEXCOORD1; float3 op : TEXCOORD2; float3 on : TEXCOORD3; float3 sh : TEXCOORD4; float3 uv : TEXCOORD5; };
+            struct vin { float4 vertex : POSITION; float3 normal : NORMAL; float4 texcoord : TEXCOORD0; fixed4 color : COLOR; };
+            v2f vert (vin v)
             {
                 v2f o; o.pos = UnityObjectToClipPos(v.vertex);
                 o.wp = mul(unity_ObjectToWorld, v.vertex).xyz; o.wn = UnityObjectToWorldNormal(v.normal);
                 o.op = v.vertex.xyz * _Unit; o.on = v.normal; o.sh = ShadeSH9(float4(o.wn, 1));
-                o.uv = TRANSFORM_TEX(v.texcoord, _MainTex);
+                o.uv.xy = TRANSFORM_TEX(v.texcoord, _MainTex); o.uv.z = lerp(1, v.color.r, _AO);
                 return o;
             }
             float hash(float3 p) { p = frac(p * .3183099 + .1); p *= 17; return frac(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -128,11 +132,11 @@ Shader "RoomWars/Gun"
                 // a downloaded (glTF) gun keeps its own painted texture; a skin keeps the texture's light and dark as detail
                 if (_UseTex > .5)
                 {
-                    float3 tx = tex2D(_MainTex, i.uv).rgb;
+                    float3 tx = tex2D(_MainTex, i.uv.xy).rgb;
                     bool skinned = _Paint > .5 && _Skin > .5;
                     base = skinned ? base * (.55 + .9 * dot(tx, float3(.3, .59, .11))) : base * tx;
                 }
-                if (_Glow.r + _Glow.g + _Glow.b > .01) emis += _Glow.rgb * tex2D(_GlowTex, i.uv).rgb;
+                if (_Glow.r + _Glow.g + _Glow.b > .01) emis += _Glow.rgb * tex2D(_GlowTex, i.uv.xy).rgb;
                 // fine grain so flat faces don't look like plastic
                 base *= .9 + .2 * noise(i.op * 28);
                 float3 l = normalize(_WorldSpaceLightPos0.xyz);
@@ -142,10 +146,13 @@ Shader "RoomWars/Gun"
                 float fres = pow(1 - saturate(dot(n, v)), 4);
                 float3 r = reflect(-v, n);
                 float3 env = studio(r);
+                // baked shade: joints and corners are dark, open edges catch the light
+                float ao = i.uv.z; env *= ao * ao * 1.15; base *= .35 + .75 * ao;
+                if (_Heat > .02) emis += float3(1, .22, .03) * _Heat * 1.8 * smoothstep(_HeatZ - .2, _HeatZ - .02, i.op.z);
                 float3 diff = base * (1 - metal * .85);
                 float3 specCol = lerp(float3(.06,.06,.06), base, metal);
                 float3 col = diff * (_LightColor0.rgb * ndl + i.sh * 1.1 + .06);
-                col += _LightColor0.rgb * sp * specCol * 1.6;
+                col += _LightColor0.rgb * sp * specCol * 1.6 * ao;
                 col += env * lerp(specCol, 1, fres) * lerp(.18, 1, gloss) * (metal * .8 + .25);
                 col += fres * float3(.5,.6,.7) * .25;
                 col += _Flash.rgb * (ndl * .3 + .7) * base * 2;

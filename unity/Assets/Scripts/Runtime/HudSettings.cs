@@ -56,7 +56,7 @@ namespace TorchTag
             Row(cp, 1, "HANDED", "Which side fires.", new[] { "RIGHT", "LEFT" }, () => Settings.LeftHanded ? 1 : 0, v => Settings.LeftHanded = v == 1);
             Row(cp, 2, "AIM ASSIST", "Near misses on robots still count.", new[] { "OFF", "ON" }, () => Settings.AimAssist ? 1 : 0, v => Settings.AimAssist = v == 1);
             Row(cp, 3, "CROSSHAIR", "Colour of the aim mark.", Settings.CrossNames, () => Settings.Crosshair, v => Settings.Crosshair = v);
-            Row(cp, 4, "PLAYER LOCK", "Multiplayer: the camera finds people so hits land on the real body. Turn off only if the game lags.", new[] { "OFF", "ON" }, () => Settings.CameraLock ? 1 : 0, v => Settings.CameraLock = v == 1);
+            Row(cp, 4, "PEOPLE DETECTION", "Every mode: the camera sees people's exact shape, so hits land on the real body. Turn off only if the game lags.", new[] { "OFF", "ON" }, () => Settings.CameraLock ? 1 : 0, v => Settings.CameraLock = v == 1);
             settings.SetActive(false);
         }
 
@@ -94,7 +94,7 @@ namespace TorchTag
                 for (int k = 0; k < ch.bg.Length; k++)
                 {
                     bool on = k == cur;
-                    ch.bg[k].color = on ? new Color(1f, .58f, .2f, .95f) : new Color(1, 1, 1, .07f);
+                    ch.bg[k].color = on ? new Color(1f, .5f, .28f, .95f) : new Color(1, 1, 1, .07f);
                     ch.tx[k].color = on ? new Color(.08f, .04f, .02f) : new Color(1, 1, 1, .75f);
                     var sh = ch.tx[k].GetComponent<Shadow>(); if (sh) sh.enabled = !on;
                 }
@@ -130,7 +130,7 @@ namespace TorchTag
             return bg.gameObject;
         }
         // screen pixels -> canvas units (canvas scales with height, 1080 tall)
-        static Vector2 ToCanvas(Vector2 px) => px * (1080f / Mathf.Max(1, Screen.height));
+        static Vector2 ToCanvas(Vector2 px) => px * CanvasK;
         void TickControls(float dt, Weapon w)
         {
             if (!fireBtn || !fireBtn.activeSelf) return;
@@ -154,7 +154,7 @@ namespace TorchTag
             {
                 fireBtn.SetActive(buttons); aimBtn.SetActive(buttons);
                 bool left = Settings.LeftHanded;
-                float wCanvas = Screen.width * 1080f / Mathf.Max(1, Screen.height);
+                float wCanvas = Screen.width * CanvasK;
                 // resting spots: lower corners, clear of the bottom-centre glass buttons
                 fireRest = new Vector2(left ? 250 : wCanvas - 250, 330);
                 aimRest = new Vector2(left ? wCanvas - 230 : 230, 330);

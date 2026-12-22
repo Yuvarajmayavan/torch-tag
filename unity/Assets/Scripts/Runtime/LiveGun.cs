@@ -88,14 +88,14 @@ namespace TorchTag
 
         // guns come in 30 or so small pieces; everything that never moves on its own is joined per material, so the phone
         // draws about ten things instead
-        public static void Join(GameObject root, Transform keep)
+        public static void Join(GameObject root, params Transform[] keep)
         {
             var by = new Dictionary<UnityEngine.Material, List<CombineInstance>>(); var used = new List<MeshFilter>();
             var inv = root.transform.worldToLocalMatrix;
             foreach (var mf in root.GetComponentsInChildren<MeshFilter>(true))
             {
                 var mr = mf.GetComponent<MeshRenderer>(); var mesh = mf.sharedMesh;
-                if (!mr || !mesh || !mesh.isReadable || mesh.subMeshCount != 1 || (keep && mf.transform.IsChildOf(keep))) continue;
+                if (!mr || !mesh || !mesh.isReadable || mesh.subMeshCount != 1 || System.Array.Exists(keep, k => k && mf.transform.IsChildOf(k))) continue;
                 var mat = mr.sharedMaterial; if (!mat) continue;
                 if (!by.TryGetValue(mat, out var l)) by[mat] = l = new List<CombineInstance>();
                 l.Add(new CombineInstance { mesh = mesh, transform = inv * mf.transform.localToWorldMatrix }); used.Add(mf);

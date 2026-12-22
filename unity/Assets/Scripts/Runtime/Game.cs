@@ -37,6 +37,7 @@ namespace TorchTag
         public Mp Mp { get; private set; }
         public Coop Coop { get; private set; }
         public MyGuns MyGuns { get; private set; }
+        public People People { get; private set; }
         public bool InMenu => state == State.Menu || state == State.Boot;
         public Camera Cam => cam;
         public Material ShadowMat, GlowMat, ShieldMat;
@@ -52,7 +53,8 @@ namespace TorchTag
         public float CamSpeed { get; private set; }
         public readonly List<Enemy> Enemies = new List<Enemy>();
         public int EnemyCount { get { int n = 0; foreach (var e in Enemies) if (e.alive) n++; return n; } }
-        int runKills, runHeads;
+        int runKills, runHeads, waveSize;
+        public float WaveK => waveSize > 0 ? Mathf.Clamp01(1 - (toSpawn.Count + EnemyCount) / (float)waveSize) : 0;      // how much of this wave is done
         int wave; Queue<RobotType> toSpawn = new Queue<RobotType>();
         float spawnT, comboT, waveGap, startT, heartbeatT;
         Vector3 lastCamPos;
@@ -69,7 +71,7 @@ namespace TorchTag
             // frame rate, anti-aliasing, shadows, volumes and vibration all come from the player's settings
             Settings.Floor = floor; Settings.Apply();
             var fx = new GameObject("Fx").AddComponent<Fx>();
-            fx.matAdd = matAdd; fx.matAlpha = matAlpha; fx.matParticle = matParticle; fx.Init(cam);
+            fx.matAdd = matAdd; fx.matAlpha = matAlpha; fx.matParticle = matParticle; fx.Init(cam); if (matGun) { fx.bitMat = new Material(matGun); fx.bitMat.SetFloat("_Metal", .75f); fx.bitMat.SetFloat("_Gloss", .5f); fx.bitMat.SetFloat("_Skin", 0); }
 
             ShadowMat = new Material(matAlpha) { mainTexture = TT.Shadow, color = new Color(1, 1, 1, .6f) };   // soft contact shadow under the real one
             GlowMat = new Material(matAdd) { mainTexture = TT.Glow };
@@ -82,6 +84,8 @@ namespace TorchTag
                         Weapon.Init(this, cam, viewRoot, guns, matAdd, matGlove);
             Weapon.Select(Mathf.Min(PlayerPrefs.GetInt("tt-gun", 0), Weapon.Count - 1), true);      // the player's own guns join a moment later (MyGuns)
             LiveContent.I.LoadGuns(Weapon);
+            fx.Floor = floor;
+            People = gameObject.AddComponent<People>(); People.Init(this); People.OnLate = Weapon.LateMan;
             Mp = gameObject.AddComponent<Mp>();
             Mp.Init(this);
             Coop = new Coop(this);
@@ -146,7 +150,7 @@ namespace TorchTag
         void LateUpdate()
         {
             bool home = AtHome;
-            floor.SetCamera(!home);
+            floor.SetCamera(!home); People.Playing = state == State.Play || state == State.Paused || (state == State.Mp && Mp.IsCoop);
             ShowHome(home, Screen.width / (float)Mathf.Max(1, Screen.height));
         }
         void ShowHome(bool show, float aspect)
@@ -166,6 +170,15 @@ namespace TorchTag
             poster.localScale = new Vector3(w * 1.02f, h * 1.02f, 1);
         }
 #if UNITY_EDITOR
+        // for the build's own check: every screen, drawn into pictures. shot(name, home picture or fight)
+        public void CheckHud(Weapon w, System.Action<string, bool> shot)
+        {
+            Weapon = w; Hud = gameObject.AddComponent<Hud>(); Hud.Init(this, font, fontSemi); var keep = new int[4]; for (int i = 0; i < 4; i++) { keep[i] = PlayerPrefs.GetInt("rw-st-" + i, 0); PlayerPrefs.SetInt("rw-st-" + i, i < 3 ? 3 - i % 2 : 0); } PlayerPrefs.SetInt("rw-xp", 2300); PlayerPrefs.SetInt("rw-coins", 1840);
+            Hud.Show("menu"); shot("menu", true); Hud.Show("story"); shot("story", true); Hud.ShowSettings(true); shot("settings", true); Hud.ShowSettings(false);
+            Story.Pick(1); Story.CheckOn(this, "CLOSE THE GATES  1 / 3", .4f); Hp = 92; Score = 3450; Combo = 3; Hud.SetScore(Score, 3); w.CheckIdle(4, 21); Hud.Show("play"); Hud.Radio(Story.Now.talk[1], 9); Hud.Popup("+300", "WEAK SPOT  ·  WALKER  x2"); Hud.HitMarker(2); Hud.Kill(true); for (int i = 0; i < 9; i++) Hud.Tick(i < 8 ? .2f : .01f, this); Hud.Popup("+150", "DRONE"); Hud.HitMarker(1); Hud.Kill(false); Hud.Tick(.05f, this); shot("play", false);
+            Hud.PersonHit("BODY HIT", Zone.Body, false); Hud.HitMarker(3); w.CheckReload(4, .5f, true); Hud.Tick(.05f, this); shot("reload", false);
+            Hud.StoryOver(true, 3, 84, 5320, 14, 320, 210, true, false); for (int i = 0; i < 12; i++) Hud.CheckTick(.2f); shot("won", true); Hud.Over("DOWN", 12840, 7, true, false); shot("over", true); Story.Off(); for (int i = 0; i < 4; i++) PlayerPrefs.SetInt("rw-st-" + i, keep[i]);
+        }
         // for the build's own check: the home screen's picture and lens on the gun camera
         public void CheckHome(bool on, float aspect)
         {
@@ -191,7 +204,7 @@ namespace TorchTag
         {
             Time.timeScale = 1;
             if (Mp && Mp.Active) Mp.Leave();
-            AndroidNet.Release();
+            AndroidNet.Release(); Story.Off();
             if (Hud) Hud.SetMpMode(false);
             ClearArena();
             state = State.Menu;
@@ -202,11 +215,14 @@ namespace TorchTag
             Sfx.I.Music("menu");
         }
 
-        public void StartRun(bool training)
+        // back to the home state (camera off, no fight) while the campaign map is shown
+        public void HomeQuiet() { ToMenu(); }
+        public void StartStory(int i) { Story.Pick(i); StartRun(false, true); }
+        public void StartRun(bool training, bool story = false)
         {
             if (ARSession.state == ARSessionState.Unsupported) { Hud.Message("This phone does not support Google AR (ARCore)."); return; }
             Time.timeScale = 1;
-            ClearArena();
+            ClearArena(); Story.Off(); if (story) Story.Arm(this);
             Training = training;
             Weapon.SaveChoice();
             Weapon.SetPreview(false);
@@ -228,9 +244,10 @@ namespace TorchTag
             floor.EndScan();
             state = State.Play;
             Hud.Show("play");
-            Sfx.I.Music("combat");
+            Sfx.I.Music("combat"); People.Clear();
             Sfx.I.Play("start", .9f);
-            startT = 1.2f; waveGap = 0;
+            startT = 1.2f; waveGap = 0; storyStand = false;
+            if (Story.On) { wave = Story.Now.level; startT = .4f; Hud.SetWave(0, false); Story.Begin(); return; }
             NextWave();
         }
 
@@ -238,7 +255,7 @@ namespace TorchTag
         {
             wave++;
             toSpawn.Clear();
-            foreach (var t in TT.WaveList(wave, Training)) toSpawn.Enqueue(t);
+            foreach (var t in TT.WaveList(wave, Training)) toSpawn.Enqueue(t); waveSize = toSpawn.Count;
             spawnT = 1.6f;
             Hud.SetWave(wave, Training);
             if (Training) Hud.Banner("TRAINING", "LEFT HALF AIM  ·  RIGHT HALF FIRE", 3.2f);
@@ -299,10 +316,28 @@ namespace TorchTag
             else if (!on && state == State.Paused) { state = State.Play; Time.timeScale = 1; Hud.Show("play"); }
         }
 
+        /* ---------- story ---------- */
+        bool storyStand;
+        // the goal is reached: what is left in the room gives up
+        public void StoryStand() { storyStand = true; foreach (var e in Enemies) if (e.alive) e.GiveUp(this); }
+        public void StorySpawn(RobotType t) => Spawn(t);
+        public void SpawnFrom(RobotType t, Vector3 gate)
+        {
+            var a = Asset(t.model); if (a == null) return; var to = cam.transform.position - gate; to.y = 0;
+            var p = gate + to.normalized * .35f; p.y = t.fly ? floor.Y + UnityEngine.Random.Range(1.1f, 1.8f) : floor.Y; var e = SpawnAt(t, p, a, true); if (e != null) e.rangeK = Mathf.Clamp(to.magnitude / Mathf.Max(1, t.rMax), .25f, 1);
+        }
+        public void StoryPoints(int pts, string what) { Score += pts; Hud.SetScore(Score, Combo); Hud.Popup("+" + pts, what); }
+        public void StoryWon(int stars, bool first, float time, bool finale)
+        {
+            state = State.Over; Weapon.ClearInput(); int before = Progress.Level, xp = Story.MissionXp(first) + Score / 20, coins = Story.MissionCoins(first) + runKills * 3; Progress.Add(xp, coins); Missions.Add("games"); Missions.Best("score", Score);
+            Sfx.I.Play("victory", 1); Sfx.I.Music("calm"); Hud.StoryOver(true, stars, time, Score, runKills, xp, coins, Progress.Level > before, finale);
+        }
+
         void GameOver(bool won)
         {
             state = State.Over;
             Weapon.ClearInput();
+            if (Story.On && !won) { int c = runKills * 2; Progress.Add(Score / 30, c); Sfx.I.Play("defeat", 1); Sfx.I.Music("calm"); Hud.StoryOver(false, 0, 0, Score, runKills, Score / 30, c, false, false); return; }
             bool best = !Training && Score > bestAtStart;
             if (best) PlayerPrefs.SetInt("tt-best", Score);
             PlayerPrefs.Save();
@@ -366,10 +401,11 @@ namespace TorchTag
 
             comboT -= dt; if (comboT <= 0 && Combo > 1) { Combo = 1; }
 
-            if (startT <= 0) TickDrinks(dt);
+            if (startT <= 0 && !storyStand) TickDrinks(dt);
 
             // spawning
-            if (waveGap > 0)
+            if (Story.On) { if (startT <= 0) Story.Tick(dt); if (state != State.Play) return; }
+            else if (waveGap > 0)
             {
                 waveGap -= dt;
                 if (waveGap <= 0) { if (Training) { GameOver(true); return; } NextWave(); }
@@ -439,15 +475,15 @@ namespace TorchTag
             p.y = floor.Y + UnityEngine.Random.Range(1.2f, 2f);
             SpawnAt(t, p, a);
         }
-        Enemy SpawnAt(RobotType t, Vector3 p, RobotAsset a)
+        Enemy SpawnAt(RobotType t, Vector3 p, RobotAsset a, bool gate = false)
         {
             float yaw = Mathf.Atan2(cam.transform.position.x - p.x, cam.transform.position.z - p.z) * Mathf.Rad2Deg;
             var e = new Enemy(t, a.prefab, a.clips, p, yaw, wave, this);
             Enemies.Add(e);
             Fx.I.Flash(p + Vector3.up * (t.fly ? 0 : .6f * t.scale), .2f, 1.6f * Mathf.Max(1, t.scale * .7f), new Color(.3f, .9f, 1f), .5f);
-            Fx.I.Portal(t.fly ? p : new Vector3(p.x, floor.Y, p.z), Mathf.Max(.55f, e.Top * .45f + .25f), !t.fly, t.boss ? new Color(1f, .3f, .25f) : new Color(.3f, .9f, 1f));
+            if (!gate) Fx.I.Portal(t.fly ? p : new Vector3(p.x, floor.Y, p.z), Mathf.Max(.55f, e.Top * .45f + .25f), !t.fly, t.boss ? new Color(1f, .3f, .25f) : new Color(.3f, .9f, 1f));
             Sfx.I.PlayAt("warp", p, t.boss ? 1 : .7f, t.boss ? .7f : 1);
-            if (t.boss) { Hud.Banner("TITAN", "AIM FOR THE GLOWING EYE", 2.6f); }
+            if (t.boss) { Hud.Banner(t.id.ToUpperInvariant(), "AIM FOR THE GLOWING EYE", 2.6f); }
             return e;
         }
         /* ---------- co-op helpers ---------- */
@@ -500,8 +536,8 @@ namespace TorchTag
             comboT = 3;
             int pts = Mathf.RoundToInt(e.T.score * Combo * (weak ? 1.5f : 1));
             Score += pts;
-            Hud.SetScore(Score, Combo);
-            runKills++; if (weak) runHeads++;
+            Hud.SetScore(Score, Combo); Hud.Popup("+" + pts, (weak ? "WEAK SPOT  ·  " : "") + e.T.id.ToUpperInvariant() + (Combo > 1 ? "  x" + Combo : "")); Hud.Kill(weak);
+            Story.Killed(e); runKills++; if (weak) runHeads++;
             Missions.Add("kills"); if (weak) Missions.Add("heads");
             Sfx.I.Play(weak ? "hm_head" : "hm_kill", .9f);
             TT.Vibrate(e.T.big ? 60 : 30);
@@ -510,9 +546,9 @@ namespace TorchTag
         public void DamagePlayer(float dmg, Vector3 from)
         {
             if (Coop != null && Coop.On) { Coop.Blast(from, dmg); return; }
-            if (state != State.Play) return;
-            Hp -= dmg;
-            Hud.Hurt();
+            if (state != State.Play || storyStand) return;
+            Hp -= dmg; Story.Hurt(dmg);
+            Hud.Hurt(from);
             Sfx.I.Play("hurt", .9f);
             TT.Vibrate(70);
             if (Hp <= 0) { Hp = 0; Sfx.I.Play("die", 1); GameOver(false); }

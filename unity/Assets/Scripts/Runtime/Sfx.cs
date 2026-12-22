@@ -20,6 +20,8 @@ namespace TorchTag
         void Awake()
         {
             I = this;
+            // quicker sound: a shot is heard with its flash, not 80 ms after it
+            var ac = AudioSettings.GetConfiguration(); if (ac.dspBufferSize > 512) { ac.dspBufferSize = 512; AudioSettings.Reset(ac); }
             foreach (var c in Resources.LoadAll<AudioClip>("Audio")) clips[c.name] = c;
             foreach (var c in Resources.LoadAll<AudioClip>("Music")) music[c.name] = c;
             pool2d = new AudioSource[14];
@@ -31,6 +33,8 @@ namespace TorchTag
                 var s = g.AddComponent<AudioSource>(); s.playOnAwake = false; s.spatialBlend = .85f; s.rolloffMode = AudioRolloffMode.Linear; s.minDistance = 2; s.maxDistance = 40; s.dopplerLevel = 0;
                 pool3d[i] = s;
             }
+            tailA = gameObject.AddComponent<AudioSource>(); tailB = gameObject.AddComponent<AudioSource>(); tailA.playOnAwake = tailB.playOnAwake = false;
+            var ear = FindObjectOfType<AudioListener>(); if (ear && !ear.GetComponent<Punch>()) ear.gameObject.AddComponent<Punch>();
             musA = gameObject.AddComponent<AudioSource>(); musB = gameObject.AddComponent<AudioSource>();
             foreach (var m in new[] { musA, musB }) { m.loop = true; m.playOnAwake = false; m.volume = 0; m.priority = 0; }
             soundOn = PlayerPrefs.GetInt("tt-sound", 1) == 1; musicOn = PlayerPrefs.GetInt("tt-music", 1) == 1;
@@ -45,6 +49,20 @@ namespace TorchTag
             var s = pool2d[i2 = (i2 + 1) % pool2d.Length];
             s.pitch = pitch; s.PlayOneShot(c, vol * sfxVol);
         }
+        // a shot: one of four takes, and the room's answer. Only one answer rings at a time (the newest), so full auto stays clear
+        AudioSource tailA, tailB; int lastTake; float duck;
+        public void Gun(string snd, bool quiet)
+        {
+            int k = Random.Range(1, 5); if (k == lastTake) k = k % 4 + 1; lastTake = k;
+            Play("g_" + snd + k, quiet ? .7f : 1, 1 + Random.Range(-.035f, .035f));
+            if (!soundOn) return;
+            string t = quiet ? "tail_quiet" : snd == "sniper" || snd == "goliath" || snd == "shotgun" || snd == "magnum" ? "tail_big" : snd == "pistol" || snd == "smg" ? "tail_light" : "tail_mid";
+            if (clips.TryGetValue(t, out var c))
+            {
+                var x = tailA; tailA = tailB; tailB = x; tailA.clip = c; tailA.pitch = Random.Range(.94f, 1.04f); tailA.volume = (quiet ? .25f : .55f) * sfxVol; tailA.Play();
+            }
+            duck = quiet ? .2f : 1;
+        }
         // one of name1..nameN
         public void PlayVar(string name, int n, float vol = 1, float pitchJitter = .04f)
         {
@@ -55,6 +73,13 @@ namespace TorchTag
             if (!soundOn || !clips.TryGetValue(name, out var c)) return;
             var s = pool3d[i3 = (i3 + 1) % pool3d.Length];
             s.transform.position = pos; s.pitch = pitch; s.clip = c; s.volume = vol * sfxVol; s.Play();
+        }
+
+        // a sound from somewhere in the room that takes a moment to arrive
+        public void Later(string name, Vector3 pos, float vol, float pitch, float delay)
+        {
+            if (!soundOn || !clips.TryGetValue(name, out var c)) return;
+            var s = pool3d[i3 = (i3 + 1) % pool3d.Length]; s.transform.position = pos; s.pitch = pitch; s.clip = c; s.volume = vol * sfxVol; if (delay > .01f) s.PlayDelayed(delay); else s.Play();
         }
 
         public void Music(string name)
@@ -81,11 +106,31 @@ namespace TorchTag
 
         void Update()
         {
+            if (tailB && tailB.isPlaying) { tailB.volume = Mathf.MoveTowards(tailB.volume, 0, Time.unscaledDeltaTime * 5); if (tailB.volume <= 0) tailB.Stop(); }
+            // the music steps back while you shoot
+            duck = Mathf.MoveTowards(duck, 0, Time.unscaledDeltaTime * .9f);
+            if (musFade >= 1 && musA && musicOn) musA.volume = musVol * (1 - .45f * Mathf.Clamp01(duck));
             if (musFade < 1)
             {
                 musFade = Mathf.Min(1, musFade + Time.unscaledDeltaTime / 1.6f);
                 musA.volume = musVol * musFade; musB.volume = musVol * (1 - musFade);
                 if (musFade >= 1) musB.Stop();
+            }
+        }
+    }
+
+    // last stop before the speaker: a little louder, and loud moments are rounded off instead of crackling
+    public class Punch : MonoBehaviour
+    {
+        float g = 1;
+        void OnAudioFilterRead(float[] d, int ch)
+        {
+            float peak = 0; for (int i = 0; i < d.Length; i++) { float a = d[i] < 0 ? -d[i] : d[i]; if (a > peak) peak = a; }
+            float want = peak * 1.3f > 1.25f ? 1.25f / peak : 1.3f; float step = (want - g) / d.Length * (want < g ? 4 : .15f);
+            for (int i = 0; i < d.Length; i++)
+            {
+                if ((want < g && step < 0) || (want > g && step > 0)) g += step;
+                float x = d[i] * g; d[i] = x > 1.5f ? 1 : x < -1.5f ? -1 : x - x * x * x * .148f;     // smooth knee, flat at 1
             }
         }
     }

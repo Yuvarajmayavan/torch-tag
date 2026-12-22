@@ -116,6 +116,46 @@ namespace TorchTag
             return false;
         }
 
+        // what a shot at the room hits: ARCore's flat surfaces (exact, steady) and its depth picture (everything else)
+        public struct Hit { public Vector3 p, n; public float d; public ARPlane plane; public bool upright, ground, thing; }     // thing: nearer than any known surface
+        public bool Surface(Ray ray, out Hit hit)
+        {
+            hit = default; if (!rays) return false; ARPlane pl = null; Vector3 pp = Vector3.zero, pn = Vector3.up; float pd = float.MaxValue, dd = float.MaxValue; Vector3 dp = Vector3.zero, dn = Vector3.zero;
+            try
+            {
+                if (rays.Raycast(ray, hits, TrackableType.PlaneWithinPolygon))
+                    foreach (var h in hits)
+                    {
+                        float d = Vector3.Dot(h.pose.position - ray.origin, ray.direction); if (d < .25f || d >= pd) continue;
+                        var x = planes ? planes.GetPlane(h.trackableId) : null; if (x && x.subsumedBy) x = x.subsumedBy;
+                        pd = d; pl = x; pp = h.pose.position; pn = x ? x.normal : h.pose.up;
+                    }
+                if (cam && RealWorld && DepthRay(ray, out dp, out dn, out dd) && dn.sqrMagnitude < .5f) dn = -ray.direction;
+            }
+            catch (System.Exception e) { Debug.Log("Room Wars: surface check failed: " + e.Message); }
+            if (pd == float.MaxValue && dd == float.MaxValue) return false;
+            float near = .1f + dd * .05f;                                  // depth is rougher further away
+            // the depth picture sees something clearly in front of the flat surface, or clearly through it (an open door)
+            bool useDepth = pd == float.MaxValue || (dd < float.MaxValue && (dd < pd - near || (dd > pd + near * 2.5f && dd < 6)));
+            if (useDepth) { if (Vector3.Dot(dn, ray.direction) > -.1f) dn = -ray.direction; hit.p = dp; hit.n = Vector3.Slerp(-ray.direction, dn, .8f).normalized; hit.d = dd; hit.thing = true; hit.ground = dn.y > .8f && dp.y < Y + .12f; hit.upright = Mathf.Abs(dn.y) < .4f; }
+            else { if (Vector3.Dot(pn, ray.direction) > 0) pn = -pn; hit.p = pp; hit.n = pn; hit.d = pd; hit.plane = pl; hit.upright = Mathf.Abs(pn.y) < .4f; hit.ground = pn.y > .8f && pp.y < Y + .15f; }
+            return true;
+        }
+        bool DepthRay(Ray ray, out Vector3 p, out Vector3 n, out float d)
+        {
+            p = n = Vector3.zero; d = float.MaxValue;
+            var sp = cam.WorldToScreenPoint(ray.origin + ray.direction * 3);
+            if (sp.z <= 0 || sp.x <= 0 || sp.y <= 0 || sp.x >= Screen.width || sp.y >= Screen.height || !rays.Raycast(new Vector2(sp.x, sp.y), hits, TrackableType.Depth)) return false;
+            foreach (var h in hits) { float x = Vector3.Dot(h.pose.position - ray.origin, ray.direction); if (x > .25f && x < d) { d = x; p = ray.origin + ray.direction * x; n = h.pose.up; } }
+            return d < float.MaxValue;
+        }
+        // the phone's depth in a direction, 0 if it has none
+        public float DepthAt(Vector3 from, Vector3 dir)
+        {
+            if (!rays || !cam || !RealWorld) return 0;
+            try { return DepthRay(new Ray(from, dir), out _, out _, out float d) ? d : 0; } catch { return 0; }
+        }
+
         // how far the room goes in a flat direction from the eye (walls and furniture from ARCore planes and depth);
         // float.MaxValue when nothing is known (outdoors, or the room has not been seen yet)
         public float RoomDistance(Vector3 eye, Vector3 dir)
@@ -270,7 +310,7 @@ namespace TorchTag
                     sun.color = Color.Lerp(sun.color, lightCol, dt * 3);
                 }
             }
-            ambK = Mathf.Lerp(ambK, lightK, dt * 2);
+            ambK = Mathf.Lerp(ambK, lightK, dt * 2); if (Fx.I) Fx.I.RoomLight(ambK);
             if (!hdr)
             {
                 RenderSettings.ambientIntensity = .9f * ambK;

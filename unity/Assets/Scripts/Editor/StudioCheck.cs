@@ -52,11 +52,43 @@ namespace TorchTag.EditorTools
                 // the built-in guns in the hands, and the home screen at a phone's shape
                 foreach (var id in new[] { "smg", "spectre", "rifle", "burst", "dmr", "lmg", "shotgun", "riot", "sniper", "goliath" })
                     for (int i = 0; i < w.Count; i++) if (w.IdOf(i) == id) { Shot(game, w, i, 0, Path.Combine(to, id + "_hip.png")); Shot(game, w, i, 1, Path.Combine(to, id + "_aim.png")); Shot(game, w, i, -1, Path.Combine(to, id + "_side.png")); }
+                foreach (var i in new[] { 4, 0, 8, 10, 7, w.Count - 1 }) foreach (var r in new[] { .08f, .2f, .5f, .61f, .69f, .83f }) if (i < w.Count) { w.CheckReload(i, r, r != .2f); Snap(game, Path.Combine(to, "reload_" + i + "_" + Mathf.RoundToInt(r * 100) + ".png"), 1066, 480, ViewSync.GunFov); }
+                w.CheckIdle(0, 5); Things(game, Path.Combine(to, "room.png"));
                 foreach (var i in new[] { 0, 4, 8, w.Count - 1 }) if (i < w.Count) Home(game, w, i, Path.Combine(to, "home_" + i + ".png"));
+                Screens(game, w, to);
             }
             Debug.Log("[StudioCheck] ok, " + cards.Length + " guns, pictures " + draw);
         }
 
+        static void Save(RenderTexture rt, string file) { RenderTexture.active = rt; var t = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false); t.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0); t.Apply(); File.WriteAllBytes(file, t.EncodeToPNG()); RenderTexture.active = null; UnityEngine.Object.DestroyImmediate(t); }
+        static void Snap(Game g, string file, int W, int H, float fov)
+        {
+            var cam = g.viewCam; var rt = new RenderTexture(W, H, 24) { antiAliasing = 4 }; cam.targetTexture = rt; cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(.62f, .69f, .72f); cam.nearClipPlane = .01f; cam.farClipPlane = 4; cam.projectionMatrix = Matrix4x4.Perspective(fov, W / (float)H, .01f, 4); cam.Render(); Save(rt, file); cam.targetTexture = null; cam.ResetProjectionMatrix(); UnityEngine.Object.DestroyImmediate(rt);
+        }
+        // a wall with every kind of mark, a gate, a core, the uplink circle and some wreckage
+        static void Things(Game g, string file)
+        {
+            var root = new GameObject("things"); var fx = root.AddComponent<Fx>(); fx.matAdd = g.matAdd; fx.matAlpha = g.matAlpha; fx.matParticle = g.matParticle; fx.Init(g.cam); fx.bitMat = new Material(g.matGun); fx.RoomLight(1);
+            var ct = g.cam.transform; ct.SetPositionAndRotation(new Vector3(0, 1.5f, 0), Quaternion.identity); var wall = GameObject.CreatePrimitive(PrimitiveType.Quad); wall.transform.SetParent(root.transform); wall.transform.position = new Vector3(0, 1.5f, 4); wall.transform.localScale = new Vector3(12, 5, 1); var wm = new Material(Shader.Find("Unlit/Color")) { color = new Color(.66f, .64f, .6f) }; wall.GetComponent<MeshRenderer>().sharedMaterial = wm;
+            var fl = GameObject.CreatePrimitive(PrimitiveType.Quad); fl.transform.SetParent(root.transform); fl.transform.position = new Vector3(0, 0, 3); fl.transform.rotation = Quaternion.Euler(90, 0, 0); fl.transform.localScale = new Vector3(14, 10, 1); fl.GetComponent<MeshRenderer>().sharedMaterial = new Material(Shader.Find("Unlit/Color")) { color = new Color(.4f, .35f, .31f) };
+            for (int i = 0; i < 8; i++) fx.AddMark(new Vector3(-1.75f + i * .5f, 2.25f, 3.99f), Vector3.back, null, .42f, (MarkKind)i);
+            var gate = Gate.Make(g, new Vector3(-1.1f, 0, 3.2f), 200); gate.CheckOpen(); var core = Core.Make(g, new Vector3(.5f, 0, 2.8f)); var circle = Circle.Make(g, new Vector3(1.7f, 0, 2.9f)); circle.k = .5f; circle.CheckLook();
+            var cam = g.cam; var rt = new RenderTexture(1600, 720, 24) { antiAliasing = 4 }; var bg = cam.GetComponent<UnityEngine.XR.ARFoundation.ARCameraBackground>(); cam.targetTexture = rt; cam.clearFlags = CameraClearFlags.SolidColor; cam.projectionMatrix = Matrix4x4.Perspective(38, 1600 / 720f, .05f, 50); cam.Render(); Save(rt, file); cam.targetTexture = null; cam.ResetProjectionMatrix();
+            foreach (var x in new[] { gate.gameObject, core.gameObject, circle.gameObject, root }) UnityEngine.Object.DestroyImmediate(x); UnityEngine.Object.DestroyImmediate(rt);
+        }
+        // every screen of the interface at a phone's shape
+        static void Screens(Game g, Weapon w, string to)
+        {
+            const int W = 1800, H = 810; var rt = new RenderTexture(W, H, 24) { antiAliasing = 4 }; var ui = new GameObject("uiCam").AddComponent<Camera>(); ui.enabled = false; ui.targetTexture = rt; ui.orthographic = true; ui.clearFlags = CameraClearFlags.Depth; ui.cullingMask = 1 << 5; ui.nearClipPlane = .1f; ui.farClipPlane = 50; Canvas cv = null;
+            g.CheckHud(w, (name, home) =>
+            {
+                if (cv == null) { cv = g.Hud.CheckCanvas; cv.renderMode = RenderMode.ScreenSpaceCamera; cv.worldCamera = ui; cv.planeDistance = 10; }
+                TT.SetLayer(cv.gameObject, 5); var sc = cv.GetComponent<UnityEngine.UI.CanvasScaler>(); sc.enabled = false; sc.enabled = true; cv.scaleFactor = Mathf.Min(W / 2240f, H / 1080f); Canvas.ForceUpdateCanvases();
+                var vc = g.viewCam; vc.targetTexture = rt; vc.nearClipPlane = .01f; if (home) { g.CheckHome(true, W / (float)H); w.CheckHome(4); } else { g.CheckHome(false, 1); vc.clearFlags = CameraClearFlags.SolidColor; vc.backgroundColor = new Color(.42f, .45f, .47f); vc.projectionMatrix = Matrix4x4.Perspective(ViewSync.GunFov, W / (float)H, .01f, 4); }
+                vc.Render(); vc.targetTexture = null; vc.ResetProjectionMatrix(); if (home) w.CheckHomeEnd(); ui.Render(); Save(rt, Path.Combine(to, "ui_" + name + ".png"));
+            });
+            UnityEngine.Object.DestroyImmediate(ui.gameObject);
+        }
         static void Home(Game g, Weapon w, int i, string file)
         {
             const int W = 1600, H = 720;

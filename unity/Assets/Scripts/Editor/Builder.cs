@@ -176,6 +176,13 @@ namespace TorchTag.EditorTools
                 ti.textureCompression = TextureImporterCompression.CompressedHQ; ti.wrapMode = TextureWrapMode.Clamp;
                 ti.SaveAndReimport(); Debug.Log("[TorchTag] poster import: " + p);
             }
+            // interface and effect sheets: real size, see-through edges kept clean; small interface art uncompressed
+            foreach (var (n, mip, raw) in new[] { ("rw_icons.png", true, true), ("rw_panel.png", false, true), ("rw_edge.png", false, true), ("rw_faces.jpg", false, false), ("rw_guns.png", false, false), ("rw_marks.png", true, false), ("rw_boom.png", true, false), ("rw_smoke.png", true, false), ("rw_flash.png", true, false) })
+            {
+                var ti = AssetImporter.GetAtPath("Assets/Resources/" + n) as TextureImporter; if (!ti) { Debug.LogWarning("[TorchTag] art missing: " + n); continue; } var want = raw ? TextureImporterCompression.Uncompressed : TextureImporterCompression.CompressedHQ;
+                if (ti.npotScale == TextureImporterNPOTScale.None && ti.alphaIsTransparency && ti.mipmapEnabled == mip && ti.textureCompression == want && ti.wrapMode == TextureWrapMode.Clamp) continue;
+                ti.npotScale = TextureImporterNPOTScale.None; ti.alphaIsTransparency = true; ti.mipmapEnabled = mip; ti.textureCompression = want; ti.wrapMode = TextureWrapMode.Clamp; ti.maxTextureSize = 2048; ti.SaveAndReimport();
+            }
             foreach (var p in Directory.GetFiles("Assets/Models", "*.glb", SearchOption.AllDirectories))
             {
                 var imp = AssetImporter.GetAtPath(p.Replace('\\', '/'));
@@ -377,8 +384,8 @@ namespace TorchTag.EditorTools
             var gl = new List<GunModel>();
             foreach (var w in TT.Weapons)
             {
-                GunModel gm = null;
-                if (GunPath(w.model) != null) gm = Calibrate(w.id, w.model, float.NaN, len.TryGetValue(w.id, out var L) ? L : .8f);
+                GunModel gm = Arsenal12(w.id);
+                if (gm == null && GunPath(w.model) != null) gm = Calibrate(w.id, w.model, float.NaN, len.TryGetValue(w.id, out var L) ? L : .8f);
                 if (gm == null) gm = Calibrate(w.id, fam[w.cls].file, fam[w.cls].rotY, len.TryGetValue(w.id, out var L2) ? L2 : .8f);
                 if (gm != null) gl.Add(gm);
             }
@@ -391,10 +398,18 @@ namespace TorchTag.EditorTools
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
         }
 
+        // 0.7: the twelve guns of tools/arsenal are already in metres, muzzle forward, grip in the right hand
+        static GunModel Arsenal12(string id)
+        {
+            string p = $"Assets/Models/Arsenal/RW_{id}.glb"; var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(p); var c = TorchTag.Arsenal.Get(id);
+            if (!prefab || c == null) { Debug.LogWarning("[TorchTag] arsenal gun missing: " + p); return null; }
+            foreach (var n in new[] { "Body", "Mag", "Slide", "MuzzleTip" }) if (!FindDeep(prefab.transform, n)) throw new Exception("arsenal gun " + id + " has no " + n);
+            return new GunModel { id = id, prefab = prefab, rotY = 0, scale = 1, offset = Vector3.zero, muzzle = c.muzzle, low = c.low, fbx = true };
+        }
         // measure the gun mesh: scale to a real length, sight line at y = 0, stock end behind the eye, muzzle point
         static string GunPath(string file)
         {
-            foreach (var d in new[] { "Assets/Models/Guns/", "Assets/Models/" })
+            foreach (var d in new[] { "Assets/Models/" })
                 foreach (var ext in new[] { ".glb", ".fbx", ".FBX" })
                     if (File.Exists(d + file + ext)) return d + file + ext;
             return null;

@@ -153,6 +153,7 @@ namespace TorchTag
             return dmg;
         }
 
+        public void GiveUp(Game g) { if (alive) { shieldHp = 0; Die(g); } }
         void Die(Game g)
         {
             alive = false; dieT = 0;
@@ -406,7 +407,7 @@ namespace TorchTag
             if (dieT >= 1.4f && !gone)
             {
                 gone = true;
-                if (!T.kamikaze) Fx.I.Explosion(p + Vector3.up * (T.fly ? 0 : Top * .4f), T.big ? 1.4f * (T.boss ? 2 : 1) : .8f, T.big);
+                if (!T.kamikaze) { var c = p + Vector3.up * (T.fly ? 0 : Top * .4f); Fx.I.Explosion(c, T.big ? 1.4f * (T.boss ? 2 : 1) : .8f, T.big); Fx.I.Wreck(c, T.boss ? 22 : T.big ? 14 : 7, T.big ? 4.2f : 3, Color.Lerp(new Color(.36f, .38f, .42f), T.tint, .45f)); }
             }
         }
 

@@ -34,6 +34,8 @@ namespace TorchTag
             "TIP: HOLD THE LEFT HALF OF THE SCREEN TO AIM",
             "TIP: ONE PHONE'S HOTSPOT IS ENOUGH FOR MULTIPLAYER",
             "TIP: MOVE YOUR PHONE TO DODGE ROBOT PLASMA",
+            "TIP: RELOADING WITH ROUNDS LEFT IS FASTER THAN RELOADING EMPTY",
+            "TIP: IN THE STORY, TURN AROUND. GATES OPEN BEHIND YOU TOO",
         };
 
         public static bool HasProfile => PlayerPrefs.GetInt("tt-profile", 0) == 1;
@@ -104,9 +106,9 @@ namespace TorchTag
 
         void BuildProfileChip(Transform menuT)
         {
-            var chip = Img(menuT, "chip", TT.SWhite, new Color(1, 1, 1, .06f), new Vector2(0, 1), new Vector2(0, 1), new Vector2(330, -75), new Vector2(540, 96));
+            var chip = Glass(menuT, new Vector2(0, 1), new Vector2(330, -78), new Vector2(540, 100), new Color(.03f, .04f, .075f, .6f));
             chip.raycastTarget = true;
-            var b = chip.gameObject.AddComponent<Button>(); b.targetGraphic = chip;
+            chip.raycastTarget = true; var b = chip.gameObject.AddComponent<Button>(); b.targetGraphic = chip;
             b.onClick.AddListener(() => { Sfx.I.Play("tap", .8f); ShowProfile(); });
             chip.gameObject.AddComponent<Pop>();
             var holder = new GameObject("badge", typeof(RectTransform)); holder.transform.SetParent(chip.transform, false);

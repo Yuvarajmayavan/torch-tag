@@ -83,8 +83,7 @@ namespace TorchTag
             images = FindObjectOfType<ARTrackedImageManager>();
             if (images) { images.enabled = false; images.trackedImagesChanged += OnImages; }
             ringMat = new Material(g.matAdd) { mainTexture = TT.Ring };
-            clock = gameObject.AddComponent<FrameClock>(); clock.Init(g.floor.camMgr, g.Cam);
-            eyes = gameObject.AddComponent<Eyes>(); eyes.Init(g.floor.camMgr); eyes.OnSeen = OnSeen;
+            clock = g.People.Clock; eyes = g.People.Eyes; eyes.OnSeen += OnSeen;
             mpb = new MaterialPropertyBlock();
         }
 
@@ -194,7 +193,7 @@ namespace TorchTag
             if (host != null) { host.SendAll(Wire.Make(Msg.Bye, null)); host.Dispose(); host = null; }
             if (disc != null) { disc.Dispose(); disc = null; }
             foreach (var r in remotes.Values) if (r.root) Destroy(r.root);
-            remotes.Clear(); players.Clear(); respawnAt.Clear(); feed.Clear(); late.Clear(); OnTarget = false; if (eyes) eyes.Wanted = false;
+            remotes.Clear(); players.Clear(); respawnAt.Clear(); feed.Clear(); late.Clear(); OnTarget = false; if (g.People) g.People.MpWants = false;
             if (images) images.enabled = false;
             role = Role.None; phase = Phase.Off; Status = "";
         }
@@ -285,7 +284,7 @@ namespace TorchTag
             }
             feedT -= dt; if (feedT <= 0 && feed.Count > 0) { feed.RemoveAt(0); feedT = 2.5f; }
 
-            eyes.Wanted = Settings.CameraLock && mode != 2 && remotes.Count > 0 && Aligned && (phase == Phase.Countdown || phase == Phase.Fight);
+            g.People.MpWants = Settings.CameraLock && mode != 2 && remotes.Count > 0 && Aligned && (phase == Phase.Countdown || phase == Phase.Fight);
             UpdateRemotes();
             LateShots();
             OnTarget = phase == Phase.Fight && RayPlayers(g.Weapon.CenterRay, Settings.AimAssist ? AimHelp : 0, out _, out _, out _);
@@ -556,9 +555,26 @@ namespace TorchTag
                 if (!BodyAt(rm, t, out var b, out _, out _)) continue;
                 // no fresh news for a moment: allow a little for what they may have done since
                 float e = extra + Mathf.Min(.06f, rm.track.Ahead(t) * rm.track.Vel.magnitude * .35f);
+                // the camera has this player's exact outline from a moment ago: the shot is tested against the real shape
+                if (ShapeOf(rm, t, b, ray, extra, out bool inside, out var sz, out var sd))
+                {
+                    if (inside) { if (sd < dist) { who = rm; zone = sz; dist = sd; } continue; }
+                    e = Mathf.Min(e, .03f);
+                }
                 if (b.Hit(ray.origin, ray.direction, e, out var z, out var d, out _) && d < dist) { who = rm; zone = z; dist = d; }
             }
             return who != null;
+        }
+
+        bool ShapeOf(Remote rm, double t, Body now, Ray ray, float extra, out bool inside, out Zone zone, out float dist)
+        {
+            inside = false; zone = Zone.Body; dist = 0; if (!eyes.Wanted) return false;
+            var pic = eyes.Near(t - HostOff, .22); if (pic == null || pic.shape.box < 0 || pic.box[pic.shape.box].player != rm.id) return false;
+            if (!BodyAt(rm, pic.t + HostOff, out var then, out _, out _)) return false;
+            dist = Vector3.Dot(now.head - ray.origin, ray.direction); if (dist < .3f) return false;
+            var l = Quaternion.Inverse(pic.rot) * (ray.origin + ray.direction * dist + then.head - now.head - pic.pos); if (l.z < .15f) return false;
+            float u = l.x / l.z, v = l.y / l.z; inside = pic.shape.At(u, v, extra * .5f / dist) > .45f; if (inside) zone = pic.shape.ZoneAt(u, v);
+            return true;
         }
 
         // a shot that hit nobody is tested once more when the exact pose for that moment has arrived (a few hundredths of a
@@ -610,6 +626,7 @@ namespace TorchTag
                 dist = Vector3.Dot(body.head - s.ray.origin, s.ray.direction); if (dist < .3f) { who = null; continue; }
                 float down = (b.v1 - v) / h;
                 zone = !b.cutTop && down < .13f && Mathf.Abs(u - (b.u0 + b.u1) * .5f) < w * .3f ? Zone.Weak : !b.cutTop && !b.cutBottom && down > .56f ? Zone.Legs : Zone.Body;
+                if (pic.shape.box == k) { if (pic.shape.At(u, v, .02f / dist) < .45f) { who = null; continue; } zone = pic.shape.ZoneAt(u, v); }
                 return true;
             }
             return false;

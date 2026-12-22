@@ -18,22 +18,15 @@ namespace TorchTag
         {
             var c = new Vector2(.5f, .5f);
             // XP bar under the profile chip
-            Img(menuT, "xpbg", TT.SWhite, new Color(1, 1, 1, .1f), new Vector2(0, 1), new Vector2(0, 1), new Vector2(330, -128), new Vector2(540, 6));
-            xpFill = Img(menuT, "xp", TT.SWhite, Orange, new Vector2(0, 1), new Vector2(0, 1), new Vector2(330, -128), new Vector2(540, 6));
-            xpFill.type = Image.Type.Filled; xpFill.fillMethod = Image.FillMethod.Horizontal;
-            // coins
-            var pill = Img(menuT, "coins", TT.SWhite, new Color(1, 1, 1, .06f), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-760, -75), new Vector2(250, 70));
-            Img(pill.transform, "coin", TT.SGlow, Coin, new Vector2(0, .5f), new Vector2(0, .5f), new Vector2(42, 0), new Vector2(46, 46));
-            Img(pill.transform, "coinIn", TT.SRing, new Color(.55f, .35f, .05f, .9f), new Vector2(0, .5f), new Vector2(0, .5f), new Vector2(42, 0), new Vector2(34, 34));
-            coinText = Label(pill.transform, "0", 32, Color.white, new Vector2(0, .5f), new Vector2(155, 0), new Vector2(170, 60), TextAnchor.MiddleLeft);
-            // missions button with a dot when something can be claimed
-            var mb = Btn(menuT, "MISSIONS", new Vector2(1, 1), new Vector2(-470, -75), new Vector2(270, 84), () => ShowMissions(true));
-            mb.fontSize = 28;
-            badgeDot = Img(mb.transform.parent, "dot", TT.SGlow, new Color(1f, .3f, .3f), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-8, -8), new Vector2(40, 40)).gameObject;
-            missionsBadge = Label(badgeDot.transform, "", 20, Color.white, c, Vector2.zero, new Vector2(40, 40));
+            Img(menuT, "xpbg", TT.SWhite, new Color(1, 1, 1, .14f), new Vector2(0, 1), new Vector2(0, 1), new Vector2(330, -134), new Vector2(500, 6));
+            xpFill = Img(menuT, "xp", TT.SWhite, Color.white, new Vector2(0, 1), new Vector2(0, 1), new Vector2(330, -134), new Vector2(500, 6)); xpFill.type = Image.Type.Filled; xpFill.fillMethod = Image.FillMethod.Horizontal; Fade(xpFill, Sun, Rose);
+            // coins, and missions with a dot when something can be claimed
+            var pill = Glass(menuT, new Vector2(1, 1), new Vector2(-404, -78), new Vector2(256, 78), new Color(.03f, .04f, .075f, .6f)); Pic(pill.transform, Icon(Ico.Coin), Coin, new Vector2(0, .5f), new Vector2(46, 0), 46); coinText = Label(pill.transform, "0", 32, Color.white, new Vector2(0, .5f), new Vector2(162, 0), new Vector2(170, 60), TextAnchor.MiddleLeft);
+            var mb = IconBtn(menuT, Ico.Missions, new Vector2(1, 1), new Vector2(-206, -78), 96, () => ShowMissions(true));
+            badgeDot = Img(mb.transform, "dot", TT.SGlow, new Color(1f, .25f, .3f), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-8, -8), new Vector2(54, 54)).gameObject; missionsBadge = Label(badgeDot.transform, "", 22, Color.white, c, Vector2.zero, new Vector2(40, 40));
 
             // skins: a button on the weapon card opens a strip of swatches under the gun
-            Btn(card, "SKINS", new Vector2(.5f, 1), new Vector2(150, -40), new Vector2(130, 46), () => { skinStrip.SetActive(!skinStrip.activeSelf); RefreshSkins(); RefreshStudio(); }).fontSize = 22;
+            Btn(card, "SKINS", new Vector2(1, 1), new Vector2(-92, -46), new Vector2(136, 52), () => { skinStrip.SetActive(!skinStrip.activeSelf); RefreshSkins(); RefreshStudio(); }).fontSize = 22;
             skinStrip = new GameObject("skins", typeof(RectTransform)); skinStrip.transform.SetParent(menuT, false);
             var sr = skinStrip.GetComponent<RectTransform>(); sr.anchorMin = sr.anchorMax = new Vector2(.5f, 0); sr.anchoredPosition = new Vector2(-40, 135); sr.sizeDelta = new Vector2(Mathf.Max(900, Skins.All.Length * 104 + 40), 170);
             Img(skinStrip.transform, "bg", TT.SWhite, new Color(0, 0, 0, .55f), Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
@@ -122,7 +115,7 @@ namespace TorchTag
                 msProg[i].text = got.ToString("N0") + " / " + m.goal.ToString("N0");
                 bool done = Missions.Done(m), claimed = Missions.Claimed(m);
                 msBtn[i].text = claimed ? "CLAIMED" : done ? "CLAIM  " + m.coins : m.coins + " COINS";
-                msBtnBg[i].color = done && !claimed ? new Color(1f, .55f, .18f, .96f) : new Color(1, 1, 1, .12f);
+                msBtnBg[i].color = done && !claimed ? Color.white : new Color(1, 1, 1, .14f);
                 msBtn[i].color = done && !claimed ? new Color(.08f, .04f, .02f) : new Color(1, 1, 1, .7f);
             }
         }

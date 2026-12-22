@@ -11,9 +11,9 @@
  "scope": false,
  "sight": "",
  "muzzle": "",
- "mag": "extended",
+ "mag": "standard",
  "under": "torchlaser",
  "stock": "",
- "state": "{\"gun\":\"adder\",\"name\":\"Adder 9\",\"parts\":{\"sight\":null,\"muzzle\":null,\"mag\":\"extended\",\"under\":\"torchlaser\",\"side\":null,\"stock\":null},\"skins\":{\"body\":\"gold\",\"furn\":\"factory\",\"add\":\"factory\"},\"accent\":\"#3f7ee8\",\"theme\":\"sunset\"}",
+ "state": "{\"gun\":\"adder\",\"name\":\"Adder 9\",\"parts\":{\"sight\":null,\"muzzle\":null,\"mag\":\"standard\",\"under\":\"torchlaser\",\"side\":null,\"stock\":null},\"skins\":{\"body\":\"kolam\",\"furn\":\"factory\",\"add\":\"factory\"},\"accent\":\"#f0a326\",\"theme\":\"sunset\"}",
  "id": ""
 }

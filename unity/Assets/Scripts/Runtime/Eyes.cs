@@ -1,10 +1,13 @@
-// Sees people in the camera picture, on the phone itself (nothing is sent or saved). Used in multiplayer to pull each
-// player's hit area onto the real body and to double-check shots that just missed.
-// Model: SSD MobileNet V2, trained on COCO (Apache 2.0, from google-coral/test_data), run by LiteRT / TensorFlow Lite
-// (Apache 2.0) on its own thread, about 12 times a second. If anything about it fails, the game plays on without it.
+// Sees people (and common things) in the camera picture, on the phone itself: nothing is sent or saved.
+// Two models on their own thread, about 10 times a second, both run by LiteRT / TensorFlow Lite (Apache 2.0):
+//   finder   SSD MobileNet V2, trained on COCO (Apache 2.0, google-coral/test_data): boxes around people, TVs, sofas, cars...
+//   outline  MediaPipe BlazePose landmark model (Apache 2.0): for the person nearest the crosshair, the exact shape of the
+//            body, pixel by pixel, and where the head, shoulders and hips are
+// If anything about it fails, the game plays on without it.
 using System;
 using System.Runtime.InteropServices;
 using System.Threading;
+using Unity.Collections;
 using UnityEngine;
 using UnityEngine.XR.ARFoundation;
 using UnityEngine.XR.ARSubsystems;
@@ -28,24 +31,48 @@ namespace TorchTag
         [DllImport(L)] public static extern IntPtr TfLiteInterpreterGetOutputTensor(IntPtr i, int k);
         [DllImport(L)] public static extern UIntPtr TfLiteTensorByteSize(IntPtr t);
         [DllImport(L)] public static extern int TfLiteTensorCopyFromBuffer(IntPtr t, byte[] src, UIntPtr size);
+        [DllImport(L)] public static extern int TfLiteTensorCopyFromBuffer(IntPtr t, IntPtr src, UIntPtr size);
         [DllImport(L)] public static extern int TfLiteTensorCopyToBuffer(IntPtr t, float[] dst, UIntPtr size);
     }
 
     // one person in one picture. u/v are slopes from the picture's middle ray: u = right, v = up
-    public struct SeenBox { public float u0, u1, v0, v1, score; public bool cutTop, cutBottom; public int player; }
-    public class Seen { public double t; public Vector3 pos; public Quaternion rot; public readonly SeenBox[] box = new SeenBox[8]; public int n; }
+    public struct SeenBox { public float u0, u1, v0, v1, score; public bool cutTop, cutBottom, cutSide; public int player, kind; }     // kind: COCO class, 0 = person
+    // the exact shape of one person: a 128 x 128 picture of "is this the body", placed by u, v
+    public class Outline
+    {
+        public const int N = 128; public readonly byte[] m = new byte[N * N];
+        public float au, bu, av, bv;                       // column = au * u + bu, row (from the top) = av * v + bv
+        public Vector2 head; public float headR, hipV, shoulderV, shoulderW; public bool sureHead, sureHips; public int box = -1;
+        // inside = 1 .. 0 outside, tested over a small spot
+        public float At(float u, float v, float spot = 0)
+        {
+            float x = au * u + bu, y = av * v + bv, best = 0; int k = spot > 0 ? 1 : 0; float d = Mathf.Abs(au) * spot;
+            for (int i = -k; i <= k; i++) for (int j = -k; j <= k; j++) { int a = (int)(x + i * d), b = (int)(y + j * d); if (a >= 0 && b >= 0 && a < N && b < N) best = Mathf.Max(best, m[b * N + a] / 255f); }
+            return best;
+        }
+        public Zone ZoneAt(float u, float v)
+        {
+            if (sureHead && (new Vector2(u, v) - head).sqrMagnitude < headR * headR * 1.35f) return Zone.Weak;
+            if (sureHead && v > head.y) return Zone.Weak;
+            return sureHips && v < hipV ? Zone.Legs : Zone.Body;
+        }
+    }
+    public class Seen { public double t; public Vector3 pos; public Quaternion rot; public readonly SeenBox[] box = new SeenBox[8]; public int n; public readonly SeenBox[] thing = new SeenBox[8]; public int things; public readonly Outline shape = new Outline(); }
 
     public class Eyes : MonoBehaviour
     {
         public bool Wanted;                                    // the match sets this
         public bool Broken { get; private set; }
         public float Ms { get; private set; }
-        public Action<Seen> OnSeen;
+        public event Action<Seen> OnSeen;
+        public bool Outlines { get; private set; }             // the outline model is running
 
-        const int S = 300; const float MinScore = .45f;
+        const int S = 300, B = 480, C = 256; const float MinScore = .42f;
         ARCameraManager cam; Thread th; readonly AutoResetEvent go = new AutoResetEvent(false);
         volatile bool stop; volatile int step;                 // 0 idle, 1 picture being converted, 2 looking, 3 result ready
-        readonly byte[] pic = new byte[S * S * 3]; byte[] model;
+        readonly byte[] pic = new byte[B * B * 3], small = new byte[S * S * 3]; byte[] model, model2;
+        readonly float[] crop = new float[C * C * 3], mask = new float[C * C], lm = new float[195], sure = new float[1];
+        int bn = B; float aimX = .5f, aimY = .5f; volatile bool hasShape; float cropX, cropY, cropS; int shapeOf;
         readonly float[] scores = new float[20], boxes = new float[80], classes = new float[20];
         XRCpuImage.AsyncConversion conv; bool converting; float nextAt, startAt; volatile float ms; volatile string error;
         // the picture being looked at
@@ -61,56 +88,120 @@ namespace TorchTag
             var ta = Resources.Load<TextAsset>("people");
             if (!ta) { Broken = true; return; }
             model = ta.bytes; Resources.UnloadAsset(ta);
+            var tb = Resources.Load<TextAsset>("outline"); if (tb) { model2 = tb.bytes; Resources.UnloadAsset(tb); }
             th = new Thread(Work) { IsBackground = true, Name = "rw-eyes", Priority = System.Threading.ThreadPriority.BelowNormal };
             th.Start();
         }
 
-        void Work()
+        class Net1 : IDisposable
         {
-            IntPtr mem = IntPtr.Zero, m = IntPtr.Zero, o = IntPtr.Zero, it = IntPtr.Zero;
-            try
+            public IntPtr mem, m, o, it, inp;
+            public Net1(byte[] d, int threads)
             {
-                mem = Marshal.AllocHGlobal(model.Length); Marshal.Copy(model, 0, mem, model.Length);
-                m = Lite.TfLiteModelCreate(mem, (UIntPtr)(uint)model.Length); model = null;
-                if (m == IntPtr.Zero) throw new Exception("model");
-                o = Lite.TfLiteInterpreterOptionsCreate(); Lite.TfLiteInterpreterOptionsSetNumThreads(o, 2);
+                mem = Marshal.AllocHGlobal(d.Length); Marshal.Copy(d, 0, mem, d.Length);
+                m = Lite.TfLiteModelCreate(mem, (UIntPtr)(uint)d.Length); if (m == IntPtr.Zero) throw new Exception("model");
+                o = Lite.TfLiteInterpreterOptionsCreate(); Lite.TfLiteInterpreterOptionsSetNumThreads(o, threads);
                 it = Lite.TfLiteInterpreterCreate(m, o); if (it == IntPtr.Zero) throw new Exception("interpreter");
                 if (Lite.TfLiteInterpreterAllocateTensors(it) != 0) throw new Exception("tensors");
-                var inp = Lite.TfLiteInterpreterGetInputTensor(it, 0);
-                if (Lite.TfLiteTensorByteSize(inp).ToUInt64() != (ulong)pic.Length) throw new Exception("input size");
+                inp = Lite.TfLiteInterpreterGetInputTensor(it, 0);
+            }
+            public ulong InSize => Lite.TfLiteTensorByteSize(inp).ToUInt64();
+            public ulong OutSize(int k) => Lite.TfLiteTensorByteSize(Lite.TfLiteInterpreterGetOutputTensor(it, k)).ToUInt64();
+            public void Out(int k, float[] d) { if (Lite.TfLiteTensorCopyToBuffer(Lite.TfLiteInterpreterGetOutputTensor(it, k), d, (UIntPtr)(uint)(d.Length * 4)) != 0) throw new Exception("output " + k); }
+            public void Dispose()
+            {
+                try { if (it != IntPtr.Zero) Lite.TfLiteInterpreterDelete(it); if (o != IntPtr.Zero) Lite.TfLiteInterpreterOptionsDelete(o); if (m != IntPtr.Zero) Lite.TfLiteModelDelete(m); if (mem != IntPtr.Zero) Marshal.FreeHGlobal(mem); } catch { }
+            }
+        }
+
+        void Work()
+        {
+            Net1 find = null, shape = null;
+            try
+            {
+                find = new Net1(model, 2); model = null; if (find.InSize != (ulong)small.Length) throw new Exception("input size");
+                try { if (model2 != null) { shape = new Net1(model2, 2); model2 = null; if (shape.InSize != (ulong)crop.Length * 4 || shape.OutSize(0) != 780 || shape.OutSize(2) != (ulong)mask.Length * 4) throw new Exception("outline sizes"); Outlines = true; } }
+                catch (Exception e) { shape?.Dispose(); shape = null; Outlines = false; warn = e.Message; }
                 while (true)
                 {
                     go.WaitOne(); if (stop) break; if (step != 2) continue;
                     double a = Net.NetClock.Now;
-                    if (Lite.TfLiteTensorCopyFromBuffer(inp, pic, (UIntPtr)(uint)pic.Length) != 0 || Lite.TfLiteInterpreterInvoke(it) != 0) throw new Exception("run");
+                    Shrink();
+                    if (Lite.TfLiteTensorCopyFromBuffer(find.inp, small, (UIntPtr)(uint)small.Length) != 0 || Lite.TfLiteInterpreterInvoke(find.it) != 0) throw new Exception("run");
                     // outputs: 0 scores, 1 boxes (top, left, bottom, right; 0..1), 2 count, 3 classes (0 = person)
-                    Lite.TfLiteTensorCopyToBuffer(Lite.TfLiteInterpreterGetOutputTensor(it, 0), scores, (UIntPtr)80u);
-                    Lite.TfLiteTensorCopyToBuffer(Lite.TfLiteInterpreterGetOutputTensor(it, 1), boxes, (UIntPtr)320u);
-                    Lite.TfLiteTensorCopyToBuffer(Lite.TfLiteInterpreterGetOutputTensor(it, 3), classes, (UIntPtr)80u);
+                    find.Out(0, scores); find.Out(1, boxes); find.Out(3, classes);
+                    hasShape = false;
+                    if (shape != null && Pick())
+                    {
+                        Cut();
+                        var h = GCHandle.Alloc(crop, GCHandleType.Pinned);
+                        try { if (Lite.TfLiteTensorCopyFromBuffer(shape.inp, h.AddrOfPinnedObject(), (UIntPtr)(uint)(crop.Length * 4)) != 0) throw new Exception("crop"); } finally { h.Free(); }
+                        if (Lite.TfLiteInterpreterInvoke(shape.it) != 0) throw new Exception("outline run");
+                        shape.Out(0, lm); shape.Out(1, sure); shape.Out(2, mask); hasShape = sure[0] > .4f;
+                    }
                     ms = (float)((Net.NetClock.Now - a) * 1000);
                     step = 3;
                 }
             }
             catch (Exception e) { error = e.GetType().Name + ": " + e.Message; }
-            try
+            find?.Dispose(); shape?.Dispose(); Outlines = false;
+        }
+        volatile string warn;
+        // the 480 picture down to the finder's 300
+        void Shrink()
+        {
+            for (int y = 0; y < S; y++)
             {
-                if (it != IntPtr.Zero) Lite.TfLiteInterpreterDelete(it); if (o != IntPtr.Zero) Lite.TfLiteInterpreterOptionsDelete(o);
-                if (m != IntPtr.Zero) Lite.TfLiteModelDelete(m); if (mem != IntPtr.Zero) Marshal.FreeHGlobal(mem);
+                int y0 = y * bn / S, y1 = Math.Min(bn - 1, y0 + 1);
+                for (int x = 0; x < S; x++)
+                {
+                    int x0 = x * bn / S, x1 = Math.Min(bn - 1, x0 + 1), a = (y0 * bn + x0) * 3, b = (y0 * bn + x1) * 3, c = (y1 * bn + x0) * 3, d = (y1 * bn + x1) * 3, o = (y * S + x) * 3;
+                    small[o] = (byte)((pic[a] + pic[b] + pic[c] + pic[d]) >> 2); small[o + 1] = (byte)((pic[a + 1] + pic[b + 1] + pic[c + 1] + pic[d + 1]) >> 2); small[o + 2] = (byte)((pic[a + 2] + pic[b + 2] + pic[c + 2] + pic[d + 2]) >> 2);
+                }
             }
-            catch { }
+        }
+        // whose outline: the person nearest the crosshair
+        bool Pick()
+        {
+            int best = -1; float bd = 9;
+            for (int i = 0; i < 20; i++)
+            {
+                if (scores[i] < MinScore || scores[i] > 1.01f || classes[i] > .5f || classes[i] < -.5f) continue;
+                float t = boxes[i * 4], l = boxes[i * 4 + 1], b = boxes[i * 4 + 2], r = boxes[i * 4 + 3]; if (r - l < .03f || b - t < .07f) continue;
+                float dx = Math.Max(0, Math.Max(l - aimX, aimX - r)), dy = Math.Max(0, Math.Max(t - aimY, aimY - b)), d = dx * dx + dy * dy - (b - t) * .002f; if (d < bd) { bd = d; best = i; }
+            }
+            if (best < 0) return false;
+            { float t = boxes[best * 4], l = boxes[best * 4 + 1], b = boxes[best * 4 + 2], r = boxes[best * 4 + 3]; cropS = Math.Max(r - l, b - t) * 1.25f; cropX = (l + r) * .5f - cropS * .5f; cropY = (t + b) * .5f - cropS * .5f; shapeOf = best; }
+            return true;
+        }
+        void Cut()
+        {
+            float k = cropS * bn / C, ox = cropX * bn - .5f, oy = cropY * bn - .5f;
+            for (int y = 0; y < C; y++)
+            {
+                float fy_ = oy + (y + .5f) * k; int y0 = (int)Math.Floor(fy_); float ty = fy_ - y0;
+                for (int x = 0; x < C; x++)
+                {
+                    float fx_ = ox + (x + .5f) * k; int x0 = (int)Math.Floor(fx_); float tx = fx_ - x0; int o = (y * C + x) * 3;
+                    if (x0 < 0 || y0 < 0 || x0 >= bn - 1 || y0 >= bn - 1) { crop[o] = crop[o + 1] = crop[o + 2] = 0; continue; }
+                    int a = (y0 * bn + x0) * 3, c = a + bn * 3; float w0 = (1 - tx) * (1 - ty) / 255f, w1 = tx * (1 - ty) / 255f, w2 = (1 - tx) * ty / 255f, w3 = tx * ty / 255f;
+                    crop[o] = pic[a] * w0 + pic[a + 3] * w1 + pic[c] * w2 + pic[c + 3] * w3; crop[o + 1] = pic[a + 1] * w0 + pic[a + 4] * w1 + pic[c + 1] * w2 + pic[c + 4] * w3; crop[o + 2] = pic[a + 2] * w0 + pic[a + 5] * w1 + pic[c + 2] * w2 + pic[c + 5] * w3;
+                }
+            }
         }
 
         void Update()
         {
             if (Broken || !cam) return;
             if (error != null) { Broken = true; Debug.Log("Room Wars: camera lock off: " + error); return; }
+            if (warn != null) { Debug.Log("Room Wars: outline model off: " + warn); warn = null; }
             if (step == 3) { Read(); step = 0; }
             if (step == 1 && converting)
             {
                 var st = conv.status;
                 if (st == XRCpuImage.AsyncConversionStatus.Ready)
                 {
-                    var data = conv.GetData<byte>(); bool ok = data.Length == pic.Length; if (ok) data.CopyTo(pic);
+                    var data = conv.GetData<byte>(); bool ok = data.Length == bn * bn * 3; if (ok) NativeArray<byte>.Copy(data, 0, pic, 0, data.Length);
                     conv.Dispose(); converting = false;
                     if (ok) { step = 2; go.Set(); } else step = 0;
                 }
@@ -125,11 +216,11 @@ namespace TorchTag
         {
             var fc = FrameClock.I; if (!fc || !fc.Exact || !fc.IsNew) return;
             // about 12 a second; a slow phone gets fewer, so the game itself stays smooth
-            startAt = Time.unscaledTime; nextAt = startAt + Mathf.Clamp(Ms * .0035f, .075f, .5f);
+            startAt = Time.unscaledTime; nextAt = startAt + Mathf.Clamp(Ms * .0028f, .08f, .5f);
             if (!cam.TryGetIntrinsics(out var k) || !cam.TryAcquireLatestCpuImage(out var img)) return;
             using (img)
             {
-                int w = img.width, h = img.height; if (h < S || w < h) return;
+                int w = img.width, h = img.height; if (h < S || w < h) return; bn = Math.Min(B, h);
                 picT = fc.ToNet(img.timestamp);
                 if (!fc.PoseAt(picT, out picP, out picQ)) return;
                 // the middle square, full height. The sensor picture is upright in landscape-left, upside down in landscape-right
@@ -138,10 +229,10 @@ namespace TorchTag
                 fx = k.focalLength.x * r; fy = k.focalLength.y * r; cx = k.principalPoint.x * r; cy = k.principalPoint.y * r;
                 if (turned) { cx = w - cx; cy = h - cy; }
                 if (fx < 50 || fy < 50) return;
-                sq = h; x0 = (w - h) / 2;
+                sq = h; x0 = (w - h) / 2; aimX = (cx - x0) / sq; aimY = cy / sq;
                 conv = img.ConvertAsync(new XRCpuImage.ConversionParams
                 {
-                    inputRect = new RectInt((w - h) / 2, 0, h, h), outputDimensions = new Vector2Int(S, S), outputFormat = TextureFormat.RGB24,
+                    inputRect = new RectInt((w - h) / 2, 0, h, h), outputDimensions = new Vector2Int(bn, bn), outputFormat = TextureFormat.RGB24,
                     transformation = turned ? XRCpuImage.Transformation.MirrorX | XRCpuImage.Transformation.MirrorY : XRCpuImage.Transformation.None
                 });
                 converting = true; step = 1;
@@ -151,23 +242,43 @@ namespace TorchTag
         void Read()
         {
             Ms = Ms <= 0 ? ms : Mathf.Lerp(Ms, ms, .2f);
-            var s = ring[rw]; rw = (rw + 1) % ring.Length; s.t = picT; s.pos = picP; s.rot = picQ; s.n = 0;
-            for (int i = 0; i < 20 && s.n < s.box.Length; i++)           // best score first
+            var s = ring[rw]; rw = (rw + 1) % ring.Length; s.t = picT; s.pos = picP; s.rot = picQ; s.n = s.things = 0; s.shape.box = -1;
+            for (int i = 0; i < 20; i++)           // best score first
             {
-                if (scores[i] < MinScore || scores[i] > 1.01f || classes[i] > .5f || classes[i] < -.5f) continue;
-                float t = boxes[i * 4], l = boxes[i * 4 + 1], b = boxes[i * 4 + 2], r = boxes[i * 4 + 3];
+                if (scores[i] < MinScore || scores[i] > 1.01f) continue;
+                float t = boxes[i * 4], l = boxes[i * 4 + 1], b = boxes[i * 4 + 2], r = boxes[i * 4 + 3]; int kind = Mathf.RoundToInt(classes[i]);
                 if (r - l < .02f || b - t < .05f) continue;
                 var x = new SeenBox
                 {
                     u0 = (x0 + l * sq - cx) / fx, u1 = (x0 + r * sq - cx) / fx, v1 = -(t * sq - cy) / fy, v0 = -(b * sq - cy) / fy,
-                    score = scores[i], cutTop = t < .015f, cutBottom = b > .985f, player = -1
+                    score = scores[i], cutTop = t < .015f, cutBottom = b > .985f, cutSide = l <= .01f || r >= .99f, player = -1, kind = kind
                 };
+                if (kind != 0) { if (s.things < s.thing.Length && scores[i] > .5f) s.thing[s.things++] = x; continue; }
                 // the model often marks one person twice (whole body and upper body): keep the surer one
-                bool dup = false; for (int k = 0; k < s.n && !dup; k++) dup = Same(x, s.box[k]);
-                // cut off at the side: the middle of the box isn't the middle of the person
-                if (!dup && l > .01f && r < .99f) s.box[s.n++] = x;
+                int dup = -1; for (int k = 0; k < s.n && dup < 0; k++) if (Same(x, s.box[k])) dup = k;
+                if (dup < 0 && s.n < s.box.Length) { dup = s.n; s.box[s.n++] = x; }
+                if (hasShape && i == shapeOf && dup >= 0) s.shape.box = dup;
             }
+            if (s.shape.box >= 0) Shape(s.shape);
             OnSeen?.Invoke(s);
+        }
+        // the outline model's answer in the shared u, v space
+        void Shape(Outline o)
+        {
+            const int N = Outline.N, K = C / N;
+            for (int y = 0; y < N; y++) for (int x = 0; x < N; x++)
+            {
+                float a = 0; for (int j = 0; j < K; j++) for (int i = 0; i < K; i++) a += mask[(y * K + j) * C + x * K + i];
+                o.m[y * N + x] = (byte)(255 * Mathf.Clamp01(a / (K * K)));
+            }
+            // picture 0..1 -> u: u = (x0 + p * sq - cx) / fx ; column = (p - cropX) / cropS * N
+            o.au = fx / sq / cropS * N; o.bu = ((cx - x0) / sq - cropX) / cropS * N; o.av = -fy / sq / cropS * N; o.bv = (cy / sq - cropY) / cropS * N;
+            Vector2 P(int i) => new Vector2((x0 + (cropX + lm[i * 5] / C * cropS) * sq - cx) / fx, -((cropY + lm[i * 5 + 1] / C * cropS) * sq - cy) / fy);
+            float V(int i) { float v = lm[i * 5 + 3]; return 1 / (1 + Mathf.Exp(-Mathf.Clamp(v, -20, 20))); }
+            var hd = Vector2.zero; float hw = 0; for (int i = 0; i <= 10; i++) { float w = V(i) + .05f; hd += P(i) * w; hw += w; } hd /= hw;
+            Vector2 sl = P(11), sr = P(12), hl = P(23), hr = P(24); var neck = (sl + sr) * .5f;
+            o.shoulderV = neck.y; o.shoulderW = (sl - sr).magnitude; o.hipV = (hl.y + hr.y) * .5f; o.sureHips = V(23) > .5f && V(24) > .5f; o.sureHead = V(0) > .4f || V(7) > .4f || V(8) > .4f;
+            var up = hd - neck; o.head = hd + up.normalized * up.magnitude * .12f; o.headR = Mathf.Clamp(up.magnitude * .52f, .012f, .3f);
         }
         static bool Same(SeenBox a, SeenBox b)
         {

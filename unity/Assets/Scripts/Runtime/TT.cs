@@ -36,7 +36,8 @@ namespace TorchTag
         public Vector3 offset;          // applied after rotation and scale: sight line at y = 0, grip point at z = 0
         public Vector3 muzzle;          // in gun space (forward = +Z)
         public float low;               // lowest point (for the reload dip)
-        public bool fbx;                // Quaternius FBX: its colours are linear and need converting for this gamma project
+        [NonSerialized] public GunCard card;    // a player's own gun: measured when it is loaded
+        public bool fbx;                // has hands and paint; the older note: Quaternius FBX: its colours are linear and need converting for this gamma project
     }
 
     public class RobotType
@@ -50,6 +51,7 @@ namespace TorchTag
         public float[][] hits;          // x, y, z, radius, zone (model space, glTF axes: x mirrored below)
         public Vector3 muzzle;
         public string aIdle = "Idle", aMove = "Idle", aRun, aAttack, aHit, aDie;
+        public RobotType Copy() => (RobotType)MemberwiseClone();
     }
 
     public static class TT
@@ -57,7 +59,7 @@ namespace TorchTag
         public static readonly WeaponStats[] Weapons =
         {
             new WeaponStats { id = "pistol",  name = "VIPER-9",     type = "PISTOL",          cls = "pistol",  model = "RW_pistol",  mag = 12, rate = .2f,   reload = 1.5f, damage = 34,  spread = .008f, kick = .7f,  range = .45f },
-            new WeaponStats { id = "magnum",  name = "HAMMER .44",  type = "REVOLVER",        cls = "pistol",  model = "RW_magnum",  mag = 6,  rate = .55f,  reload = 2.2f, damage = 72,  spread = .006f, kick = 1.5f, range = .6f },
+            new WeaponStats { id = "magnum",  name = "HAMMER .44",  type = "HEAVY PISTOL",        cls = "pistol",  model = "RW_magnum",  mag = 6,  rate = .55f,  reload = 2.2f, damage = 72,  spread = .006f, kick = 1.5f, range = .6f },
             new WeaponStats { id = "smg",     name = "WASP",        type = "SMG",             cls = "smg",     model = "RW_smg",     mag = 32, rate = .068f, reload = 1.7f, damage = 13,  spread = .018f, kick = .32f, range = .35f, auto = true },
             new WeaponStats { id = "spectre", quiet = true, name = "SPECTRE-SD",  type = "SILENCED SMG",    cls = "smg",     model = "RW_spectre", mag = 30, rate = .085f, reload = 1.8f, damage = 15,  spread = .014f, kick = .25f, range = .4f,  auto = true },
             new WeaponStats { id = "rifle",   name = "AR-7",        type = "ASSAULT RIFLE",   cls = "rifle",   model = "RW_rifle",   mag = 30, rate = .105f, reload = 2.0f, damage = 20,  spread = .012f, kick = .5f,  range = .7f,  auto = true },
