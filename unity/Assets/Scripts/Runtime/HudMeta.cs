@@ -14,45 +14,24 @@ namespace TorchTag
         readonly Text[] msText = new Text[3], msProg = new Text[3], msBtn = new Text[3]; readonly Image[] msFill = new Image[3], msBtnBg = new Image[3];
         static readonly Color Coin = new Color(1f, .78f, .25f), Orange = new Color(1f, .58f, .2f);
 
-        void BuildMeta(Transform menuT, RectTransform card)
+        void BuildMeta(Transform menuT)
         {
-            var c = new Vector2(.5f, .5f);
-            // XP bar under the profile chip
-            Img(menuT, "xpbg", TT.SWhite, new Color(1, 1, 1, .14f), new Vector2(0, 1), new Vector2(0, 1), new Vector2(330, -134), new Vector2(500, 6));
-            xpFill = Img(menuT, "xp", TT.SWhite, Color.white, new Vector2(0, 1), new Vector2(0, 1), new Vector2(330, -134), new Vector2(500, 6)); xpFill.type = Image.Type.Filled; xpFill.fillMethod = Image.FillMethod.Horizontal; Fade(xpFill, Sun, Rose);
             // coins, and missions with a dot when something can be claimed
-            var pill = Glass(menuT, new Vector2(1, 1), new Vector2(-404, -78), new Vector2(256, 78), new Color(.03f, .04f, .075f, .6f)); Pic(pill.transform, Icon(Ico.Coin), Coin, new Vector2(0, .5f), new Vector2(46, 0), 46); coinText = Label(pill.transform, "0", 32, Color.white, new Vector2(0, .5f), new Vector2(162, 0), new Vector2(170, 60), TextAnchor.MiddleLeft);
+            var pill = Glass(menuT, new Vector2(1, 1), new Vector2(-404, -78), new Vector2(256, 78), new Color(.03f, .04f, .075f, .6f)); Pic(pill.transform, Icon(Ico.Coin), Coin, new Vector2(0, .5f), new Vector2(46, 0), 46); coinText = Label(pill.transform, "0", 32, Color.white, new Vector2(0, .5f), new Vector2(160, 0), new Vector2(160, 50), TextAnchor.MiddleLeft);
             var mb = IconBtn(menuT, Ico.Missions, new Vector2(1, 1), new Vector2(-206, -78), 96, () => ShowMissions(true));
-            badgeDot = Img(mb.transform, "dot", TT.SGlow, new Color(1f, .25f, .3f), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-8, -8), new Vector2(54, 54)).gameObject; missionsBadge = Label(badgeDot.transform, "", 22, Color.white, c, Vector2.zero, new Vector2(40, 40));
-
-            // skins: a button on the weapon card opens a strip of swatches under the gun
-            Btn(card, "SKINS", new Vector2(1, 1), new Vector2(-92, -46), new Vector2(136, 52), () => { skinStrip.SetActive(!skinStrip.activeSelf); RefreshSkins(); RefreshStudio(); }).fontSize = 22;
-            skinStrip = new GameObject("skins", typeof(RectTransform)); skinStrip.transform.SetParent(menuT, false);
-            var sr = skinStrip.GetComponent<RectTransform>(); sr.anchorMin = sr.anchorMax = new Vector2(.5f, 0); sr.anchoredPosition = new Vector2(-40, 135); sr.sizeDelta = new Vector2(Mathf.Max(900, Skins.All.Length * 104 + 40), 170);
-            Img(skinStrip.transform, "bg", TT.SWhite, new Color(0, 0, 0, .55f), Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            skinName = Label(skinStrip.transform, "", 24, Color.white, new Vector2(.5f, 1), new Vector2(0, -22), new Vector2(860, 34), TextAnchor.MiddleCenter, true);
+            badgeDot = Img(mb.transform, "dot", TT.SGlow, new Color(1f, .25f, .3f), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-8, -8), new Vector2(54, 54)).gameObject; missionsBadge = Label(badgeDot.transform, "", 22, Color.white, Mid, Vector2.zero, new Vector2(40, 40));
+            BuildMissions();
+        }
+        // the paint for the gun on the table: a row of swatches
+        void BuildSkins(Transform t)
+        {
+            var c = Mid; skinStrip = new GameObject("skins", typeof(RectTransform)); skinStrip.transform.SetParent(t, false); var sr = skinStrip.GetComponent<RectTransform>(); sr.anchorMin = sr.anchorMax = new Vector2(.5f, 0); sr.anchoredPosition = new Vector2(0, 268); sr.sizeDelta = new Vector2(Skins.All.Length * 78 + 20, 110); skinName = Label(skinStrip.transform, "", 21, Color.white, new Vector2(.5f, 1), new Vector2(0, -8), new Vector2(860, 30), TextAnchor.MiddleCenter, true);
             for (int i = 0; i < Skins.All.Length; i++)
             {
-                int k = i; var s = Skins.All[i];
-                var sw = Img(skinStrip.transform, "sw", TT.SWhite, Color.white, new Vector2(.5f, 0), new Vector2(.5f, 0), new Vector2((i - (Skins.All.Length - 1) * .5f) * 104, 62), new Vector2(88, 88));
-                sw.raycastTarget = true; sw.gameObject.AddComponent<Pop>();
-                var b = sw.gameObject.AddComponent<Button>(); b.targetGraphic = sw;
-                b.onClick.AddListener(() => PickSkin(k));
-                // the swatch shows the skin's colours
-                Color a = s.mode == 0 ? (i == 1 ? s.paint : new Color(.35f, .36f, .37f)) : s.c1, b2 = s.mode == 0 ? a * .7f : s.c2;
-                var half = Img(sw.transform, "c2", TT.SWhite, b2, new Vector2(0, 0), new Vector2(1, .5f), Vector2.zero, Vector2.zero);
-                sw.color = a;
-                if (s.mode == 1) Img(sw.transform, "c3", TT.SGlow, s.c3, c, c, new Vector2(14, 8), new Vector2(50, 40));
-                if (s.mode == 3 || s.mode == 6) Img(sw.transform, "glow", TT.SRing, s.c1, c, c, Vector2.zero, new Vector2(80, 80));
-                var lk = new GameObject("lock", typeof(RectTransform)); lk.transform.SetParent(sw.transform, false); Stretch(lk.GetComponent<RectTransform>());
-                lk.AddComponent<Image>().color = new Color(0, 0, 0, .65f);
-                Label(lk.transform, "LV " + s.level, 22, Color.white, c, Vector2.zero, new Vector2(92, 40), TextAnchor.MiddleCenter, true);
-                skinSw.Add(sw); skinLock.Add(lk);
+                int k = i; var s = Skins.All[i]; var sw = Img(skinStrip.transform, "sw", TT.SWhite, Color.white, new Vector2(.5f, 0), new Vector2(.5f, 0), new Vector2((i - (Skins.All.Length - 1) * .5f) * 78, 38), new Vector2(66, 66)); sw.raycastTarget = true; sw.gameObject.AddComponent<Pop>(); var b = sw.gameObject.AddComponent<Button>(); b.targetGraphic = sw; b.onClick.AddListener(() => PickSkin(k));
+                Color a = s.mode == 0 ? (i == 1 ? s.paint : new Color(.35f, .36f, .37f)) : s.c1, b2 = s.mode == 0 ? a * .7f : s.c2; Img(sw.transform, "c2", TT.SWhite, b2, new Vector2(0, 0), new Vector2(1, .5f), Vector2.zero, Vector2.zero); sw.color = a; if (s.mode == 1) Img(sw.transform, "c3", TT.SGlow, s.c3, c, c, new Vector2(10, 6), new Vector2(38, 30)); if (s.mode == 3 || s.mode == 6) Img(sw.transform, "glow", TT.SRing, s.c1, c, c, Vector2.zero, new Vector2(60, 60));
+                var lk = new GameObject("lock", typeof(RectTransform)); lk.transform.SetParent(sw.transform, false); Stretch(lk.GetComponent<RectTransform>()); lk.AddComponent<Image>().color = new Color(0, 0, 0, .65f); Label(lk.transform, "LV " + s.level, 18, Color.white, c, Vector2.zero, new Vector2(70, 40), TextAnchor.MiddleCenter, true); skinSw.Add(sw); skinLock.Add(lk);
             }
-            skinStrip.SetActive(false);
-
-            BuildStudio(menuT);
-            BuildMissions();
         }
 
         void PickSkin(int i)
@@ -72,7 +51,7 @@ namespace TorchTag
             {
                 skinLock[i].SetActive(!Skins.Unlocked(i));
                 var ol = skinSw[i].GetComponent<Outline>() ?? skinSw[i].gameObject.AddComponent<Outline>();
-                ol.effectColor = i == cur ? Orange : new Color(1, 1, 1, .15f); ol.effectDistance = i == cur ? new Vector2(5, 5) : new Vector2(2, 2);
+                ol.effectColor = i == cur ? Orange : new Color(1, 1, 1, .15f); ol.effectDistance = i == cur ? new Vector2(4, 4) : new Vector2(1.5f, 1.5f);
             }
             skinName.text = mine ? "THIS GUN IS PAINTED IN GUN STUDIO: TAP EDIT" : Skins.All[cur].name;
         }
@@ -122,11 +101,9 @@ namespace TorchTag
         void RefreshMeta()
         {
             if (!coinText) return;
-            RefreshStudio();
             coinText.text = TT.Commas(Progress.Coins);
             xpFill.fillAmount = Progress.LevelK;
             int r = Missions.Ready; badgeDot.SetActive(r > 0); missionsBadge.text = r.ToString();
-            if (skinStrip && skinStrip.activeSelf) RefreshSkins();
         }
 
         // the line under the score on the game-over and match-over screens

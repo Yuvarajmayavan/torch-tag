@@ -26,8 +26,7 @@ namespace TorchTag
         public RobotAsset[] robots;
         public GunModel[] guns;
         public GameObject armsPrefab;
-        public LobbyItem[] lobby;
-        Lobby lobbyScene;
+        public Stage Stage { get; private set; }
         public Material matAdd, matAlpha, matParticle, matGlove, matPoster, matGun;
         EnergyDrink drink; float drinkT = 15;
         public Font font, fontSemi;
@@ -82,7 +81,7 @@ namespace TorchTag
             var armsTex = Resources.Load<Texture2D>("rw_arms");
             if (matGlove) Arms.Mat = new Material(matGlove) { mainTexture = armsTex, color = Color.white };
                         Weapon.Init(this, cam, viewRoot, guns, matAdd, matGlove);
-            Weapon.Select(Mathf.Min(PlayerPrefs.GetInt("tt-gun", 0), Weapon.Count - 1), true);      // the player's own guns join a moment later (MyGuns)
+            Loadout.Check(Weapon); Weapon.Take(0, true);
             LiveContent.I.LoadGuns(Weapon);
             fx.Floor = floor;
             People = gameObject.AddComponent<People>(); People.Init(this); People.OnLate = Weapon.LateMan;
@@ -94,14 +93,7 @@ namespace TorchTag
             LiveContent.I.CheckSoon();
             MyGuns = gameObject.AddComponent<MyGuns>(); MyGuns.Init(this);
 
-            MakePoster();
-            // 0.7: the painted poster already shows the squad; the 3D toon soldiers would double it (set true to bring them back)
-            const bool LobbySquad = false;
-            if (LobbySquad && viewCam && lobby != null && lobby.Length > 0)
-            {
-                try { lobbyScene = new GameObject("Lobby").AddComponent<Lobby>(); lobbyScene.Build(viewCam.transform, lobby, matGun); }
-                catch (System.Exception e) { Debug.LogError("Room Wars: lobby failed: " + e); }
-            }
+            MakeStage();
             for (int i = 0; i < 30; i++) bolts.Add(MakeBolt());
             lastCamPos = cam.transform.position;
             StartCoroutine(Boot());
@@ -130,61 +122,44 @@ namespace TorchTag
                 Hud.Message("This phone does not support Google AR (ARCore). The game needs it to place robots in your room.");
         }
 
-        /* ---------- home poster: a picture behind the spinning gun, in the gun camera's view ---------- */
-        const float PosterZ = 30;
-        Transform poster; MeshRenderer posterR; float posterAspect = 16f / 9f;
-        void MakePoster()
+        /* ---------- the home stage: your fighter in the garage, painted by the gun camera ---------- */
+        void MakeStage()
         {
-            Texture2D tex = LiveContent.Poster; if (!tex) tex = Resources.Load<Texture2D>("rw_studio"); if (!tex) tex = Resources.Load<Texture2D>("rw_poster");
-            if (!tex || !matPoster || !viewCam) return;
-            var go = GameObject.CreatePrimitive(PrimitiveType.Quad); if (Application.isPlaying) Destroy(go.GetComponent<Collider>()); else DestroyImmediate(go.GetComponent<Collider>());
-            go.name = "poster"; go.layer = Weapon.ViewLayer;
-            go.transform.SetParent(viewCam.transform, false); go.transform.localPosition = new Vector3(0, 0, PosterZ);
-            posterR = go.GetComponent<MeshRenderer>(); posterR.sharedMaterial = new Material(matPoster) { mainTexture = tex };
-            posterR.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; posterR.receiveShadows = false;
-            posterAspect = tex.width / (float)tex.height;
-            poster = go.transform; go.SetActive(false);
+            if (!viewCam || Stage) return; try { var go = new GameObject("Stage"); go.transform.SetParent(viewCam.transform, false); Stage = go.AddComponent<Stage>(); Stage.Init(this, viewCam); Stage.OnTap = k => { if (Hud && Hud.StageTap(k)) return; }; Stage.Solo(); }
+            catch (Exception e) { Debug.LogError("Room Wars: stage failed: " + e); }
         }
         // home, loading and the multiplayer start page: the picture behind the gun, phone camera off
         bool AtHome => state == State.Menu || state == State.Boot || (state == State.MpMenu && (Mp.phase == Mp.Phase.Browse || Mp.phase == Mp.Phase.Off));
+        // the lobby shows everybody on the stage too, but there the phone keeps looking around, so the lined-up places stay true.
+        // A friend who still has to line up sees the camera instead
+        bool OnStage => AtHome || state == State.Over || (state == State.MpMenu && (Mp.phase == Mp.Phase.Over || Mp.role == Mp.Role.Host || Mp.Aligned));
         void LateUpdate()
         {
             bool home = AtHome;
             floor.SetCamera(!home); People.Playing = state == State.Play || state == State.Paused || (state == State.Mp && Mp.IsCoop);
-            ShowHome(home, Screen.width / (float)Mathf.Max(1, Screen.height));
+            ShowHome(OnStage); if (Stage) Stage.Tick(Time.unscaledDeltaTime);
         }
-        void ShowHome(bool show, float aspect)
+        void ShowHome(bool show)
         {
-            if (poster && poster.gameObject.activeSelf != show) poster.gameObject.SetActive(show);
-            if (lobbyScene) lobbyScene.Show(show);
-            ViewSync.Home = show;
-            if (!viewCam) return;
+            if (Stage) Stage.Show(show); ViewSync.Home = show; if (!viewCam) return;
             // at home the gun camera paints the whole screen itself, so nothing behind it can ever show through
-            viewCam.clearFlags = show ? CameraClearFlags.SolidColor : CameraClearFlags.Depth;
-            viewCam.backgroundColor = new Color(.05f, .06f, .1f, 1);
-            viewCam.farClipPlane = show ? PosterZ + 10 : 4;
-            if (!show || !poster) return;
-            // cover the whole screen (crop the sides or the top, never letterbox)
-            float h = 2 * PosterZ * Mathf.Tan(ViewSync.HomeFov * .5f * Mathf.Deg2Rad), w = h * aspect;
-            if (w / h > posterAspect) h = w / posterAspect; else w = h * posterAspect;
-            poster.localScale = new Vector3(w * 1.02f, h * 1.02f, 1);
+            viewCam.clearFlags = show ? CameraClearFlags.SolidColor : CameraClearFlags.Depth; viewCam.backgroundColor = new Color(.05f, .06f, .1f, 1); viewCam.farClipPlane = show ? 90 : 4;
         }
 #if UNITY_EDITOR
-        public string CheckState => state.ToString();
+        public string CheckState => state.ToString(); public StageView checkView = StageView.Home;
         // for the build's own check: every screen, drawn into pictures. shot(name, home picture or fight)
         public void CheckHud(Weapon w, System.Action<string, bool> shot)
         {
             Weapon = w; Hud = gameObject.AddComponent<Hud>(); Hud.Init(this, font, fontSemi); var keep = new int[4]; for (int i = 0; i < 4; i++) { keep[i] = PlayerPrefs.GetInt("rw-st-" + i, 0); PlayerPrefs.SetInt("rw-st-" + i, i < 3 ? 3 - i % 2 : 0); } PlayerPrefs.SetInt("rw-xp", 2300); PlayerPrefs.SetInt("rw-coins", 1840);
-            Hud.Show("menu"); shot("menu", true); Hud.Show("story"); shot("story", true); Hud.Show("menu"); Hud.ShowSettings(true); shot("settings", true); Hud.ShowSettings(false); Hud.CheckMissions(true); shot("missions", true); Hud.CheckMissions(false); Hud.Show("mpbrowse"); shot("mp", true); Hud.ShowProfile(); shot("profile", true); Hud.Show("loading"); Hud.ShowLoading(.6f); shot("loading", true); Hud.Show("scan"); shot("scan", false);
+            checkView = StageView.Home; MakeStage(); Hud.Show("menu"); shot("menu", true); Hud.CheckModes(true); checkView = StageView.Plain; shot("modes", true); Hud.CheckModes(false); checkView = StageView.Guns; Hud.Show("armory"); shot("armory", true); checkView = StageView.Hero; Hud.Show("hero"); shot("hero", true); checkView = StageView.Plain; Hud.Show("story"); shot("story", true); Hud.Show("menu"); Hud.ShowSettings(true); shot("settings", true); Hud.ShowSettings(false); Hud.CheckMissions(true); shot("missions", true); Hud.CheckMissions(false); Hud.Show("mpbrowse"); shot("mp", true); checkView = StageView.Home; Hud.ShowProfile(); shot("profile", true); Hud.Show("loading"); Hud.ShowLoading(.6f); shot("loading", true); Hud.Show("scan"); shot("scan", false);
             Story.Pick(1); Story.CheckOn(this, "CLOSE THE GATES  1 / 3", .4f); Hp = 92; Score = 3450; Combo = 3; Hud.SetScore(Score, 3); w.CheckIdle(4, 21); Hud.Show("play"); Hud.Radio(Story.Now.talk[1], 9); Hud.Popup("+300", "WEAK SPOT  ·  WALKER  x2"); Hud.HitMarker(2); Hud.Kill(true); for (int i = 0; i < 9; i++) Hud.Tick(i < 8 ? .2f : .01f, this); Hud.Popup("+150", "DRONE"); Hud.HitMarker(1); Hud.Kill(false); Hud.Tick(.05f, this); w.CheckFire(4); shot("play", false);
-            Hud.PersonHit("BODY HIT", Zone.Body, false); Hud.HitMarker(3); w.CheckReload(4, .5f, true); Hud.Tick(.05f, this); shot("reload", false);
-            Hud.StoryOver(true, 3, 84, 5320, 14, 320, 210, true, false); for (int i = 0; i < 12; i++) Hud.CheckTick(.2f); shot("won", true); Hud.Over("DOWN", 12840, 7, true, false); shot("over", true); Story.Off(); for (int i = 0; i < 4; i++) PlayerPrefs.SetInt("rw-st-" + i, keep[i]);
+            Hud.PersonHit("BODY HIT", Zone.Body, false); Hud.HitMarker(3); w.CheckReload(4, .5f, true); Hud.Tick(.05f, this); shot("reload", false); Hud.CheckPause(); shot("pause", false);
+            checkView = StageView.Plain; Hud.StoryOver(true, 3, 84, 5320, 14, 320, 210, true, false); for (int i = 0; i < 12; i++) Hud.CheckTick(.2f); shot("won", true); Hud.Over("DOWN", 12840, 7, true, false); shot("over", true); Story.Off(); for (int i = 0; i < 4; i++) PlayerPrefs.SetInt("rw-st-" + i, keep[i]);
         }
-        // for the build's own check: the home screen's picture and lens on the gun camera
-        public void CheckHome(bool on, float aspect)
+        // for the build's own check: the home stage and lens on the gun camera
+        public void CheckHome(bool on, float aspect, StageView v = StageView.Home)
         {
-            if (on && !poster) MakePoster();
-            ShowHome(on, aspect);
+            if (on && !Stage) MakeStage(); ShowHome(on); if (Stage && on) Stage.CheckShow(v);
             if (on) viewCam.projectionMatrix = Matrix4x4.Perspective(ViewSync.HomeFov, aspect, viewCam.nearClipPlane, viewCam.farClipPlane); else viewCam.ResetProjectionMatrix();
         }
 #endif
@@ -225,9 +200,8 @@ namespace TorchTag
             Time.timeScale = 1;
             ClearArena(); Story.Off(); if (story) Story.Arm(this);
             Training = training;
-            Weapon.SaveChoice();
             Weapon.SetPreview(false);
-            Weapon.Select(Weapon.Cur, true);
+            Weapon.Take(0, true);
             Weapon.RefillAll(); Weapon.ClearInput();
             Hp = HpMax; Score = 0; Combo = 1; wave = 0;
             bestAtStart = PlayerPrefs.GetInt("tt-best", 0);
@@ -283,7 +257,7 @@ namespace TorchTag
         public void MpFight()
         {
             state = State.Mp; mpPaused = false;
-            Weapon.SetPreview(false); Weapon.Select(Weapon.Cur, true); Weapon.RefillAll(); Weapon.ClearInput();
+            Weapon.SetPreview(false); Weapon.Take(0, true); Weapon.RefillAll(); Weapon.ClearInput();
             Hp = HpMax;
             Hud.SetMpMode(true);
             Hud.Show("play");
@@ -304,6 +278,8 @@ namespace TorchTag
             if (killed) Weapon.ClearInput();
         }
         bool mpPaused;
+        // the same fight again, from the pause menu
+        public void Again() { Time.timeScale = 1; if (Story.On) StartStory(Story.Index); else StartRun(Training); }
 
         public void Pause(bool on)
         {

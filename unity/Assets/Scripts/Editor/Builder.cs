@@ -177,12 +177,13 @@ namespace TorchTag.EditorTools
                 ti.SaveAndReimport(); Debug.Log("[TorchTag] poster import: " + p);
             }
             // interface and effect sheets: real size, see-through edges kept clean; small interface art uncompressed
-            foreach (var (n, mip, raw) in new[] { ("rw_icons.png", true, true), ("rw_panel.png", false, true), ("rw_edge.png", false, true), ("rw_faces.jpg", false, false), ("rw_guns.png", false, false), ("rw_marks.png", true, false), ("rw_boom.png", true, false), ("rw_smoke.png", true, false), ("rw_flash.png", true, false) })
+            foreach (var (n, mip, raw) in new[] { ("rw_icons.png", true, true), ("rw_panel.png", false, true), ("rw_edge.png", false, true), ("rw_faces.jpg", false, false), ("rw_modes.jpg", false, false), ("rw_guns.png", false, false), ("rw_marks.png", true, false), ("rw_boom.png", true, false), ("rw_smoke.png", true, false), ("rw_flash.png", true, false) })
             {
                 var ti = AssetImporter.GetAtPath("Assets/Resources/" + n) as TextureImporter; if (!ti) { Debug.LogWarning("[TorchTag] art missing: " + n); continue; } var want = raw ? TextureImporterCompression.Uncompressed : TextureImporterCompression.CompressedHQ;
                 if (ti.npotScale == TextureImporterNPOTScale.None && ti.alphaIsTransparency && ti.mipmapEnabled == mip && ti.textureCompression == want && ti.wrapMode == TextureWrapMode.Clamp) continue;
-                ti.npotScale = TextureImporterNPOTScale.None; ti.alphaIsTransparency = true; ti.mipmapEnabled = mip; ti.textureCompression = want; ti.wrapMode = TextureWrapMode.Clamp; ti.maxTextureSize = 2048; ti.SaveAndReimport();
+                ti.npotScale = TextureImporterNPOTScale.None; ti.alphaIsTransparency = true; ti.mipmapEnabled = mip; ti.textureCompression = want; ti.wrapMode = TextureWrapMode.Clamp; ti.maxTextureSize = n == "rw_modes.jpg" ? 4096 : 2048; ti.SaveAndReimport();
             }
+            Pictures(); Voices();
             foreach (var p in Directory.GetFiles("Assets/Models", "*.glb", SearchOption.AllDirectories))
             {
                 var imp = AssetImporter.GetAtPath(p.Replace('\\', '/'));
@@ -198,6 +199,31 @@ namespace TorchTag.EditorTools
                 }
                 if (changed) { so.ApplyModifiedPropertiesWithoutUndo(); imp.SaveAndReimport(); Debug.Log("[TorchTag] legacy animation import: " + p); }
             }
+        }
+
+        // the people's skins and the home stage: small on the phone, sharp where you look (faces, clothes)
+        static void Pictures()
+        {
+            var l = new List<string>(); foreach (var d in new[] { "Assets/Resources/Fighters", "Assets/Resources/Stage" }) if (Directory.Exists(d)) foreach (var f in Directory.GetFiles(d)) if (f.EndsWith(".jpg") || f.EndsWith(".png")) l.Add(f.Replace('\\', '/')); AssetDatabase.StartAssetEditing(); int n = 0;
+            try
+            {
+                foreach (var f in l)
+                {
+                    var ti = AssetImporter.GetAtPath(f) as TextureImporter; if (!ti) continue; string nm = Path.GetFileNameWithoutExtension(f); bool col = nm.EndsWith("_c"), nor = nm.EndsWith("_n"), body = nm.Contains("_body"), head = nm.Contains("_head"), stage = f.Contains("/Stage/"), see = nm.Contains("opacity");
+                    int max = stage ? 2048 : see ? 512 : col ? (body ? 2048 : 1024) : nor ? (body ? 1024 : 512) : 512; var fmt = stage || see || col && head ? TextureImporterFormat.ASTC_5x5 : col && body ? TextureImporterFormat.ASTC_8x8 : nor ? TextureImporterFormat.ASTC_6x6 : TextureImporterFormat.ASTC_8x8; string tag = "rw2:" + max + fmt; if (ti.userData == tag) continue;
+                    ti.textureType = TextureImporterType.Default; ti.sRGBTexture = col; ti.mipmapEnabled = true; ti.streamingMipmaps = false; ti.anisoLevel = col ? 4 : 1; ti.maxTextureSize = max; ti.wrapMode = stage ? TextureWrapMode.Clamp : TextureWrapMode.Repeat; ti.filterMode = FilterMode.Trilinear; ti.alphaIsTransparency = see; ti.alphaSource = see ? TextureImporterAlphaSource.FromInput : TextureImporterAlphaSource.None; ti.textureCompression = TextureImporterCompression.CompressedHQ;
+                    ti.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = "Android", overridden = true, maxTextureSize = max, format = fmt, compressionQuality = 50 }); ti.userData = tag; ti.SaveAndReimport(); n++;
+                }
+            }
+            finally { AssetDatabase.StopAssetEditing(); }
+            Debug.Log("[TorchTag] people and stage pictures: " + l.Count + ", imported now " + n);
+        }
+        // spoken lines: one channel, small, read from memory while they play
+        static void Voices()
+        {
+            if (!Directory.Exists("Assets/Resources/Voice")) return; int n = 0; AssetDatabase.StartAssetEditing();
+            try { foreach (var f in Directory.GetFiles("Assets/Resources/Voice", "*.ogg")) { var ai = AssetImporter.GetAtPath(f.Replace('\\', '/')) as AudioImporter; if (!ai || ai.userData == "rw1") continue; ai.forceToMono = true; ai.loadInBackground = false; var st = ai.defaultSampleSettings; st.loadType = AudioClipLoadType.CompressedInMemory; st.compressionFormat = AudioCompressionFormat.Vorbis; st.quality = .55f; ai.defaultSampleSettings = st; ai.userData = "rw1"; ai.SaveAndReimport(); n++; } } finally { AssetDatabase.StopAssetEditing(); }
+            Debug.Log("[TorchTag] voices imported now " + n);
         }
 
         struct Mats { public Material add, alpha, particle, shadow, glove, gun; }
@@ -391,7 +417,6 @@ namespace TorchTag.EditorTools
             }
             game.guns = gl.ToArray();
             game.armsPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Models/Arms/arms_rig.glb");
-            game.lobby = Lobby();
             if (!game.armsPrefab) Debug.LogError("[TorchTag] arms model did not import");
 
             EditorSceneManager.SaveScene(scene, ScenePath);
@@ -473,34 +498,6 @@ namespace TorchTag.EditorTools
             var g = new GunModel { id = id, prefab = prefab, rotY = rotY, scale = s, offset = offset, muzzle = muzzle, low = mn.y * s + offset.y, fbx = p.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase) };
             Debug.Log($"[TorchTag] gun {id} ({file}): size {mx - mn}, rotY {rotY}, scale {s:F4}, offset {offset}, muzzle {muzzle}");
             return g;
-        }
-        // the home-screen squad and props, in gun-camera space (x right, z forward, floor at y 0)
-        static LobbyItem[] Lobby()
-        {
-            var list = new List<LobbyItem>();
-            void Add(string file, float x, float y, float z, float yaw, float scale, string gun = "", string anim = "", float t0 = 0)
-            {
-                string p = $"Assets/Models/Lobby/{file}.glb";
-                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(p);
-                if (!prefab) { Debug.LogWarning("[TorchTag] lobby model missing: " + p); return; }
-                var clips = string.IsNullOrEmpty(anim) ? null : AssetDatabase.LoadAllAssetsAtPath(p).OfType<AnimationClip>().Where(c => !c.name.StartsWith("__preview__")).ToArray();
-                if (clips != null) Debug.Log($"[TorchTag] lobby {file}: clips {string.Join(",", clips.Select(c => c.name + (c.legacy ? "(L)" : "")))}");
-                list.Add(new LobbyItem { prefab = prefab, clips = clips, pos = new Vector3(x, y, z), yaw = yaw, scale = scale, gun = gun, anim = anim, t0 = t0 });
-            }
-            Add("Container_Long", 0, 0, 10.5f, 0, 1.2f);
-            Add("Container_Long", 5.4f, 0, 9.5f, -20, 1.2f);
-            Add("Character_Soldier", 1.25f, 0, 5.6f, -165, .8f, "AK", "Idle", 0);
-            Add("Character_Hazmat", 2.7f, 0, 6.6f, -130, .8f, "Shotgun", "Idle_Shoot", .4f);
-            Add("Character_Soldier", -1.3f, 0, 5.6f, -195, .8f, "Sniper", "Idle", .8f);
-            Add("Character_Soldier", -2.8f, 0, 6.8f, -230, .8f, "SMG", "Idle_Shoot", .2f);
-            Add("SackTrench_Small", 1.9f, 0, 4.4f, -10, .9f);
-            Add("SackTrench_Small", -2.0f, 0, 4.5f, 10, .9f);
-            Add("ExplodingBarrel", -3.6f, 0, 6.0f, 0, 1);
-            Add("Crate", 3.6f, 0, 5.6f, -20, 1);
-            Add("Crate", 3.5f, .79f, 5.6f, -35, 1);
-            Add("StreetLight", -4.6f, 0, 9, 90, 1);
-            Add("Debris_Tires", 4.6f, 0, 7.5f, 0, 1);
-            return list.ToArray();
         }
         static Transform FindDeep(Transform t, string n) { foreach (var c in t.GetComponentsInChildren<Transform>(true)) if (c.name == n) return c; return null; }
     }

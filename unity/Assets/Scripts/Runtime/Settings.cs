@@ -11,6 +11,7 @@ namespace TorchTag
         public static bool ShowFps { get => PlayerPrefs.GetInt("tt-fps", 0) == 1; set => PlayerPrefs.SetInt("tt-fps", value ? 1 : 0); }
         public static float SoundVol { get => PlayerPrefs.GetFloat("rw-svol", 1); set { PlayerPrefs.SetFloat("rw-svol", value); Apply(); } }
         public static float MusicVol { get => PlayerPrefs.GetFloat("rw-mvol", .55f); set { PlayerPrefs.SetFloat("rw-mvol", value); Apply(); } }
+        public static float VoiceVol { get => PlayerPrefs.GetFloat("rw-vvol", 1); set { PlayerPrefs.SetFloat("rw-vvol", value); Apply(); } }
         public static bool Vibration { get => PlayerPrefs.GetInt("rw-vib", 1) == 1; set { PlayerPrefs.SetInt("rw-vib", value ? 1 : 0); Apply(); } }
         public static bool AimAssist { get => PlayerPrefs.GetInt("rw-assist", 1) == 1; set => PlayerPrefs.SetInt("rw-assist", value ? 1 : 0); }
         public static bool CameraLock { get => PlayerPrefs.GetInt("rw-lock", 1) == 1; set => PlayerPrefs.SetInt("rw-lock", value ? 1 : 0); }   // multiplayer: find people in the camera picture
@@ -35,7 +36,7 @@ namespace TorchTag
             QualitySettings.shadowResolution = q == 2 ? ShadowResolution.High : ShadowResolution.Medium;
             if (Floor) Floor.SetQuality(q);
             TT.HapticsOn = Vibration;
-            if (Sfx.I) { Sfx.I.sfxVol = SoundVol; Sfx.I.musVol = MusicVol; Sfx.I.ApplyVolumes(); }
+            if (Sfx.I) { Sfx.I.sfxVol = SoundVol; Sfx.I.musVol = MusicVol; Sfx.I.voiVol = VoiceVol; Sfx.I.ApplyVolumes(); }
         }
     }
 }

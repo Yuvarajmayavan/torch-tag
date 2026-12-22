@@ -159,7 +159,7 @@ namespace TorchTag
             RefreshAddrs();
             role = Role.Host; phase = Phase.Lobby; myId = 0; mode = (byte)PlayerPrefs.GetInt("tt-mpmode", 0);
             players.Clear(); connToId.Clear(); nextId = 1;
-            players[0] = new Player { id = 0, name = MyName, team = 0, aligned = true };
+            players[0] = new Player { id = 0, name = MyName, team = 0, aligned = true }; Dress(players[0]); Faces.Clear();
             Q = Qi = Quaternion.identity; T = Vector3.zero; Aligned = true;
             host = new LanHost { Name = MyName, Mode = mode };
             try { host.Start(); }
@@ -193,7 +193,7 @@ namespace TorchTag
             if (host != null) { host.SendAll(Wire.Make(Msg.Bye, null)); host.Dispose(); host = null; }
             if (disc != null) { disc.Dispose(); disc = null; }
             foreach (var r in remotes.Values) if (r.root) Destroy(r.root);
-            remotes.Clear(); players.Clear(); respawnAt.Clear(); feed.Clear(); late.Clear(); OnTarget = false; if (g.People) g.People.MpWants = false;
+            remotes.Clear(); players.Clear(); Faces.Clear(); respawnAt.Clear(); feed.Clear(); late.Clear(); OnTarget = false; if (g.People) g.People.MpWants = false;
             if (images) images.enabled = false;
             role = Role.None; phase = Phase.Off; Status = "";
         }
@@ -288,7 +288,16 @@ namespace TorchTag
             UpdateRemotes();
             LateShots();
             OnTarget = phase == Phase.Fight && RayPlayers(g.Weapon.CenterRay, Settings.AimAssist ? AimHelp : 0, out _, out _, out _);
+            TickAim(dt);
             if (role == Role.Host) { rosterT -= dt; if (rosterT <= 0) { rosterT = 2; host.PlayerCount = players.Count; } }
+        }
+
+        // co-op: everybody knows which robot everybody is aiming at
+        int aimWas; float aimT;
+        void TickAim(float dt)
+        {
+            if (mode != 2 || phase != Phase.Fight) return; aimT -= dt; var e = g.Weapon.AimRobot; int id = e != null && MeAlive ? e.netId : 0; if (id == aimWas || aimT > 0) return; aimT = .12f; aimWas = id; var me = Me; if (me != null) me.aim = id;
+            if (role == Role.Host) host.SendAll(Wire.Make(Msg.Follow, w => { w.Write(myId); w.Write((ushort)id); })); else client.Send(Wire.Make(Msg.Follow, w => w.Write((ushort)id)));
         }
 
         /* ---------- host networking ---------- */
@@ -305,7 +314,7 @@ namespace TorchTag
                 {
                     connToId.Remove(left);
                     Player p; if (players.TryGetValue(id, out p)) AddFeed(p.name + " LEFT");
-                    players.Remove(id); DropRemote(id);
+                    players.Remove(id); Faces.Remove(id); DropRemote(id);
                     Broadcast(RosterMsg());
                 }
             }
@@ -325,14 +334,17 @@ namespace TorchTag
                             byte id = nextId++;
                             connToId[pk.from] = id; host.SetPlayer(pk.from, id);
                             uint tok = host.TokenOf(pk.from);
-                            players[id] = new Player { id = id, name = Clean(name), team = 0 };
+                            { var np = new Player { id = id, name = Clean(name), team = 0 }; GetLook(r, np); players[id] = np; }
                             Balance();
                             host.Send(pk.from, Wire.Make(Msg.Welcome, w => { w.Write(id); w.Write(mode); w.Write(Wire.Version); w.Write(tok); }));
+                            { var hf = MyFace; if (hf != null) { var m = FaceMsg(0, hf); if (m != null) host.Send(pk.from, m); } foreach (var kv in Faces) { var m = FaceMsg(kv.Key, kv.Value); if (m != null) host.Send(pk.from, m); } }
                             Broadcast(RosterMsg());
                             AddFeed(Clean(name) + " JOINED");
                             Sfx.I.Play("confirm", .7f);
                             break;
                         }
+                    case Msg.Face: { if (!connToId.TryGetValue(pk.from, out from)) break; r.ReadByte(); var f = ReadFace(r); if (f != null) { Faces[from] = f; var m = FaceMsg(from, f); if (m != null) host.SendAll(m, pk.from); } break; }
+                    case Msg.Follow: { if (!connToId.TryGetValue(pk.from, out from)) break; int at = r.ReadUInt16(); Player ap; if (players.TryGetValue(from, out ap)) ap.aim = at; host.SendAll(Wire.Make(Msg.Follow, w => { w.Write(from); w.Write((ushort)at); }), pk.from); break; }
                     case Msg.Pose:
                         {
                             if (!connToId.TryGetValue(pk.from, out from)) break;
@@ -430,6 +442,23 @@ namespace TorchTag
             return best == null || tie ? "DRAW" : best.name + " WINS";
         }
 
+        /* ---------- how everybody looks ---------- */
+        public readonly Dictionary<byte, FacePic> Faces = new Dictionary<byte, FacePic>();
+        static void Dress(Player p) { p.fighter = Loadout.Fighter; string id = Loadout.Gun(0); p.gun = MyGuns.IsMine(id) ? "rifle" : id; p.skin = (byte)(MyGuns.IsMine(id) ? 0 : Skins.Of(id)); p.level = (byte)Mathf.Clamp(Progress.Level, 1, 255); }
+        static void PutLook(BinaryWriter w, Player p) { w.Write(p.fighter); w.Write(p.gun); w.Write(p.skin); w.Write(p.level); }
+        static void GetLook(BinaryReader r, Player p) { p.fighter = r.ReadString(); p.gun = r.ReadString(); p.skin = r.ReadByte(); p.level = r.ReadByte(); if (System.Array.IndexOf(FighterData.Ids, p.fighter) < 0) p.fighter = "seven"; }
+        byte[] FaceMsg(byte id, FacePic f) { var b = f.Bytes(); return b.Length > 60000 ? null : Wire.Make(Msg.Face, w => { w.Write(id); w.Write(b.Length); w.Write(b); }); }
+        static FacePic ReadFace(BinaryReader r) { try { int n = r.ReadInt32(); return n > 60000 ? null : FacePic.From(r.ReadBytes(n)); } catch (System.Exception e) { Debug.Log("Room Wars: a friend's face could not be read: " + e.Message); return null; } }
+        static FacePic MyFace => Loadout.WearFace && !FighterData.Covered(Loadout.Fighter) ? FacePic.Mine : null;
+        // everyone in the lobby, for the stage. You stand in the middle
+        public List<Stage.Person> People()
+        {
+            var l = new List<Stage.Person>(); foreach (var p in players.Values) { FacePic f; Faces.TryGetValue(p.id, out f); bool me = p.id == myId; l.Add(new Stage.Person { key = "p" + p.id, me = me, host = p.id == 0, name = p.name, fighter = p.fighter, gun = p.gun, skin = p.skin, level = p.level, face = me ? MyFace : f, ready = p.aligned, team = ColorOf(p.id) }); }
+            l.Sort((a, b) => a.me == b.me ? string.CompareOrdinal(a.key, b.key) : a.me ? -1 : 1); return l;
+        }
+        // changes when somebody joins, leaves or changes their look
+        public int PeopleSum { get { int h = 7; foreach (var p in players.Values) { unchecked { h = h * 31 + p.id; h = h * 31 + p.fighter.GetHashCode(); h = h * 31 + p.gun.GetHashCode() + p.skin; h = h * 31 + (Faces.ContainsKey(p.id) ? 1 : 0); } } return h; } }
+
         void Broadcast(byte[] roster) { if (host != null) host.SendAll(roster); }
         byte[] RosterMsg()
         {
@@ -437,7 +466,7 @@ namespace TorchTag
             {
                 w.Write(mode); w.Write((byte)phase); w.Write(TimeLeft);
                 w.Write((byte)players.Count);
-                foreach (var p in players.Values) { w.Write(p.id); w.Write(p.name); w.Write(p.team); w.Write(p.kills); w.Write(p.deaths); w.Write(p.hp); w.Write(p.alive); w.Write(p.aligned); }
+                foreach (var p in players.Values) { w.Write(p.id); w.Write(p.name); w.Write(p.team); w.Write(p.kills); w.Write(p.deaths); w.Write(p.hp); w.Write(p.alive); w.Write(p.aligned); PutLook(w, p); }
             });
         }
 
@@ -445,7 +474,7 @@ namespace TorchTag
         bool helloSent;
         void ClientNet()
         {
-            if (client.Connected && !helloSent) { helloSent = true; client.Send(Wire.Make(Msg.Hello, w => { w.Write(MyName); w.Write(Wire.Version); })); Status = "Joining..."; }
+            if (client.Connected && !helloSent) { helloSent = true; { var mine = new Player(); Dress(mine); client.Send(Wire.Make(Msg.Hello, w => { w.Write(MyName); w.Write(Wire.Version); PutLook(w, mine); })); } Status = "Joining..."; }
             if (client.Lost)
             {
                 bool wasIn = myId != 255;
@@ -468,10 +497,12 @@ namespace TorchTag
                         {
                             Leave(); helloSent = false; g.ToMenu(); g.Hud.Message("The host has a different version of Room Wars.\n\nUpdate the app on both phones, then join again."); return;
                         }
-                        client.StartFast(r.ReadUInt32());
+                        client.StartFast(r.ReadUInt32()); { var f = MyFace; if (f != null) { var m = FaceMsg(myId, f); if (m != null) client.Send(m); } }
                         Sfx.I.Play("confirm", .8f);
                         break;
                     case Msg.Roster: ReadRoster(r); break;
+                    case Msg.Face: { byte id = r.ReadByte(); var f = ReadFace(r); if (f != null && id != myId) Faces[id] = f; break; }
+                    case Msg.Follow: { byte id = r.ReadByte(); Player ap; int at = r.ReadUInt16(); if (players.TryGetValue(id, out ap)) ap.aim = at; break; }
                     case Msg.Pose: if (PoseData.Get(pk.data, 0, pk.data.Length, out ps)) TakePose(ps); break;
                     case Msg.Shot: { byte id = r.ReadByte(); ShowShot(id, r); break; }
                     case Msg.Damage:
@@ -501,7 +532,7 @@ namespace TorchTag
             var seen = new HashSet<byte>();
             for (int i = 0; i < n; i++)
             {
-                var p = new Player { id = r.ReadByte(), name = r.ReadString(), team = r.ReadByte(), kills = r.ReadInt16(), deaths = r.ReadInt16(), hp = r.ReadSingle(), alive = r.ReadBoolean(), aligned = r.ReadBoolean() };
+                var p = new Player { id = r.ReadByte(), name = r.ReadString(), team = r.ReadByte(), kills = r.ReadInt16(), deaths = r.ReadInt16(), hp = r.ReadSingle(), alive = r.ReadBoolean(), aligned = r.ReadBoolean() }; GetLook(r, p); Player was; if (players.TryGetValue(p.id, out was)) p.aim = was.aim;
                 players[p.id] = p; seen.Add(p.id);
             }
             var gone = new List<byte>(); foreach (var id in players.Keys) if (!seen.Contains(id)) gone.Add(id);
@@ -664,6 +695,16 @@ namespace TorchTag
                     if (flat > .3f) best.align.SeeTop(s.pos.y + top.y / flat * to.magnitude, body.head.y);
                 }
             }
+            Lone(s, t);
+        }
+        // two players, and exactly one person in the picture: that is your opponent, whatever the maps say. If the phones have
+        // drifted apart further than the filter believes, it starts again from what the camera sees
+        int loneMiss;
+        void Lone(Seen s, double t)
+        {
+            if (remotes.Count != 1 || s.n != 1 || s.box[0].score < .5f) return; Remote rm = null; foreach (var x in remotes.Values) rm = x; if (s.box[0].player >= 0) { loneMiss = 0; return; } if (!CanHit(rm) || rm.track.Ahead(t) > .5f || !BodyAt(rm, t, out var body, out var phone, out var q)) return; var b = s.box[0]; if (b.v1 - b.v0 < .08f) return;
+            var dir = (s.rot * new Vector3((b.u0 + b.u1) * .5f, (b.v0 + b.v1) * .5f, 1)).normalized; var to = body.head - s.pos; to.y = 0; var flat = new Vector3(dir.x, 0, dir.z).normalized; if (to.magnitude < .5f || Vector3.Dot(to.normalized, flat) < .2f) return;
+            if (++loneMiss < 5) return; s.box[0].player = rm.id; if (loneMiss % 5 == 0) { rm.align.Widen(); rm.align.See(t, phone, q, rm.track.Vel.magnitude, s.pos, dir); }
         }
         // how badly a seen person fits a player: 0 perfect, above 1 not them
         float Cost(Remote rm, double t, Seen s, SeenBox b, Vector3 dir)
@@ -678,19 +719,20 @@ namespace TorchTag
         }
 
         // called by the weapon for each shot (once, with the first pellet's end point)
-        public void LocalShot(Vector3 from, Vector3 to, int gun)
+        // at: the robot that was hit (co-op). Friends then see the shot land on that very robot, wherever it stands on their screen
+        public void LocalShot(Vector3 from, Vector3 to, int gun, Enemy at = null)
         {
             if (!Active || phase != Phase.Fight) return;
             var a = ToHost(from); var b = ToHost(to);
-            var m = Wire.Make(Msg.Shot, w => { w.Write(myId); w.Write(a.x); w.Write(a.y); w.Write(a.z); w.Write(b.x); w.Write(b.y); w.Write(b.z); w.Write((byte)gun); });
+            var m = Wire.Make(Msg.Shot, w => { w.Write(myId); w.Write(a.x); w.Write(a.y); w.Write(a.z); w.Write(b.x); w.Write(b.y); w.Write(b.z); w.Write((byte)gun); ushort rid = at != null ? at.netId : (ushort)0; w.Write(rid); if (rid != 0) { var o = Q * (to - at.Middle); w.Write(o.x); w.Write(o.y); w.Write(o.z); } });
             if (role == Role.Host) host.SendAll(m); else client.Send(m);
         }
         void ShowShot(byte id, BinaryReader r)
         {
             var a = ToLocal(new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()));
             var b = ToLocal(new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()));
-            byte gun = r.ReadByte();
-            if (id == myId) return;
+            byte gun = r.ReadByte(); ushort rid = r.BaseStream.Position + 2 <= r.BaseStream.Length ? r.ReadUInt16() : (ushort)0;
+            if (id == myId) return; if (rid != 0) { var o = Qi * new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()); var e = g.Coop.ById(rid); if (e != null) { b = e.Middle + o; if (role != Role.Host) g.Coop.Struck(e, id); Fx.I.Sparks(b, (a - b).normalized, 5, ColorOf(id), 2.6f, .035f); } }
             var c = ColorOf(id);
             Fx.I.Tracer(a, b, new Color(Mathf.Lerp(c.r, 1, .5f), Mathf.Lerp(c.g, 1, .5f), Mathf.Lerp(c.b, 1, .5f), .9f), .02f, .08f);
             Fx.I.Flash(a, .05f, .3f, new Color(1, .7f, .35f), .07f);

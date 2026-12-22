@@ -46,7 +46,7 @@ namespace TorchTag
             msg = Panel("msg", new Color(0, 0, 0, .75f)); msgText = Label(msg.transform, "", 40, Color.white, new Vector2(.5f, .5f), new Vector2(0, 40), new Vector2(1400, 300));
             Btn(msg.transform, "OK", new Vector2(.5f, .5f), new Vector2(0, -150), new Vector2(360, 110), () => msg.SetActive(false), true);
             msg.SetActive(false);
-            fpsText = Label(canvas, "", 26, Dim, new Vector2(0, 1), new Vector2(330, -30), new Vector2(640, 40), TextAnchor.MiddleLeft); fpsText.gameObject.SetActive(Settings.ShowFps);
+            BuildFps();
             Show("menu");
         }
 
@@ -101,13 +101,41 @@ namespace TorchTag
             Btn(scan.transform, "BACK", new Vector2(0, 1), new Vector2(150, -70), new Vector2(220, 80), () => g.ToMenu()).fontSize = 28;
         }
 
+        /* ---------- frames per second: a clear plate beside the pause button, away from the phone's round corners ---------- */
+        Image fpsBg, fpsDot; Text fpsNet;
+        void BuildFps()
+        {
+            var holder = Panel("fps", new Color(0, 0, 0, 0)); holder.GetComponent<CanvasGroup>().blocksRaycasts = false; fpsBg = Glass(holder.transform, new Vector2(1, 1), new Vector2(-226, -72), new Vector2(176, 64), new Color(.02f, .025f, .05f, .82f), new Color(1, 1, 1, .3f)); fpsDot = Img(fpsBg.transform, "dot", TT.SPlainDisc, Color.green, new Vector2(0, .5f), new Vector2(0, .5f), new Vector2(26, 0), new Vector2(16, 16)); fpsText = Label(fpsBg.transform, "", 32, Color.white, new Vector2(0, .5f), new Vector2(104, 0), new Vector2(130, 50), TextAnchor.MiddleLeft); fpsNet = Label(fpsBg.transform, "", 18, Color.white, new Vector2(.5f, 0), new Vector2(0, -16), new Vector2(420, 26), TextAnchor.MiddleCenter, true); fpsBg.gameObject.SetActive(false);
+        }
+        void TickFps(float udt)
+        {
+            bool on = Settings.ShowFps && play.activeSelf && !pause.activeSelf; if (fpsBg.gameObject.activeSelf != on) fpsBg.gameObject.SetActive(on); if (!on) { fpsAcc = 0; fpsN = 0; return; } fpsAcc += udt; fpsN++; if (fpsAcc < .5f) return;
+            float f = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; fpsText.text = Mathf.RoundToInt(f) + " FPS"; fpsDot.color = f > Settings.Fps * .88f ? new Color(.35f, 1, .5f) : f > Settings.Fps * .6f ? Sun : Red; fpsNet.text = g.Mp && g.Mp.Active ? g.Mp.NetInfo : "";
+        }
+
+        /* ---------- pause: go on, start over, leave, and the settings you want in the middle of a fight ---------- */
+        GameObject restartGo; Text pauseTitle, pauseSub; readonly List<Action> pauseLive = new List<Action>();
         void BuildPause()
         {
-            pause = Panel("pause", new Color(0, 0, 0, .7f));
-            Label(pause.transform, "PAUSED", 90, Color.white, new Vector2(.5f, .5f), new Vector2(0, 220), new Vector2(900, 120));
-            Btn(pause.transform, "RESUME", new Vector2(.5f, .5f), new Vector2(0, 40), new Vector2(420, 120), () => g.Pause(false), true);
-            Btn(pause.transform, "QUIT", new Vector2(.5f, .5f), new Vector2(0, -110), new Vector2(420, 110), () => g.ToMenu());
+            pause = Panel("pause", new Color(.02f, .012f, .045f, .84f)); var t = pause.transform; Side(t, true, 900, .6f); pauseTitle = Label(t, "PAUSED", 92, Color.white, new Vector2(0, .5f), new Vector2(400, 330), new Vector2(640, 120), TextAnchor.MiddleLeft); pauseSub = Label(t, "", 24, Sun, new Vector2(0, .5f), new Vector2(400, 258), new Vector2(640, 36), TextAnchor.MiddleLeft, true);
+            Btn(t, "RESUME", new Vector2(0, .5f), new Vector2(330, 140), new Vector2(500, 136), () => g.Pause(false), true).fontSize = 54; restartGo = Btn(t, "START OVER", new Vector2(0, .5f), new Vector2(330, 4), new Vector2(500, 100), () => g.Again()).transform.parent.gameObject; Btn(t, "ALL SETTINGS", new Vector2(0, .5f), new Vector2(330, -112), new Vector2(500, 100), () => ShowSettings(true)); Btn(t, "QUIT TO HOME", new Vector2(0, .5f), new Vector2(330, -228), new Vector2(500, 100), () => g.ToMenu());
+            var b = Glass(t, new Vector2(1, .5f), new Vector2(-690, 0), new Vector2(1240, 900), new Color(.05f, .04f, .09f, .88f)); Slide(b, new Vector2(160, 0)); Label(b.transform, "QUICK SETTINGS", 34, Color.white, new Vector2(0, 1), new Vector2(330, -52), new Vector2(560, 46), TextAnchor.MiddleLeft);
+            Vol(b.transform, 0, "MUSIC", () => Settings.MusicVol, v => Settings.MusicVol = v); Vol(b.transform, 1, "SOUND", () => Settings.SoundVol, v => Settings.SoundVol = v); Vol(b.transform, 2, "VOICES", () => Settings.VoiceVol, v => Settings.VoiceVol = v);
+            string[] off = { "OFF", "ON" }; Quick(b.transform, 0, "GRAPHICS", new[] { "SMOOTH", "BALANCED", "ULTRA" }, () => Settings.Quality, v => Settings.Quality = v); Quick(b.transform, 1, "FIRE WITH", new[] { "SPLIT SCREEN", "BUTTONS" }, () => Settings.Controls, v => { Settings.Controls = v; ApplyControls(); }); Quick(b.transform, 2, "AIM ASSIST", off, () => Settings.AimAssist ? 1 : 0, v => Settings.AimAssist = v == 1); Quick(b.transform, 3, "VIBRATION", off, () => Settings.Vibration ? 1 : 0, v => Settings.Vibration = v == 1); Quick(b.transform, 4, "SHOW FPS", off, () => Settings.ShowFps ? 1 : 0, v => Settings.ShowFps = v == 1); Quick(b.transform, 5, "CROSSHAIR", Settings.CrossNames, () => Settings.Crosshair, v => Settings.Crosshair = v);
         }
+        // a volume bar you can drag
+        void Vol(Transform p, int i, string name, Func<float> get, Action<float> set)
+        {
+            float y = -130 - i * 78; Label(p, name, 25, Color.white, new Vector2(0, 1), new Vector2(170, y), new Vector2(240, 40), TextAnchor.MiddleLeft, true); var go = new GameObject("vol", typeof(RectTransform)); go.transform.SetParent(p, false); var r = go.GetComponent<RectTransform>(); r.anchorMin = r.anchorMax = new Vector2(0, 1); r.anchoredPosition = new Vector2(690, y); r.sizeDelta = new Vector2(760, 64); var hit = go.AddComponent<Image>(); hit.color = new Color(0, 0, 0, .004f);
+            Img(go.transform, "bg", TT.SWhite, new Color(1, 1, 1, .15f), new Vector2(0, .5f), new Vector2(1, .5f), Vector2.zero, Vector2.zero).rectTransform.sizeDelta = new Vector2(0, 12); var fa = new GameObject("fa", typeof(RectTransform)).GetComponent<RectTransform>(); fa.SetParent(go.transform, false); fa.anchorMin = new Vector2(0, .5f); fa.anchorMax = new Vector2(1, .5f); fa.sizeDelta = new Vector2(0, 12); var fill = Img(fa, "fill", TT.SWhite, Color.white, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero); Fade(fill, Sun, Rose);
+            var ha = new GameObject("ha", typeof(RectTransform)).GetComponent<RectTransform>(); ha.SetParent(go.transform, false); ha.anchorMin = new Vector2(0, .5f); ha.anchorMax = new Vector2(1, .5f); ha.sizeDelta = Vector2.zero; var h = Img(ha, "h", TT.SPlainDisc, Color.white, new Vector2(0, .5f), new Vector2(0, .5f), Vector2.zero, new Vector2(38, 38)); var val = Label(p, "", 24, Dim, new Vector2(1, 1), new Vector2(-82, y), new Vector2(120, 40), TextAnchor.MiddleCenter, true);
+            var s = go.AddComponent<Slider>(); s.targetGraphic = h; s.fillRect = fill.rectTransform; s.handleRect = h.rectTransform; s.minValue = 0; s.maxValue = 1; s.value = get(); val.text = Mathf.RoundToInt(get() * 100).ToString(); s.onValueChanged.AddListener(v => { set(v); val.text = Mathf.RoundToInt(v * 100).ToString(); }); pauseLive.Add(() => { s.SetValueWithoutNotify(get()); val.text = Mathf.RoundToInt(get() * 100).ToString(); });
+        }
+        void Quick(Transform p, int i, string name, string[] o, Func<int> get, Action<int> set)
+        {
+            float y = -372 - i * 86; Label(p, name, 25, Color.white, new Vector2(0, 1), new Vector2(170, y), new Vector2(240, 40), TextAnchor.MiddleLeft, true); var ch = new Choice { bg = new Image[o.Length], tx = new Text[o.Length], get = get }; float w = 890f / o.Length; for (int k = 0; k < o.Length; k++) { int v = k; var bg = Glass(p, new Vector2(0, 1), new Vector2(312 + w * (k + .5f), y), new Vector2(w - 10, 70)); Tap(bg, () => { set(v); RefreshSettings(); }); ch.bg[k] = bg; ch.tx[k] = Label(bg.transform, o[k], o.Length > 3 ? 21 : 24, Color.white, Mid, Vector2.zero, new Vector2(w - 14, 60)); } choices.Add(ch);
+        }
+        void OpenPause() { bool mp = g.Mp && g.Mp.Active; restartGo.SetActive(!mp); pauseTitle.text = mp ? "MENU" : "PAUSED"; pauseSub.text = mp ? "THE MATCH GOES ON WHILE THIS IS OPEN" : Story.On ? "MISSION " + (Story.Index + 1) + "  ·  " + Story.Now.title : g.Training ? "TRAINING" : "SURVIVAL"; foreach (var a in pauseLive) a(); RefreshSettings(); }
 
         /* ---------- api ---------- */
         void FadeIn(GameObject p, bool on)
@@ -124,15 +152,19 @@ namespace TorchTag
             pause.SetActive(which == "pause"); over.SetActive(which == "over");
             if (which != "play") { scope.SetActive(false); foreach (var a in arrows) a.gameObject.SetActive(false); }
             if (which != "play" && which != "pause") ClearDamage();
-            if (which == "menu") RefreshMenu(); if (which == "story") RefreshStory();
+            armory.SetActive(which == "armory"); FadeIn(hero, which == "hero"); if (which != "hero") { if (faceBox.activeSelf) CloseFace(); keepBox.SetActive(false); fresh = null; castMode = false; noteT = 0; } if (modePanel) modePanel.SetActive(false); if (which == "pause") OpenPause();
+            if (g.Stage) g.Stage.Look(which == "menu" || which == "profile" || which == "loading" ? StageView.Home : which == "hero" ? StageView.Hero : which == "armory" ? StageView.Guns : which == "mplobby" ? StageView.Squad : StageView.Plain); if (g.Stage && which == "menu") g.Stage.Solo();
+            if (which == "menu") RefreshMenu(); if (which == "story") RefreshStory(); if (which == "hero") RefreshHero(); if (which == "armory") { g.Weapon.SelectId(Loadout.Gun(0), true); g.Weapon.SetPreview(true); RefreshArmory(); ShowTile(); }
             if (which == "play") ApplyControls();
-            if (settings && which != "menu") settings.SetActive(false);
+            if (settings) settings.SetActive(false);
             if (missionsPanel && which != "menu") missionsPanel.SetActive(false);
             ShowMp(which);
             ShowFront(which);
         }
-        // screens that fill the middle, where the home gun would shine through
-        public bool CoversGun => storyMap && (storyMap.activeSelf || storyEnd.activeSelf || over.activeSelf || settings && settings.activeInHierarchy || missionsPanel && missionsPanel.activeInHierarchy || profile && profile.activeSelf || mpBrowse && mpBrowse.activeSelf);
+        // the gun on the turntable shows only in the armory
+        public bool CoversGun => !ArmoryOpen;
+        // somebody on the stage was touched
+        public bool StageTap(string key) { if (menu.activeSelf || hero.activeSelf || mpLobby.activeSelf) { foreach (var q in g.Stage.Everyone) if (q.key == key) { g.Stage.Emote(key, g.Stage.NextEmote(q.fighter)); return true; } } return false; }
         public void Message(string t) { msgText.text = t; msg.SetActive(true); msg.transform.SetAsLastSibling(); }
         public void Scan(float k, string text) { scanRing.fillAmount = Mathf.Clamp01(k); scanRing.rectTransform.localRotation = Quaternion.Euler(0, 0, -Time.unscaledTime * 90); scanText.text = text; }
         void Update()
@@ -147,11 +179,7 @@ namespace TorchTag
                 cg.transform.localScale = Vector3.Lerp(cg.transform.localScale, Vector3.one, udt * 12);
                 if (cg.alpha >= 1) { cg.transform.localScale = Vector3.one; fading.RemoveAt(i); }
             }
-            if (menu && menu.activeSelf)
-                for (int i = 0; i < 4; i++) if (statFill[i]) statFill[i].fillAmount = Mathf.Lerp(statFill[i].fillAmount, statTo[i], udt * (6 - i));
-            if (!fpsText || !fpsText.gameObject.activeSelf) return;
-            fpsAcc += Time.unscaledDeltaTime; fpsN++;
-            if (fpsAcc >= .5f) { fpsText.text = Mathf.RoundToInt(fpsN / fpsAcc) + " FPS" + (g.Mp && g.Mp.Active ? "  ·  " + g.Mp.NetInfo : ""); fpsAcc = 0; fpsN = 0; }
+            TickHome(udt); TickArmory(udt); TickHero(udt); TickFps(udt);
         }
     }
 }

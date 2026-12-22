@@ -1,4 +1,4 @@
-// What you see while fighting: health, the weapon plate with a magazine you can watch being swapped, objective and score, the
+// What you see while fighting: health, your two guns (tap the one in your hands to reload, the other to take it), objective and score, the
 // squad on the radio, hits and kills, where damage came from, and a frame around real people in front of the camera.
 using System.Collections.Generic;
 using UnityEngine;
@@ -8,9 +8,9 @@ namespace TorchTag
 {
     public partial class Hud
     {
-        Text ammoText, magText, gunText, waveText, scoreText, comboText, bannerText, bannerSub, hpText, personText, personSub, gunPop, boostText, swapLbl; string shownGun;
-        Image crossDot, hitX, vignette, goalFill, comboBg, gunPic, magGlow, killIco, reloadHint; readonly RectTransform[] cross = new RectTransform[4]; readonly Image[] hitL = new Image[4], hpSeg = new Image[13], round = new Image[10];
-        RectTransform magBox, plate; CanvasGroup magFade; GameObject topPlate; float bannerT, bannerLen, hitT, dmgT, comboT, lowPulse, personT, killT, gunPopT, ammoPop, spin; int hitKind, lastAmmo = -1; Color personCol;
+        Text ammoText, magText, waveText, scoreText, comboText, bannerText, bannerSub, hpText, personText, personSub, gunPop, boostText; string shownGun;
+        Image crossDot, hitX, vignette, goalFill, comboBg, magGlow, killIco; readonly RectTransform[] cross = new RectTransform[4]; readonly Image[] hitL = new Image[4], hpSeg = new Image[13], round = new Image[10];
+        class GunSlot { public RectTransform r; public Image bg, edge, pic, ring; public Text name, ammo, hint; public float on, pop; public string id; } readonly GunSlot[] slots = new GunSlot[2]; RectTransform magBox, magWin; CanvasGroup magFade; GameObject topPlate; float bannerT, bannerLen, hitT, dmgT, comboT, lowPulse, personT, killT, gunPopT, ammoPop, spin; int hitKind, lastAmmo = -1; Color personCol;
         readonly List<RectTransform> arrows = new List<RectTransform>(); readonly Image[] hurtArc = new Image[4]; readonly Vector3[] hurtFrom = new Vector3[4]; readonly float[] hurtT = new float[4]; int hurtN;
         class Pops { public Text a, b; public RectTransform r; public float t; } readonly Pops[] pops = new Pops[4]; int popN;
         class Frame { public RectTransform r; public Image[] c = new Image[8]; public Text t; public float a; } readonly Frame[] frames = new Frame[4];
@@ -44,17 +44,19 @@ namespace TorchTag
             Pic(hp.transform, Icon(Ico.Health), Color.white, new Vector2(0, .5f), new Vector2(46, 0), 44); hpText = Label(hp.transform, "130", 46, Color.white, new Vector2(0, .5f), new Vector2(128, 1), new Vector2(110, 60), TextAnchor.MiddleLeft);
             for (int i = 0; i < hpSeg.Length; i++) { hpSeg[i] = Img(hp.transform, "s", TT.SWhite, Color.white, new Vector2(0, .5f), new Vector2(0, .5f), new Vector2(204 + i * 22.5f, 0), new Vector2(17, 30)); hpSeg[i].rectTransform.localRotation = Quaternion.Euler(0, 0, -14); }
 
-            /* weapon plate, bottom right: picture, name, rounds, and the magazine */
-            var w = Glass(play.transform, br, new Vector2(-330, 118), new Vector2(580, 164)); plate = w.rectTransform; Fade(w, new Color(1, 1, 1, .25f), Color.white); Img(w.transform, "bar", TT.SWhite, Sun, new Vector2(1, 0), new Vector2(1, 1), Vector2.zero, Vector2.zero).rectTransform.sizeDelta = new Vector2(5, -46);
-            gunPic = Img(w.transform, "gun", GunPic("rifle"), new Color(1, 1, 1, .92f), new Vector2(0, .5f), new Vector2(0, .5f), new Vector2(150, 16), new Vector2(262, 98)); gunPic.preserveAspect = true;
-            gunText = Label(w.transform, "", 24, Color.white, new Vector2(0, 0), new Vector2(160, 25), new Vector2(280, 34), TextAnchor.MiddleLeft, true); gunText.supportRichText = true;
-            ammoText = Label(w.transform, "30", 92, Color.white, new Vector2(1, .5f), new Vector2(-208, 10), new Vector2(180, 100), TextAnchor.MiddleRight); magText = Label(w.transform, "/ 30", 28, Dim, new Vector2(1, .5f), new Vector2(-186, -52), new Vector2(140, 36), TextAnchor.MiddleRight, true);
+            /* your two guns, bottom centre. The one in your hands is the big one: tap it to reload. Tap the other to take it */
+            for (int i = 0; i < 2; i++)
+            {
+                int k = i; var q = new GunSlot(); slots[i] = q; q.bg = Glass(play.transform, new Vector2(.5f, 0), new Vector2(i == 0 ? -206 : 206, 92), new Vector2(392, 148), new Color(.05f, .06f, .10f, .62f)); q.r = q.bg.rectTransform; q.edge = q.bg.transform.GetChild(0).GetComponent<Image>(); q.pic = Img(q.bg.transform, "p", GunPic("rifle"), Color.white, new Vector2(0, .5f), new Vector2(0, .5f), new Vector2(136, 16), new Vector2(238, 90)); q.pic.preserveAspect = true;
+                q.name = Label(q.bg.transform, "", 19, Color.white, new Vector2(0, 0), new Vector2(142, 20), new Vector2(250, 26), TextAnchor.MiddleLeft, true); q.ammo = Label(q.bg.transform, "", 54, Color.white, new Vector2(1, .5f), new Vector2(-124, 12), new Vector2(130, 64), TextAnchor.MiddleRight); q.hint = Label(q.bg.transform, "", 17, Dim, new Vector2(1, 0), new Vector2(-120, 22), new Vector2(150, 24), TextAnchor.MiddleRight, true); Tap(q.bg, () => TapGun(k), "none");
+            }
+            ammoText = slots[0].ammo; magText = slots[0].hint;
             // the magazine: a window with ten rounds in it. It really slides out and a full one slides in
-            var win = new GameObject("window", typeof(RectTransform)).GetComponent<RectTransform>(); win.SetParent(w.transform, false); win.anchorMin = win.anchorMax = new Vector2(1, .5f); win.anchoredPosition = new Vector2(-66, 0); win.sizeDelta = new Vector2(104, 160); win.gameObject.AddComponent<RectMask2D>();
-            magBox = new GameObject("mag", typeof(RectTransform)).GetComponent<RectTransform>(); magBox.SetParent(win, false); magBox.sizeDelta = new Vector2(66, 128); magFade = magBox.gameObject.AddComponent<CanvasGroup>();
-            var shell = Img(magBox, "body", SPanel, new Color(.10f, .115f, .15f, .96f), c, c, Vector2.zero, new Vector2(66, 128)); shell.type = Image.Type.Sliced; shell.pixelsPerUnitMultiplier = 3.4f; var ed = Img(magBox, "edge", SEdge, new Color(1, 1, 1, .55f), c, c, Vector2.zero, new Vector2(66, 128)); ed.type = Image.Type.Sliced; ed.pixelsPerUnitMultiplier = 3.4f;
-            for (int i = 0; i < round.Length; i++) { round[i] = Img(magBox, "r", TT.SGlassFill, Sun, new Vector2(.5f, 0), new Vector2(.5f, 0), new Vector2(0, 14 + i * 10.7f), new Vector2(44, 7.4f)); round[i].type = Image.Type.Simple; Fade(round[i], new Color(1f, .62f, .25f), new Color(1f, .88f, .5f)); }
-            magGlow = Img(win, "snap", TT.SGlow, Color.clear, c, c, Vector2.zero, new Vector2(190, 210));
+            var win = new GameObject("window", typeof(RectTransform)).GetComponent<RectTransform>(); win.SetParent(slots[0].bg.transform, false); magWin = win; win.anchorMin = win.anchorMax = new Vector2(1, .5f); win.anchoredPosition = new Vector2(-32, 0); win.sizeDelta = new Vector2(56, 144); win.gameObject.AddComponent<RectMask2D>();
+            magBox = new GameObject("mag", typeof(RectTransform)).GetComponent<RectTransform>(); magBox.SetParent(win, false); magBox.sizeDelta = new Vector2(44, 116); magFade = magBox.gameObject.AddComponent<CanvasGroup>();
+            var shell = Img(magBox, "body", SPanel, new Color(.10f, .115f, .15f, .96f), c, c, Vector2.zero, new Vector2(44, 116)); shell.type = Image.Type.Sliced; shell.pixelsPerUnitMultiplier = 3.4f; var ed = Img(magBox, "edge", SEdge, new Color(1, 1, 1, .55f), c, c, Vector2.zero, new Vector2(44, 116)); ed.type = Image.Type.Sliced; ed.pixelsPerUnitMultiplier = 3.4f;
+            for (int i = 0; i < round.Length; i++) { round[i] = Img(magBox, "r", TT.SGlassFill, Sun, new Vector2(.5f, 0), new Vector2(.5f, 0), new Vector2(0, 13 + i * 9.9f), new Vector2(29, 6.6f)); round[i].type = Image.Type.Simple; Fade(round[i], new Color(1f, .62f, .25f), new Color(1f, .88f, .5f)); }
+            magGlow = Img(win, "snap", TT.SGlow, Color.clear, c, c, Vector2.zero, new Vector2(130, 190));
             gunPop = Label(play.transform, "", 40, Color.white, new Vector2(.5f, 0), new Vector2(0, 246), new Vector2(900, 110)); gunPop.supportRichText = true;
             boostText = Label(play.transform, "", 28, new Color(.55f, 1f, .3f), new Vector2(.5f, 0), new Vector2(0, 168), new Vector2(700, 44), TextAnchor.MiddleCenter, true);
 
@@ -70,14 +72,12 @@ namespace TorchTag
 
             /* buttons */
             IconBtn(play.transform, Ico.Pause, new Vector2(1, 1), new Vector2(-76, -72), 96, () => g.Pause(true));
-            GlassBtn(Ico.Swap, "SWAP", new Vector2(-142, 78), () => g.Weapon.Next()); reloadHint = GlassBtn(Ico.Reload, "RELOAD", new Vector2(142, 78), () => g.Weapon.Reload());
             BuildControls(play.transform);
             for (int i = 0; i < 8; i++) { var a = Pic(play.transform, Icon(Ico.Back), Red, c, Vector2.zero, 62); a.gameObject.SetActive(false); arrows.Add(a.rectTransform); }
         }
-        Image GlassBtn(Ico ico, string t, Vector2 pos, System.Action click)
+        void TapGun(int k)
         {
-            var b = Glass(play.transform, new Vector2(.5f, 0), pos, new Vector2(256, 96), new Color(.75f, .85f, 1f, .17f), new Color(1, 1, 1, .5f)); Pic(b.transform, Icon(ico), Color.white, new Vector2(0, .5f), new Vector2(58, 0), 54); var l = Label(b.transform, t, 27, Color.white, new Vector2(0, .5f), new Vector2(164, 0), new Vector2(150, 60), TextAnchor.MiddleCenter, true);
-            if (t == "SWAP") swapLbl = l; Tap(b, click, "none"); return b;
+            var w = g.Weapon; if (w.Slot != k) { w.Take(k); TT.Vibrate(16); slots[k].pop = 1; return; } if (w.Reloading) return; if (w.Ammo >= w.Stats.mag) { if (Sfx.I) Sfx.I.Play("mag_slap", .5f); slots[k].pop = .5f; return; } w.Reload(); TT.Vibrate(16); slots[k].pop = 1;
         }
 
         /* ---------- what the game tells the screen ---------- */
@@ -142,25 +142,31 @@ namespace TorchTag
 
         void TickWeapon(float dt, Weapon w)
         {
-            var s = w.Stats; float r = w.ReloadPhase; bool re = r >= 0;
+            var s = w.Stats; float r = w.ReloadPhase; bool re = r >= 0; int at = Mathf.Clamp(w.Slot, 0, 1); var me = slots[at];
             if (s.name != shownGun)
             {
-                bool first = shownGun == null; shownGun = s.name; gunPic.sprite = GunPic(s.Base); gunText.text = s.name + "  <size=17><color=#ffffff88>" + s.type + "</color></size>"; gunPop.text = "<b>" + s.name + "</b>\n<size=26><color=#ffb033>" + s.type + "</color></size>"; gunPopT = first ? 1.6f : 1.2f; lastAmmo = -1;
+                bool first = shownGun == null; shownGun = s.name; gunPop.text = "<b>" + s.name + "</b>\n<size=26><color=#ffb033>" + s.type + "</color></size>"; gunPopT = first ? 1.6f : 1.2f; lastAmmo = -1; ammoText = me.ammo; magText = me.hint; magWin.SetParent(me.bg.transform, false); magWin.anchoredPosition = new Vector2(-32, 0);
+            }
+            bool low = w.Ammo <= Mathf.Max(1, s.mag / 5);
+            for (int i = 0; i < 2; i++)
+            {
+                var q = slots[i]; var st = w.StatsIn(i, out int am, out string id); if (st == null) { if (q.bg.gameObject.activeSelf) q.bg.gameObject.SetActive(false); continue; } if (!q.bg.gameObject.activeSelf) q.bg.gameObject.SetActive(true); if (q.id != id) { q.id = id; q.pic.sprite = GunPic(st.Base); q.name.text = st.name; }
+                bool on = i == at; q.on = Mathf.MoveTowards(q.on, on ? 1 : 0, dt * 6); q.pop = Mathf.Max(0, q.pop - dt * 5); float e = q.on * q.on * (3 - 2 * q.on); q.r.localScale = Vector3.one * (Mathf.Lerp(.80f, 1, e) + q.pop * .06f); q.r.anchoredPosition = new Vector2((i == 0 ? -1 : 1) * Mathf.Lerp(222, 194, e), Mathf.Lerp(74, 94, e)); q.pic.color = new Color(1, 1, 1, Mathf.Lerp(.5f, .96f, e)); q.name.color = new Color(1, 1, 1, Mathf.Lerp(.5f, .9f, e));
+                float blink = on && low && !re ? .5f + .5f * Mathf.Sin(Time.time * 9) : 0; q.bg.color = Color.Lerp(Color.Lerp(new Color(.05f, .06f, .10f, .42f), new Color(.07f, .08f, .13f, .72f), e), new Color(.9f, .2f, .2f, .75f), blink); q.edge.color = Color.Lerp(new Color(1, 1, 1, .16f), new Color(1f, .74f, .32f, .95f), e); if (!on) { q.ammo.text = am.ToString(); q.ammo.fontSize = 40; q.ammo.color = new Color(1, 1, 1, .5f); q.ammo.rectTransform.localScale = Vector3.one; q.hint.text = "TAP TO TAKE"; q.hint.color = new Color(1, 1, 1, .45f); } else q.ammo.fontSize = 58;
             }
             gunPopT = Mathf.Max(0, gunPopT - dt); gunPop.canvasRenderer.SetAlpha(Mathf.Clamp01(gunPopT * 2.5f)); boostText.text = w.BoostLeft > 0 ? "FAST RELOAD  " + Mathf.CeilToInt(w.BoostLeft) + "s" : "";
             // the magazine: slides out with what was left, comes back full, snaps in with a flash, and the count runs up
             float y = 0, tilt = 0, a = 1; int shown = w.Ammo; bool full = false;
             if (re)
             {
-                if (r < .1f) y = 0; else if (r < .32f) { float q = (r - .1f) / .22f; y = -190 * q * q; tilt = -16 * q; a = 1 - q * .4f; }
-                else if (r < .4f) { y = -190; a = 0; } else if (r < .6f) { float q = (r - .4f) / .2f; q = 1 - (1 - q) * (1 - q); y = -170 * (1 - q) - 14; full = true; } else { float q = Mathf.Clamp01((r - .6f) / .03f); y = -14 * (1 - q); full = true; }
+                if (r < .1f) y = 0; else if (r < .32f) { float q = (r - .1f) / .22f; y = -170 * q * q; tilt = -16 * q; a = 1 - q * .4f; }
+                else if (r < .4f) { y = -170; a = 0; } else if (r < .6f) { float q = (r - .4f) / .2f; q = 1 - (1 - q) * (1 - q); y = -150 * (1 - q) - 14; full = true; } else { float q = Mathf.Clamp01((r - .6f) / .03f); y = -14 * (1 - q); full = true; }
                 shown = r < .32f ? w.Ammo : r < .62f ? 0 : Mathf.RoundToInt(s.mag * Mathf.Clamp01((r - .62f) / .16f));
             }
             magBox.anchoredPosition = new Vector2(0, y); magBox.localRotation = Quaternion.Euler(0, 0, tilt); magFade.alpha = a; float fill = full ? 1 : w.Ammo / (float)Mathf.Max(1, s.mag); for (int i = 0; i < round.Length; i++) round[i].enabled = i < Mathf.CeilToInt(fill * round.Length - .001f);
             float snap = re && r > .6f ? Mathf.Clamp01(1 - (r - .6f) / .1f) : 0; magGlow.color = new Color(1, .75f, .35f, snap * .8f);
-            ammoText.text = shown.ToString(); if (shown != lastAmmo) { if (lastAmmo >= 0 && shown < lastAmmo) ammoPop = 1; lastAmmo = shown; } ammoPop = Mathf.Max(0, ammoPop - dt * 9); ammoText.rectTransform.localScale = Vector3.one * (1 + ammoPop * .09f); bool low = w.Ammo <= Mathf.Max(1, s.mag / 5);
-            ammoText.color = re ? new Color(1, 1, 1, r < .62f ? .35f : 1) : low ? Red : Color.white; magText.text = re && r < .62f ? "LOADING" : "/ " + s.mag; plate.localRotation = Quaternion.Euler(0, 0, ammoPop * -.25f);
-            reloadHint.color = low && !re ? Color.Lerp(new Color(.75f, .85f, 1f, .17f), new Color(1, .35f, .3f, .6f), .5f + .5f * Mathf.Sin(Time.time * 9)) : new Color(.75f, .85f, 1f, .17f);
+            if (shown != lastAmmo) { ammoText.text = shown.ToString(); if (lastAmmo >= 0 && shown < lastAmmo) ammoPop = 1; lastAmmo = shown; } ammoPop = Mathf.Max(0, ammoPop - dt * 9); ammoText.rectTransform.localScale = Vector3.one * (1 + ammoPop * .09f);
+            ammoText.color = re ? new Color(1, 1, 1, r < .62f ? .35f : 1) : low ? new Color(1, .75f, .7f) : Color.white; magText.text = re && r < .62f ? "LOADING" : low ? "TAP TO RELOAD" : "/ " + s.mag; magText.color = low && !re ? Color.white : Dim;
         }
 
         void TickRadio(float dt)

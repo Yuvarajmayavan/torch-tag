@@ -9,9 +9,9 @@ namespace TorchTag
 {
     public partial class Hud
     {
-        GameObject mpBrowse, mpLobby, mpOver, mpFight, mpDeath;
+        GameObject mpBrowse, mpLobby, mpOver, mpFight, mpDeath, codeGo, squareGo, alignBox, lobbyDark; readonly RectTransform[] lobTag = new RectTransform[8]; readonly Text[] lobName = new Text[8], lobState = new Text[8]; readonly Image[] lobEdge = new Image[8], lobMode = new Image[3]; Text squareTxt; bool squareOn; int peopleWas;
         Text hostHint, noRooms;
-        Text mpStatus, nameBtn, lobbyTitle, lobbyList, lobbyCode, alignText, modeBtn, startBtn, realignBtn, overMpTitle, overMpList, overMpWait;
+        Text mpStatus, nameBtn, lobbyTitle, lobbyList, lobbyCode, alignText, startBtn, realignBtn, overMpTitle, overMpList, overMpWait;
         Text mpTop, mpTime, mpFeed, deathText;
         GameObject startGo, modeGo, realignGo, againGo, lobbyGo, markerGo, alignGo;
         Image markerImg, alignRing;
@@ -57,33 +57,23 @@ namespace TorchTag
             mpStatus = Label(bt, "", 28, Sun, new Vector2(.5f, 0), new Vector2(0, 92), new Vector2(1900, 60), TextAnchor.MiddleCenter, true);
 
             /* lobby */
-            mpLobby = Panel("mplobby", new Color(.025f, .015f, .05f, .62f)); var lc = Glass(mpLobby.transform, new Vector2(0, 1), new Vector2(536, -372), new Vector2(980, 480)); lc.raycastTarget = false;
-            lobbyTitle = Label(mpLobby.transform, "", 58, Color.white, new Vector2(0, 1), new Vector2(740, -78), new Vector2(880, 90), TextAnchor.MiddleLeft);
-            lobbyList = Label(mpLobby.transform, "", 34, Color.white, new Vector2(0, 1), new Vector2(536, -372), new Vector2(900, 420), TextAnchor.UpperLeft, true);
-            lobbyList.supportRichText = true;
-            modeBtn = Btn(mpLobby.transform, "", new Vector2(0, 0), new Vector2(260, 220), new Vector2(430, 124), () => g.Mp.SetMode((byte)((g.Mp.mode + 1) % 3)));
-            modeBtn.fontSize = 30; modeGo = modeBtn.transform.parent.gameObject;
-            startBtn = Btn(mpLobby.transform, "START", new Vector2(0, 0), new Vector2(770, 220), new Vector2(510, 144), () => g.Mp.StartMatch(), true);
-            startGo = startBtn.transform.parent.gameObject;
-            Btn(mpLobby.transform, "LEAVE", new Vector2(0, 1), new Vector2(150, -78), new Vector2(230, 84), () => g.ToMenu()).fontSize = 28;
+            /* lobby: everybody stands on the stage; the square is there while somebody still has to line up */
+            mpLobby = Panel("mplobby", new Color(0, 0, 0, 0)); var lt = mpLobby.transform; lobbyDark = new GameObject("dark", typeof(RectTransform)); lobbyDark.transform.SetParent(lt, false); Stretch(lobbyDark.GetComponent<RectTransform>()); Side(lobbyDark.transform, true, 760, .6f); Side(lobbyDark.transform, false, 760, .5f); Band(lt, true, 210, .7f); Band(lt, false, 280, .7f);
+            for (int i = 0; i < 8; i++) { var tg = new GameObject("tag", typeof(RectTransform)).GetComponent<RectTransform>(); tg.SetParent(lt, false); tg.anchorMin = tg.anchorMax = c; tg.sizeDelta = new Vector2(300, 80); lobTag[i] = tg; var pl = Glass(tg, c, Vector2.zero, new Vector2(270, 78), new Color(.03f, .025f, .06f, .78f)); lobEdge[i] = Img(pl.transform, "b", TT.SWhite, Sun, new Vector2(0, 0), new Vector2(1, 0), Vector2.zero, Vector2.zero); lobEdge[i].rectTransform.sizeDelta = new Vector2(-30, 4); lobName[i] = Label(pl.transform, "", 28, Color.white, c, new Vector2(0, 12), new Vector2(256, 36)); lobName[i].resizeTextForBestFit = true; lobName[i].resizeTextMaxSize = 28; lobName[i].resizeTextMinSize = 16; lobState[i] = Label(pl.transform, "", 17, Dim, c, new Vector2(0, -19), new Vector2(256, 24), TextAnchor.MiddleCenter, true); tg.gameObject.SetActive(false); }
+            Btn(lt, "LEAVE", new Vector2(0, 1), new Vector2(150, -78), new Vector2(230, 84), () => g.ToMenu()).fontSize = 28; lobbyTitle = Label(lt, "", 52, Color.white, new Vector2(0, 1), new Vector2(720, -66), new Vector2(860, 72), TextAnchor.MiddleLeft); lobbyList = Label(lt, "", 22, Sun, new Vector2(0, 1), new Vector2(720, -110), new Vector2(860, 32), TextAnchor.MiddleLeft, true); lobbyList.supportRichText = true;
+            // the number friends type if the game doesn't show up in their list
+            var cp = Glass(lt, new Vector2(1, 1), new Vector2(-250, -84), new Vector2(420, 116), new Color(.03f, .025f, .06f, .8f)); codeGo = cp.gameObject; lobbyCode = Label(cp.transform, "", 21, Dim, c, Vector2.zero, new Vector2(400, 110), TextAnchor.MiddleCenter, true); lobbyCode.supportRichText = true;
+            string[] mn = { "FREE FOR ALL", "TWO TEAMS", "VS ROBOTS" }; modeGo = new GameObject("mode", typeof(RectTransform)); modeGo.transform.SetParent(lt, false); { var r = modeGo.GetComponent<RectTransform>(); r.anchorMin = r.anchorMax = Vector2.zero; r.anchoredPosition = Vector2.zero; } for (int i = 0; i < 3; i++) { int k = i; var b = Glass(modeGo.transform, c, new Vector2(196 + i * 300, 96), new Vector2(286, 104), new Color(.05f, .04f, .09f, .84f)); lobMode[i] = b; Pic(b.transform, Icon(i == 0 ? Ico.Target : i == 1 ? Ico.Duo : Ico.Bot), Color.white, new Vector2(0, .5f), new Vector2(46, 0), 44); Label(b.transform, mn[i], 24, Color.white, new Vector2(0, .5f), new Vector2(178, 0), new Vector2(200, 60), TextAnchor.MiddleLeft, true); Tap(b, () => g.Mp.SetMode((byte)k)); }
+            startBtn = Btn(lt, "START", new Vector2(1, 0), new Vector2(-330, 116), new Vector2(560, 156), () => g.Mp.StartMatch(), true); startBtn.fontSize = 62; startGo = startBtn.transform.parent.gameObject;
+            hostHint = Label(lt, "", 24, Dim, new Vector2(1, 0), new Vector2(-330, 216), new Vector2(700, 40), TextAnchor.MiddleCenter, true); hostHint.supportRichText = true;
+            var sq = Btn(lt, "SHOW THE SQUARE", new Vector2(1, 0), new Vector2(-330, 270), new Vector2(380, 70), () => { squareOn = !squareOn; }); sq.fontSize = 23; squareTxt = sq; squareGo = sq.transform.parent.gameObject;
             // host: the marker friends scan to line up (shown at a real size of 6 cm)
-            markerGo = new GameObject("marker", typeof(RectTransform)); markerGo.transform.SetParent(mpLobby.transform, false);
-            var mrt = markerGo.GetComponent<RectTransform>(); mrt.anchorMin = mrt.anchorMax = new Vector2(.75f, .52f); mrt.sizeDelta = Vector2.one * 520;
-            var white = markerGo.AddComponent<Image>(); white.sprite = TT.SWhite; white.color = Color.white; white.raycastTarget = false;
-            var tex = Resources.Load<Texture2D>("tt_marker");
-            markerImg = Img(markerGo.transform, "m", tex ? TT.Spr(tex) : TT.SWhite, Color.white, c, c, Vector2.zero, Vector2.one * 480);
-            lobbyCode = Label(mpLobby.transform, "", 24, Color.white, new Vector2(0, 0), new Vector2(536, 398), new Vector2(980, 120), TextAnchor.MiddleCenter, true);      // never on the square: it has to stay readable for the cameras
-            lobbyCode.supportRichText = true;
-            hostHint = Label(mpLobby.transform, "WHEN EVERY FRIEND SHOWS <color=#7dffb0>READY</color>, TAP START", 24, Dim, new Vector2(0, 0), new Vector2(536, 318), new Vector2(960, 40), TextAnchor.MiddleCenter, true);
-            hostHint.supportRichText = true;
-            // friends: line-up progress
-            alignGo = new GameObject("align", typeof(RectTransform)); alignGo.transform.SetParent(mpLobby.transform, false);
-            var art = alignGo.GetComponent<RectTransform>(); art.anchorMin = art.anchorMax = new Vector2(.75f, .55f); art.sizeDelta = Vector2.one * 300;
-            alignRing = Img(alignGo.transform, "ring", TT.SRing, Cyan, c, c, Vector2.zero, new Vector2(260, 260));
-            alignRing.type = Image.Type.Filled; alignRing.fillMethod = Image.FillMethod.Radial360; alignRing.fillOrigin = 2;
-            alignText = Label(mpLobby.transform, "", 36, Color.white, new Vector2(.75f, .5f), new Vector2(0, -230), new Vector2(900, 140));
-            realignBtn = Btn(mpLobby.transform, "LINE UP AGAIN", new Vector2(.75f, 0), new Vector2(0, 110), new Vector2(380, 90), () => g.Mp.Realign());
-            realignBtn.fontSize = 26; realignGo = realignBtn.transform.parent.gameObject;
+            markerGo = new GameObject("marker", typeof(RectTransform)); markerGo.transform.SetParent(lt, false); var mrt = markerGo.GetComponent<RectTransform>(); mrt.anchorMin = mrt.anchorMax = new Vector2(.75f, .5f); mrt.sizeDelta = Vector2.one * 520; var white = markerGo.AddComponent<Image>(); white.sprite = TT.SWhite; white.color = Color.white; white.raycastTarget = false;
+            var tex = Resources.Load<Texture2D>("tt_marker"); markerImg = Img(markerGo.transform, "m", tex ? TT.Spr(tex) : TT.SWhite, Color.white, c, c, Vector2.zero, Vector2.one * 480);
+            // friends: line-up progress over the camera picture
+            alignGo = new GameObject("align", typeof(RectTransform)); alignGo.transform.SetParent(lt, false); var art = alignGo.GetComponent<RectTransform>(); art.anchorMin = art.anchorMax = c; art.anchoredPosition = new Vector2(0, 40); art.sizeDelta = Vector2.one * 300; Img(alignGo.transform, "bg", TT.SRing, new Color(1, 1, 1, .2f), c, c, Vector2.zero, new Vector2(380, 380)); alignRing = Img(alignGo.transform, "ring", TT.SRing, Cyan, c, c, Vector2.zero, new Vector2(380, 380));
+            alignRing.type = Image.Type.Filled; alignRing.fillMethod = Image.FillMethod.Radial360; alignRing.fillOrigin = 2; var ab = Glass(lt, new Vector2(.5f, 0), new Vector2(0, 150), new Vector2(1240, 150), new Color(.03f, .025f, .06f, .86f)); alignBox = ab.gameObject; alignText = Label(ab.transform, "", 34, Color.white, c, Vector2.zero, new Vector2(1200, 140)); alignText.supportRichText = true;
+            realignBtn = Btn(lt, "LINE UP AGAIN", new Vector2(0, 0), new Vector2(230, 80), new Vector2(360, 84), () => g.Mp.Realign()); realignBtn.fontSize = 25; realignGo = realignBtn.transform.parent.gameObject;
 
             /* fight overlay */
             mpFight = Panel("mpfight", new Color(0, 0, 0, 0));
@@ -124,6 +114,7 @@ namespace TorchTag
         {
             FadeIn(mpBrowse, which == "mpbrowse"); FadeIn(mpLobby, which == "mplobby"); FadeIn(mpOver, which == "mpover");
             mpFight.SetActive(mpMode && (which == "play" || which == "pause"));
+            if (which == "mplobby") { peopleWas = 0; squareOn = false; }
             // the host's screen is brightest while friends scan the marker
             bool bright = which == "mplobby" && g.Mp.role == Mp.Role.Host;
             if (bright && brightBefore < 0) { brightBefore = Screen.brightness; Screen.brightness = 1; }
@@ -195,47 +186,7 @@ namespace TorchTag
                     : string.IsNullOrEmpty(myIp) ? "THIS PHONE IS NOT ON WI-FI. JOIN THE SAME WI-FI OR HOTSPOT AS YOUR FRIENDS."
                     : shownRooms.Count == 0 ? "LOOKING FOR GAMES...   <size=22>(this phone: " + myIp + ")</size>" : ""; mpStatus.supportRichText = true; }
             }
-            if (mpLobby.activeSelf)
-            {
-                bool isHost = mp.role == Mp.Role.Host;
-                lobbyTitle.text = ModeName(mp.mode);
-                var sb = new StringBuilder();
-                foreach (var p in mp.players.Values)
-                {
-                    string col = mp.mode == 1 ? (p.team == 0 ? "#4db8ff" : "#ff5a50") : "#ffffff";
-                    sb.Append("<color=").Append(col).Append(">").Append(p.name).Append("</color>");
-                    if (p.id == mp.myId) sb.Append("  (YOU)");
-                    sb.Append(p.aligned ? "   <color=#7dffb0>READY</color>" : "   <color=#ffc84a>LINING UP</color>").Append('\n');
-                }
-                if (mp.players.Count == 0) sb.Append(mp.Status);
-                lobbyList.text = sb.ToString();
-                modeGo.SetActive(isHost); startGo.SetActive(isHost); hostHint.gameObject.SetActive(isHost && mp.players.Count > 1);
-                modeBtn.text = "MODE: " + ModeName(mp.mode);
-                bool allReady = true; foreach (var p in mp.players.Values) if (!p.aligned) allReady = false;
-                startBtn.text = mp.players.Count < 2 ? "START (SOLO TEST)" : allReady ? "START" : "START ANYWAY";
-                markerGo.SetActive(isHost);
-                if (isHost)
-                {
-                    // 6 cm on the real screen, the size the phones expect
-                    float dpi = RealDpi();
-                    float px = dpi > 0 ? .06f / .0254f * dpi : Screen.height * .55f;
-                    float units = px * CanvasK;          // the same number the canvas is scaled by, or the square would be the wrong real size
-                    markerImg.rectTransform.sizeDelta = Vector2.one * units;
-                    markerGo.GetComponent<RectTransform>().sizeDelta = Vector2.one * units * 1.12f;
-                    // the square is the line-up marker: each friend's camera reads it to put everyone's game world in the same place
-                    lobbyCode.text = (string.IsNullOrEmpty(mp.Code) ? "" : "<color=#ffb033>JOIN NUMBER  <size=62>" + mp.Code + "</size></color>\n") + "FRIENDS: POINT YOUR CAMERA AT THE SQUARE SO EVERYONE'S GAME LINES UP";
-                    alignText.text = "";
-                }
-                else lobbyCode.text = "";
-                alignGo.SetActive(!isHost); realignGo.SetActive(!isHost && mp.Aligned);
-                if (!isHost)
-                {
-                    alignRing.fillAmount = mp.AlignProgress;
-                    alignRing.rectTransform.localRotation = Quaternion.Euler(0, 0, mp.Aligned ? 0 : -Time.unscaledTime * 90);
-                    alignRing.color = mp.Aligned ? new Color(.5f, 1, .7f) : Cyan;
-                    alignText.text = mp.Aligned ? "LINED UP\nWAITING FOR THE HOST TO START" : (!string.IsNullOrEmpty(mp.Status) ? mp.Status + "\n" : "") + "POINT YOUR CAMERA AT THE SQUARE ON THE HOST'S PHONE\nHOLD STILL UNTIL THE RING FILLS";
-                }
-            }
+            if (mpLobby.activeSelf) TickLobby(mp);
             if (mpOver.activeSelf)
             {
                 bool isHost = mp.role == Mp.Role.Host;
@@ -243,6 +194,28 @@ namespace TorchTag
             }
         }
 
+        void TickLobby(Mp mp)
+        {
+            bool isHost = mp.role == Mp.Role.Host, stage = isHost || mp.Aligned; int n = mp.players.Count, waiting = 0; foreach (var p in mp.players.Values) if (!p.aligned) waiting++; bool square = isHost && (waiting > 0 || squareOn);
+            // the people on the stage follow the list of players
+            int sum = mp.PeopleSum; if (stage && g.Stage && sum != peopleWas) { if (n > peopleN && peopleWas != 0 && Sfx.I) Sfx.I.Play("draw", .8f); peopleWas = sum; peopleN = n; g.Stage.People(mp.People()); } if (g.Stage) g.Stage.Look(square ? StageView.SquadLeft : StageView.Squad);
+            lobbyDark.SetActive(stage); lobbyTitle.text = ModeName(mp.mode); lobbyList.text = n == 0 ? mp.Status : n == 1 ? "WAITING FOR FRIENDS ON THE SAME WI-FI" : n + " PLAYERS" + (waiting > 0 ? "  ·  " + waiting + " STILL LINING UP" : "  ·  EVERYONE IS READY");
+            modeGo.SetActive(isHost && !square); for (int i = 0; i < 3; i++) lobMode[i].color = i == mp.mode ? new Color(.86f, .25f, .22f, .92f) : new Color(.05f, .04f, .09f, .84f);
+            startGo.SetActive(isHost); startBtn.text = n < 2 ? "TEST ALONE" : waiting == 0 ? "START" : "START ANYWAY"; startBtn.fontSize = n < 2 || waiting > 0 ? 44 : 62; ((RectTransform)startGo.transform).anchorMin = ((RectTransform)startGo.transform).anchorMax = new Vector2(square ? 0 : 1, 0); ((RectTransform)startGo.transform).anchoredPosition = new Vector2(square ? 330 : -330, 116);
+            codeGo.SetActive(isHost && !square && !string.IsNullOrEmpty(mp.Code)); if (isHost) lobbyCode.text = "JOIN NUMBER\n<size=54><color=#ffb033>" + mp.Code + "</color></size>"; squareGo.SetActive(isHost && !square || isHost && squareOn && waiting == 0); squareTxt.text = squareOn ? "HIDE THE SQUARE" : "SHOW THE SQUARE"; ((RectTransform)squareGo.transform).anchorMin = ((RectTransform)squareGo.transform).anchorMax = new Vector2(square ? 0 : 1, 0); ((RectTransform)squareGo.transform).anchoredPosition = new Vector2(square ? 330 : -330, 244); hostHint.gameObject.SetActive(!isHost && mp.Aligned); hostHint.text = "WAITING FOR THE HOST TO START"; ((RectTransform)hostHint.transform).anchoredPosition = new Vector2(-330, 90);
+            markerGo.SetActive(square); if (square)
+            {
+                // 6 cm on the real screen, the size the phones expect. The same number the canvas is scaled by, or the square would be the wrong real size
+                float dpi = RealDpi(), px = dpi > 0 ? .06f / .0254f * dpi : Screen.height * .55f, units = px * CanvasK; markerImg.rectTransform.sizeDelta = Vector2.one * units; markerGo.GetComponent<RectTransform>().sizeDelta = Vector2.one * units * 1.12f;
+            }
+            bool lining = !isHost && !mp.Aligned; alignGo.SetActive(lining); alignBox.SetActive(lining || square); realignGo.SetActive(!isHost && mp.Aligned); var br = (RectTransform)alignBox.transform; br.anchorMin = br.anchorMax = new Vector2(square ? .27f : .5f, square ? 1 : 0); br.anchoredPosition = new Vector2(0, square ? -230 : 150); br.sizeDelta = new Vector2(square ? 960 : 1240, square ? 130 : 150);
+            if (square) alignText.text = "<size=30>FRIENDS: POINT YOUR CAMERA AT THIS SQUARE</size>\n<size=22><color=#ffffff99>HOLD THIS PHONE STILL. IT PUTS EVERYONE IN THE SAME PLACE.</color></size>";
+            if (lining) { alignRing.fillAmount = mp.AlignProgress; alignRing.rectTransform.localRotation = Quaternion.Euler(0, 0, -Time.unscaledTime * 90); alignText.text = (!string.IsNullOrEmpty(mp.Status) ? "<color=#ffb033>" + mp.Status + "</color>\n" : "") + "<size=30>POINT YOUR CAMERA AT THE SQUARE ON THE HOST'S PHONE\nHOLD STILL UNTIL THE RING FILLS</size>"; }
+            // names above the heads
+            int ti = 0; var size = canvas.rect.size; if (stage && g.Stage) foreach (var q in g.Stage.Everyone) { if (ti >= 8 || !g.Stage.TagAt(q.key, out var v)) continue; Net.Player p; if (!byte.TryParse(q.key.Substring(1), out byte id) || !mp.players.TryGetValue(id, out p)) continue; var t = lobTag[ti]; if (!t.gameObject.activeSelf) t.gameObject.SetActive(true); t.anchoredPosition = new Vector2((v.x - .5f) * size.x, (v.y - .5f) * size.y + 20); lobName[ti].text = p.name; lobState[ti].text = (p.id == 0 ? "HOST  ·  " : "") + "LEVEL " + p.level + (p.aligned ? "  ·  READY" : "  ·  LINING UP"); lobState[ti].color = p.aligned ? new Color(.5f, 1, .7f) : Sun; lobEdge[ti].color = mp.mode == 1 ? mp.ColorOf(p.id) : p.aligned ? new Color(.5f, 1, .7f) : Sun; ti++; }
+            for (; ti < 8; ti++) if (lobTag[ti].gameObject.activeSelf) lobTag[ti].gameObject.SetActive(false);
+        }
+        int peopleN;
         public void MpResults(Mp mp)
         {
             overMpTitle.text = mp.Winner;

@@ -44,12 +44,13 @@ namespace TorchTag
             Row(gp, 1, "FRAME RATE", "60 is smoother, 30 saves battery.", new[] { "30 FPS", "60 FPS" }, () => Settings.Fps >= 60 ? 1 : 0, v => Settings.Fps = v == 1 ? 60 : 30);
             Row(gp, 2, "REAL WORLD", "Sofas, doors and walls hide robots and stop shots.", new[] { "OFF", "ON" }, () => g.floor.RealWorld ? 1 : 0, v => g.floor.SetRealWorld(v == 1));
             Row(gp, 3, "SHADOWS", "Robots cast shadows on your floor.", new[] { "OFF", "ON" }, () => g.floor.Shadows ? 1 : 0, v => g.floor.SetShadows(v == 1));
-            Row(gp, 4, "SHOW FPS", "A frame counter in the top corner.", new[] { "OFF", "ON" }, () => Settings.ShowFps ? 1 : 0, v => { Settings.ShowFps = v == 1; fpsText.gameObject.SetActive(v == 1); });
+            Row(gp, 4, "SHOW FPS", "A frame counter beside the pause button.", new[] { "OFF", "ON" }, () => Settings.ShowFps ? 1 : 0, v => { Settings.ShowFps = v == 1; });
 
             var ap = setPages[1].transform;
             Row(ap, 0, "SOUND EFFECTS", "Guns, hits and robots.", Steps, () => Step(Settings.SoundVol), v => Settings.SoundVol = v / 4f);
             Row(ap, 1, "MUSIC", "Menu and battle music.", Steps, () => Step(Settings.MusicVol), v => Settings.MusicVol = v / 4f);
-            Row(ap, 2, "VIBRATION", "The phone kicks with every shot and hit.", new[] { "OFF", "ON" }, () => Settings.Vibration ? 1 : 0, v => Settings.Vibration = v == 1);
+            Row(ap, 2, "VOICES", "Your crew on the radio.", Steps, () => Step(Settings.VoiceVol), v => Settings.VoiceVol = v / 4f);
+            Row(ap, 3, "VIBRATION", "The phone kicks with every shot and hit.", new[] { "OFF", "ON" }, () => Settings.Vibration ? 1 : 0, v => Settings.Vibration = v == 1);
 
             var cp = setPages[2].transform;
             Row(cp, 0, "FIRE CONTROLS", "Split screen: hold right half to fire, left half to aim. Buttons: glass FIRE and AIM buttons that jump under your thumb and follow it.", new[] { "SPLIT SCREEN", "BUTTONS" }, () => Settings.Controls, v => Settings.Controls = v);
@@ -105,8 +106,8 @@ namespace TorchTag
         {
             if (!settings) return;
             FadeIn(settings, on);
-            if (on) { settings.transform.SetAsLastSibling(); RefreshSettings(); }
-            menu.SetActive(!on);
+            bool fight = play.activeSelf; if (on) { settings.transform.SetAsLastSibling(); RefreshSettings(); if (g.Stage) g.Stage.Look(StageView.Plain); } else { if (fight) OpenPause(); else if (g.Stage) g.Stage.Look(StageView.Home); }
+            if (!fight) menu.SetActive(!on);
         }
 
         /* ---------- button controls (BUTTONS mode): floating glass FIRE and AIM ----------

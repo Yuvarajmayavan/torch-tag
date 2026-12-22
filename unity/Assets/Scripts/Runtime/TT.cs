@@ -232,6 +232,7 @@ namespace TorchTag
         public static Sprite SWhite => sWhite ? sWhite : sWhite = Spr(White);
         public static Sprite SGlow => sGlow ? sGlow : sGlow = Spr(Glow);
         public static Sprite SRing => sRing ? sRing : sRing = Spr(Ring);
+        static Sprite sDisc; public static Sprite SPlainDisc { get { if (sDisc) return sDisc; const int N = 256; var t = new Texture2D(N, N, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp }; var c = new Color32[N * N]; for (int y = 0; y < N; y++) for (int x = 0; x < N; x++) { float d = Mathf.Sqrt((x - 127.5f) * (x - 127.5f) + (y - 127.5f) * (y - 127.5f)); c[y * N + x] = new Color32(255, 255, 255, (byte)(255 * Mathf.Clamp01(127.5f - d))); } t.SetPixels32(c); t.Apply(false, true); return sDisc = Spr(t); } }
         public static Sprite SVignette => sVig ? sVig : sVig = Spr(Vignette);
 
         /* ---------- haptics (short pulses; Handheld.Vibrate is too long) ---------- */

@@ -73,6 +73,7 @@ namespace TorchTag
             occlusion.environmentDepthTemporalSmoothingRequested = true;
             occlusion.enabled = RealWorld;
         }
+        public void ShadowsAgain() => ApplyShadows();
         void ApplyShadows()
         {
             QualitySettings.shadows = Shadows ? ShadowQuality.HardOnly : ShadowQuality.Disable;
@@ -92,13 +93,13 @@ namespace TorchTag
         public bool Blocked(Ray ray, float dist, out Vector3 at)
         {
             at = Vector3.zero;
-            if (!rays || dist < .8f) return false;
+            if (!rays || dist < .8f) return false; if (RealWorld && Covered(ray, dist, out at)) return true; if (RealWorld && covAt == Time.frameCount && covOk) return false;      // the depth picture knows best
             float best = float.MaxValue;
             try
             {
                 if (rays.Raycast(ray, hits, TrackableType.PlaneWithinPolygon))
-                    foreach (var h in hits) if (h.distance > .3f && h.distance < best) best = h.distance;
-                if (cam && RealWorld)
+                    foreach (var h in hits) if (h.distance > .3f && h.distance < best && Mathf.Abs(h.pose.up.y) < .4f) best = h.distance;          // walls and doors only, never tables or beds
+                if (false)
                 {
                     var sp = cam.WorldToScreenPoint(ray.origin + ray.direction * 2);
                     if (sp.z > 0 && sp.x > 0 && sp.y > 0 && sp.x < Screen.width && sp.y < Screen.height &&
@@ -112,8 +113,22 @@ namespace TorchTag
             }
             catch (System.Exception e) { Debug.Log("Torch Tag: cover check failed: " + e.Message); return false; }
             // the margin covers the depth noise and the target's own arms and phone held in front of them
-            if (best < dist - .45f) { at = ray.origin + ray.direction * best; return true; }
+            if (best < dist - .7f) { at = ray.origin + ray.direction * best; return true; }
             return false;
+        }
+
+        // is something at this distance hidden behind a real thing? Only if the phone's depth says so clearly, in the middle and
+        // all around it. If the phone isn't sure, what you can see is what you can hit
+        static readonly Vector2[] Around = { Vector2.zero, new Vector2(.016f, 0), new Vector2(-.016f, 0), new Vector2(0, .03f), new Vector2(0, -.03f) }; int covAt = -1; float covFar, covMid; bool covOk; Vector2 covP;
+        public bool Covered(Ray ray, float dist, out Vector3 at)
+        {
+            at = Vector3.zero; if (!rays || !cam || !RealWorld || dist < 1.1f) return false; var v = cam.WorldToViewportPoint(ray.origin + ray.direction * 3); if (v.z <= 0 || v.x < .02f || v.x > .98f || v.y < .04f || v.y > .96f) return false;
+            // the pellets of one shot ask once
+            if (covAt != Time.frameCount || (covP - (Vector2)v).sqrMagnitude > .0009f)
+            {
+                covAt = Time.frameCount; covP = v; covOk = true; covFar = 0; covMid = 0; try { for (int i = 0; i < Around.Length && covOk; i++) { float d = float.MaxValue; if (!rays.Raycast(new Vector2((v.x + Around[i].x) * Screen.width, (v.y + Around[i].y) * Screen.height), hits, TrackableType.Depth)) { covOk = false; break; } foreach (var h in hits) d = Mathf.Min(d, Vector3.Dot(h.pose.position - ray.origin, ray.direction)); if (d < .2f || d > 1e6f) { covOk = false; break; } if (i == 0) covMid = d; covFar = Mathf.Max(covFar, d); } } catch (System.Exception e) { covOk = false; Debug.Log("Room Wars: cover check failed: " + e.Message); }
+            }
+            if (!covOk || covFar > dist - (.55f + dist * .07f)) return false; at = ray.origin + ray.direction * covMid; return true;
         }
 
         // what a shot at the room hits: ARCore's flat surfaces (exact, steady) and its depth picture (everything else)

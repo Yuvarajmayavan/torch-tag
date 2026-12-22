@@ -87,9 +87,9 @@ namespace TorchTag
             var files = new List<FileInfo>();
             try { if (Directory.Exists(Dir)) files.AddRange(new DirectoryInfo(Dir).GetFiles("*.json")); } catch (Exception e) { Debug.Log("Room Wars: my guns: " + e.Message); }
             files.Sort((a, b) => a.CreationTimeUtc != b.CreationTimeUtc ? a.CreationTimeUtc.CompareTo(b.CreationTimeUtc) : string.CompareOrdinal(a.Name, b.Name));
-            string want = PlayerPrefs.GetString("rw-gun-id", "");
+            string want = Loadout.Gun(0);
             // Android closed the game while the studio was open: the finished gun is still waiting
-            var late = Waiting(); if (late != null) { want = "my:" + late; PlayerPrefs.SetString("rw-gun-id", want); }
+            var late = Waiting(); if (late != null) { want = "my:" + late; Loadout.SetGun(0, want); }
             foreach (var f in files)
             {
                 if (cards.Count >= Max) break;

@@ -69,7 +69,7 @@ namespace TorchTag
         Image IconBtn(Transform p, Ico i, Vector2 anchor, Vector2 pos, float size, Action click) { var g = Glass(p, anchor, pos, Vector2.one * size, new Color(.03f, .04f, .075f, .6f)); Pic(g.transform, Icon(i), Color.white, Mid, Vector2.zero, size * .56f); Tap(g, click); return g; }
         static SlideIn Slide(Component c, Vector2 from, float delay = 0) { var s = c.gameObject.AddComponent<SlideIn>(); s.from = from; s.delay = delay; return s; }
 #if UNITY_EDITOR
-        public void CheckMissions(bool on) => ShowMissions(on);
+        public void CheckMissions(bool on) => ShowMissions(on); public void CheckModes(bool on) => ShowModes(on); public void CheckPause() { play.SetActive(true); pause.SetActive(true); pause.transform.SetAsLastSibling(); OpenPause(); }
         public void CheckTick(float dt) => TickStory(dt);
         public Canvas CheckCanvas => canvas.GetComponent<Canvas>();
 #endif

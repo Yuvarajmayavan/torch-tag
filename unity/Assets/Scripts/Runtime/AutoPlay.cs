@@ -24,6 +24,7 @@ namespace TorchTag
             var cv = g.Hud.CheckCanvas; ui = new GameObject("uiCam").AddComponent<Camera>(); ui.enabled = false; ui.targetTexture = rt; ui.orthographic = true; ui.clearFlags = CameraClearFlags.Depth; ui.cullingMask = 1 << 5; ui.nearClipPlane = .1f; ui.farClipPlane = 50; ui.transform.position = Vector3.down * 500; cv.renderMode = RenderMode.ScreenSpaceCamera; cv.worldCamera = ui; cv.planeDistance = 10;
             Room(); yield return Wait(20); Shot("play_menu");
             var tr = g.cam.transform; tr.position = new Vector3(0, 1.5f, 0);
+            yield return Guns(); yield return Close();
             for (int m = 0; m < Story.All.Length; m++) { cheat = false; yield return Mission(m); if (Story.Stars(m) == 0) { cheat = true; yield return Mission(m); } if (Story.Stars(m) == 0) { Say("MISSION " + (m + 1) + " NOT WON"); ok = false; } }
             Say("story finished: " + Story.Finished + ", stars " + Story.Total + ", level " + Progress.Level);
             yield return Survival();
@@ -69,10 +70,29 @@ namespace TorchTag
             if (e != null) Look(e.AimPoint, true); else { yaw += Time.deltaTime * 25; Look(g.cam.transform.position + Quaternion.Euler(8, yaw + 20, 0) * Vector3.forward * 3, false); Fire = frame % 200 < 3; }
         }
 
+        // every gun on the turntable, two rounds: the parts have to stay where they belong
+        IEnumerator Guns()
+        {
+            g.Hud.Show("armory"); yield return Wait(12); Shot("play_armory"); int n = g.Weapon.Count; var first = new Vector3[n]; float worst = 0; for (int k = 0; k < n * 2 + 3; k++) { int i = k % n; g.Weapon.PreviewTo(i); yield return Wait(9); var at = g.Weapon.CheckMag(i); if (k < n) first[i] = at; else worst = Mathf.Max(worst, (at - first[i]).magnitude); worst = Mathf.Max(worst, g.Weapon.CheckParts(i)); if (k == n + 4) Shot("play_armory2"); }
+            Say("guns: two rounds of " + n + ", worst part " + (worst * 1000).ToString("0.0") + " mm out of place"); if (worst > .002f) ok = false; g.Hud.Show("hero"); yield return Wait(25); Shot("play_hero"); g.Hud.Show("menu"); yield return Wait(10);
+        }
+        // robots at every distance, all around, also right in front of the lens: what is in the crosshair has to be hit
+        IEnumerator Close()
+        {
+            Loadout.SetGun(0, "rifle"); g.StartRun(true); yield return Wait(4); if (g.CheckState == "Scan") g.floor.CheckFloor(0); yield return Wait(2); foreach (var x in g.Enemies) x.Destroy(); g.Enemies.Clear(); int hit = 0, all = 0, side = 0, sideAll = 0; string bad = ""; var eye = new Vector3(0, 1.5f, 0); g.cam.transform.position = eye;
+            foreach (var t in new[] { TT.Walker, TT.Drone, TT.Wasp, TT.Brute }) foreach (float d in new[] { .35f, .6f, .9f, 1.3f, 2, 3.5f, 6 }) for (int a = 0; a < 360; a += 90)
+                    {
+                        var dir = Quaternion.Euler(0, a, 0) * Vector3.forward; var p = eye + dir * d; p.y = t.fly ? 1.4f : 0; var e = g.CoopPuppet(t, p, a + 180); if (e == null) continue; for (int i = 0; i < 12; i++) e.TickPuppet(.05f, eye, 0, g); yield return null; all++; var ray = new Ray(eye, (e.AimPoint - eye).normalized); if (e.RayHit(ray, .015f, .002f, out _, out _)) hit++; else bad += " " + t.id + "@" + d;
+                        // past the shoulder by a hand's width or more: a miss
+                        sideAll++; var off = Vector3.Cross(Vector3.up, dir) * (e.Half + .9f); if (!e.RayHit(new Ray(eye + off, dir), .015f, .002f, out _, out _)) side++; e.Destroy(); g.Enemies.Remove(e);
+                    }
+            Say("shots at robots: " + hit + " / " + all + " hit, beside them " + side + " / " + sideAll + " missed" + (bad.Length > 0 ? ", NOT HIT:" + bad : "")); if (hit < all || side < sideAll) ok = false; g.ToMenu(); yield return Wait(4);
+        }
+
         IEnumerator Mission(int m)
         {
             g.ToMenu(); yield return Wait(3); g.Hud.Show("story"); yield return Wait(8); if (m == 0) Shot("play_story");
-            g.Weapon.Select((m * 5 + 4) % 12, true); g.cam.transform.SetPositionAndRotation(new Vector3(0, 1.5f, 0), Quaternion.identity); yaw = pitch = 0; g.StartStory(m); yield return Wait(4); if (m == 0) Shot("play_scan"); g.floor.CheckFloor(0); yield return null;
+            Loadout.SetGun(0, g.Weapon.IdOf((m * 5 + 4) % 12)); g.cam.transform.SetPositionAndRotation(new Vector3(0, 1.5f, 0), Quaternion.identity); yaw = pitch = 0; g.StartStory(m); yield return Wait(4); if (m == 0) Shot("play_scan"); g.floor.CheckFloor(0); yield return null;
             string gun = g.Weapon.NameOf(g.Weapon.Cur); float t = 0; int pics = 0, reloads = 0; bool was = false, man = false, boss = false; float low = 999;
             while (t < 420 && g.CheckState == "Play")
             {
@@ -85,8 +105,8 @@ namespace TorchTag
         }
         IEnumerator Survival()
         {
-            g.ToMenu(); yield return Wait(3); g.Weapon.Select(4, true); g.cam.transform.SetPositionAndRotation(new Vector3(0, 1.5f, 0), Quaternion.identity); cheat = true; g.StartRun(false); yield return Wait(4); if (g.CheckState == "Scan") g.floor.CheckFloor(0); yield return Wait(2); float t = 0; bool pic = false, paused = false;
-            while (t < 150 && g.CheckState == "Play") { Play(); yield return null; t += Time.deltaTime; if (!pic && t > 25 && Near() != null) { pic = true; Shot("play_wave"); } if (!paused && t > 30) { paused = true; g.Pause(true); yield return Wait(5); Say("pause: " + g.CheckState); Shot("play_pause"); g.Pause(false); yield return Wait(2); } }
+            g.ToMenu(); yield return Wait(3); Loadout.SetGun(0, "rifle"); g.cam.transform.SetPositionAndRotation(new Vector3(0, 1.5f, 0), Quaternion.identity); cheat = true; g.StartRun(false); yield return Wait(4); if (g.CheckState == "Scan") g.floor.CheckFloor(0); yield return Wait(2); float t = 0; bool pic = false, paused = false;
+            while (t < 150 && g.CheckState == "Play") { Play(); yield return null; t += Time.deltaTime; if (!pic && t > 25 && Near() != null) { pic = true; Shot("play_wave"); } if (!paused && t > 30) { paused = true; g.Pause(true); yield return Wait(5); Say("pause: " + g.CheckState); Shot("play_pause"); g.Pause(false); yield return Wait(2); int s0 = g.Weapon.Slot; g.Weapon.Take(1 - s0); yield return Wait(20); Shot("play_slot2"); if (g.Weapon.Slot == s0) { Say("GUN DID NOT CHANGE"); ok = false; } } }
             Say("survival: " + g.CheckState + " after " + t.ToString("0") + " s, score " + g.Score); for (int i = 0; i < 40 && g.CheckState == "Play"; i++) { g.DamagePlayer(20, g.cam.transform.position + Vector3.left * 3); yield return Wait(3); } yield return Wait(20); Say("after the last hit: " + g.CheckState); Shot("play_over"); if (g.CheckState != "Over") ok = false;
             g.StartRun(true); yield return Wait(4); if (g.CheckState == "Scan") g.floor.CheckFloor(0); yield return Wait(2); t = 0; while (t < 120 && g.CheckState == "Play") { Play(); yield return null; t += Time.deltaTime; } Say("training: " + g.CheckState + " after " + t.ToString("0") + " s");
         }

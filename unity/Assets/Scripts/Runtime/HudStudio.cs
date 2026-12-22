@@ -11,7 +11,7 @@ namespace TorchTag
         void BuildStudio(Transform menuT)
         {
             studioRow = new GameObject("studio", typeof(RectTransform)); studioRow.transform.SetParent(menuT, false);
-            var r = studioRow.GetComponent<RectTransform>(); r.anchorMin = r.anchorMax = new Vector2(0, .5f); r.anchoredPosition = new Vector2(300, -354); r.sizeDelta = new Vector2(480, 84);
+            var r = studioRow.GetComponent<RectTransform>(); r.anchorMin = r.anchorMax = new Vector2(0, .5f); r.anchoredPosition = new Vector2(300, -240); r.sizeDelta = new Vector2(480, 84);
             var c = new Vector2(.5f, .5f);
             newTxt = Btn(studioRow.transform, "GUN STUDIO", c, Vector2.zero, new Vector2(480, 84), () => g.MyGuns.Open(), true); newTxt.fontSize = 32;
             newGun = newTxt.transform.parent.GetComponent<RectTransform>();
@@ -25,13 +25,12 @@ namespace TorchTag
         {
             // two taps, so a gun is never lost by accident
             if (Time.unscaledTime > delSure) { delSure = Time.unscaledTime + 3; delTxt.text = "SURE?"; Sfx.I.Play("tap", .8f); return; }
-            delSure = 0; g.MyGuns.Delete(g.Weapon.IdOf(g.Weapon.Cur)); Sfx.I.Play("dryfire", .8f); RefreshMenu();
+            delSure = 0; g.MyGuns.Delete(g.Weapon.IdOf(g.Weapon.Cur)); Sfx.I.Play("dryfire", .8f); tilesFor = -1; RefreshArmory();
         }
         void RefreshStudio()
         {
             if (!studioRow || g.Weapon == null) return;
             bool mine = g.Weapon.Count > 0 && g.Weapon.Mine(g.Weapon.Cur);
-            studioRow.SetActive(!(skinStrip && skinStrip.activeSelf));
             editGun.SetActive(mine); delGun.SetActive(mine); delTxt.text = "DELETE"; delSure = 0;
             newTxt.text = mine ? "+ NEW" : "GUN STUDIO"; newTxt.fontSize = mine ? 28 : 32;
             newGun.sizeDelta = new Vector2(mine ? 160 : 480, 84); newGun.anchoredPosition = new Vector2(mine ? -150 : 0, 0);

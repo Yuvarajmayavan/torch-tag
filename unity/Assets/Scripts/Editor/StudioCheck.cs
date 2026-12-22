@@ -54,7 +54,7 @@ namespace TorchTag.EditorTools
                     for (int i = 0; i < w.Count; i++) if (w.IdOf(i) == id) { Shot(game, w, i, 0, Path.Combine(to, id + "_hip.png")); Shot(game, w, i, 1, Path.Combine(to, id + "_aim.png")); Shot(game, w, i, -1, Path.Combine(to, id + "_side.png")); }
                 foreach (var i in new[] { 4, 0, 8, 10, 7, w.Count - 1 }) foreach (var r in new[] { .08f, .2f, .5f, .61f, .69f, .83f }) if (i < w.Count) { w.CheckReload(i, r, r != .2f); Snap(game, Path.Combine(to, "reload_" + i + "_" + Mathf.RoundToInt(r * 100) + ".png"), 1066, 480, ViewSync.GunFov); }
                 w.CheckIdle(0, 5); Things(game, Path.Combine(to, "room.png"));
-                foreach (var i in new[] { 0, 4, 8, w.Count - 1 }) if (i < w.Count) Home(game, w, i, Path.Combine(to, "home_" + i + ".png"));
+                People(game, w, to);
                 Screens(game, w, to);
             }
             Debug.Log("[StudioCheck] ok, " + cards.Length + " guns, pictures " + draw);
@@ -85,20 +85,22 @@ namespace TorchTag.EditorTools
                 if (cv == null) { cv = g.Hud.CheckCanvas; cv.renderMode = RenderMode.ScreenSpaceCamera; cv.worldCamera = ui; cv.planeDistance = 10; }
                 if (home || name == "scan") foreach (var cg in cv.GetComponentsInChildren<CanvasGroup>()) { cg.alpha = 1; cg.transform.localScale = Vector3.one; }
                 TT.SetLayer(cv.gameObject, 5); var sc = cv.GetComponent<UnityEngine.UI.CanvasScaler>(); sc.enabled = false; sc.enabled = true; cv.scaleFactor = Mathf.Min(W / 2240f, H / 1080f); Canvas.ForceUpdateCanvases();
-                var vc = g.viewCam; vc.targetTexture = rt; vc.nearClipPlane = .01f; if (home) { g.CheckHome(true, W / (float)H); w.CheckHome(4); w.CheckHide(g.Hud.CoversGun); } else { g.CheckHome(false, 1); vc.clearFlags = CameraClearFlags.SolidColor; vc.backgroundColor = new Color(.42f, .45f, .47f); vc.projectionMatrix = Matrix4x4.Perspective(ViewSync.GunFov, W / (float)H, .01f, 4); }
+                var vc = g.viewCam; vc.targetTexture = rt; vc.nearClipPlane = .01f; if (home) { g.CheckHome(true, W / (float)H, g.checkView); w.CheckHome(4); w.CheckHide(g.Hud.CoversGun); } else { g.CheckHome(false, 1); vc.clearFlags = CameraClearFlags.SolidColor; vc.backgroundColor = new Color(.42f, .45f, .47f); vc.projectionMatrix = Matrix4x4.Perspective(ViewSync.GunFov, W / (float)H, .01f, 4); }
                 vc.Render(); vc.targetTexture = null; vc.ResetProjectionMatrix(); if (home) w.CheckHomeEnd(); ui.Render(); Save(rt, Path.Combine(to, "ui_" + name + ".png"));
             });
             UnityEngine.Object.DestroyImmediate(ui.gameObject);
         }
-        static void Home(Game g, Weapon w, int i, string file)
+        // the people: everybody alone and close up, a test face on three of them, the whole crew in the lobby, a talking mouth
+        static void People(Game g, Weapon w, string to)
         {
-            const int W = 1600, H = 720;
-            var cam = g.viewCam; var rt = new RenderTexture(W, H, 24) { antiAliasing = 4 }; cam.targetTexture = rt; cam.nearClipPlane = .01f;
-            g.CheckHome(true, W / (float)H); w.CheckHome(i); cam.Render();
-            RenderTexture.active = rt; var t = new Texture2D(W, H, TextureFormat.RGB24, false); t.ReadPixels(new Rect(0, 0, W, H), 0, 0); t.Apply();
-            File.WriteAllBytes(file, t.EncodeToPNG());
-            RenderTexture.active = null; cam.targetTexture = null; w.CheckHomeEnd(); g.CheckHome(false, 1);
-            UnityEngine.Object.DestroyImmediate(rt); UnityEngine.Object.DestroyImmediate(t);
+            const int W = 1600, H = 720; w.SetPreview(true); w.CheckHide(true); FacePic face = null; var fp = Path.GetFullPath(Path.Combine(Application.dataPath, "../../tools/studiocheck/face.rwf")); if (File.Exists(fp)) { face = FacePic.From(File.ReadAllBytes(fp)); Debug.Log("[StudioCheck] test face, skin " + face.skin); } g.CheckHome(true, W / (float)H);
+            void Pic(string name, StageView v, bool talk = false) { var cam = g.viewCam; var rt = new RenderTexture(W, H, 24) { antiAliasing = 4 }; cam.targetTexture = rt; cam.nearClipPlane = .01f; g.CheckHome(true, W / (float)H, v); if (talk) g.Stage.Me.CheckTalk(.8f); cam.Render(); Save(rt, Path.Combine(to, name + ".png")); cam.targetTexture = null; UnityEngine.Object.DestroyImmediate(rt); }
+            var guns = new[] { "rifle", "smg", "spectre", "sniper", "lmg", "pistol", "goliath" }; Stage.Person Who(int i, bool me, FacePic f) => new Stage.Person { key = "p" + i, me = me, name = FighterData.Names[i], fighter = FighterData.Ids[i], gun = guns[i], face = f, ready = true };
+            for (int i = 0; i < 7; i++) { g.Stage.People(new System.Collections.Generic.List<Stage.Person> { Who(i, true, null) }); Pic("people_" + FighterData.Ids[i], StageView.Home); Pic("people_" + FighterData.Ids[i] + "_face", StageView.Face, i == 1); }
+            if (face != null) foreach (var i in new[] { 0, 1, 5 }) { g.Stage.People(new System.Collections.Generic.List<Stage.Person> { Who(i, true, face) }); Pic("face_" + FighterData.Ids[i], StageView.Face); Pic("face_" + FighterData.Ids[i] + "_hero", StageView.Hero); }
+            { g.Stage.People(new System.Collections.Generic.List<Stage.Person> { Who(0, true, face) }); g.Stage.Me.CheckAt("dance1", 3); Pic("people_dance", StageView.Home); }
+            var all = new System.Collections.Generic.List<Stage.Person>(); for (int i = 0; i < 5; i++) all.Add(Who(i, i == 0, i == 1 ? face : null)); g.Stage.People(all); Pic("people_squad", StageView.Squad); Pic("people_squad_left", StageView.SquadLeft);
+            var pt = Portraits.Get("kabir", null) as RenderTexture; if (pt) Save(pt, Path.Combine(to, "portrait.png")); g.Stage.Solo(); w.CheckHide(false); w.CheckHomeEnd(); g.CheckHome(false, 1);
         }
 
         static void Shot(Game g, Weapon w, int i, int how, string file)

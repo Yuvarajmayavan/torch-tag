@@ -211,7 +211,7 @@ namespace TorchTag
                     var p = e.Pos;
                     w.Write(e.netId); w.Write((byte)TT.RobotIndex(e.T));
                     w.Write(p.x); w.Write(p.y); w.Write(p.z); w.Write(e.root.transform.eulerAngles.y);
-                    w.Write(e.shield != null);
+                    w.Write(e.shield != null); w.Write((byte)Mathf.CeilToInt(e.Health * 255));
                 }
             });
         }
@@ -220,18 +220,25 @@ namespace TorchTag
             mp.SendAllMsg(Wire.Make(Msg.Bolt, w => { w.Write(from.x); w.Write(from.y); w.Write(from.z); w.Write(at.x); w.Write(at.y); w.Write(at.z); w.Write(speed); w.Write(big); }));
         }
 
+        // two of you on the same robot: it takes a quarter more from both, for as long as you both keep hitting it
+        public const float Focus = 1.25f;
+        public void Struck(Enemy e, byte who) { e.struck[who] = Time.unscaledTime; e.barT = 3; }
+        public int Hitters(Enemy e) { int n = 0; float now = Time.unscaledTime; foreach (var t in e.struck.Values) if (now - t < 1.6f) n++; return n; }
+        public float Together(Enemy e, byte who = 255) { if (who == 255) who = mp.myId; float now = Time.unscaledTime; foreach (var kv in e.struck) if (kv.Key != who && now - kv.Value < 1.6f) return Focus; return 1; }
+        public Enemy ById(ushort id) { Enemy e; return byId.TryGetValue(id, out e) ? e : null; }
+
         // host: a friend's shot hit a robot
         public void HostHit(byte from, BinaryReader r)
         {
             ushort id = r.ReadUInt16(); sbyte zone = r.ReadSByte(); float dmg = Mathf.Clamp(r.ReadSingle(), 0, 300);
             Enemy e; if (!byId.TryGetValue(id, out e) || !e.alive) return;
             e.lastHitBy = from; e.lastWeak = zone == (sbyte)Zone.Weak;
-            e.Damage(dmg, (Zone)zone, e.Pos + Vector3.up * e.Top * .5f, g);
+            dmg *= Together(e, from); Struck(e, from); e.Damage(dmg, (Zone)zone, e.Pos + Vector3.up * e.Top * .5f, g);
         }
         // this phone (not the host) hit a puppet: tell the host
         public void LocalHit(Enemy e, Zone zone, float dmg)
         {
-            var id = e.netId;
+            var id = e.netId; Struck(e, mp.myId);
             mp.SendToHost(Wire.Make(Msg.RobotHit, w => { w.Write(id); w.Write((sbyte)zone); w.Write(dmg); }));
         }
 
@@ -252,7 +259,7 @@ namespace TorchTag
             for (int i = 0; i < n; i++)
             {
                 ushort id = r.ReadUInt16(); int ti = r.ReadByte();
-                var p = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()); float yaw = r.ReadSingle(); bool sh = r.ReadBoolean();
+                var p = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()); float yaw = r.ReadSingle(); bool sh = r.ReadBoolean(); float hp = r.ReadByte() / 255f;
                 var lp = mp.ToLocal(p); float ly = (qi * Quaternion.Euler(0, yaw, 0)).eulerAngles.y;
                 Enemy e;
                 if (!byId.TryGetValue(id, out e))
@@ -261,7 +268,7 @@ namespace TorchTag
                     if (e == null) continue;
                     e.netId = id; byId[id] = e;
                 }
-                e.SetNet(lp, ly); e.SyncShield(sh, g);
+                e.SetNet(lp, ly); e.SyncShield(sh, g); e.netHp = hp;
                 seenAt[id] = now;
             }
         }

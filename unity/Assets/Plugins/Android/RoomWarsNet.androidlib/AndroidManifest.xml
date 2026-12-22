@@ -16,5 +16,8 @@
         <activity android:name="com.yuvaraj.roomwars.StudioActivity" android:exported="false" android:hardwareAccelerated="true"
             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" android:screenOrientation="sensorLandscape" android:windowSoftInputMode="adjustPan"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection" />
+        <!-- choosing a photo for a character's face (PickActivity.java) -->
+        <activity android:name="com.yuvaraj.roomwars.PickActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar.Fullscreen"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection" />
     </application>
 </manifest>

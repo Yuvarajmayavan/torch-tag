@@ -36,6 +36,8 @@ namespace TorchTag.Net
         RobotDead = 17, // host -> all (co-op): robot id, killer, weak spot
         Ping = 18,      // client -> host: my clock (answered at once on the network thread)
         Pong = 19,      // host -> client: your clock back, host clock
+        Face = 20,      // client -> host -> all: whose, and the small photo with its points (FacePic)
+        Follow = 21,    // anyone (co-op): which robot I am aiming at (0 = none)
     }
 
     // one steady clock per phone, precise to microseconds and readable from any thread
@@ -127,7 +129,7 @@ namespace TorchTag.Net
 
     public class Player
     {
-        public byte id; public string name = ""; public byte team; public short kills, deaths; public float hp = 130; public bool alive = true, aligned;
+        public byte id; public string name = ""; public byte team; public short kills, deaths; public float hp = 130; public bool alive = true, aligned; public string fighter = "seven", gun = "rifle"; public byte skin, level = 1; public int aim;
     }
 
     // one received message: type + payload reader + who sent it (host side: the connection id)
@@ -141,7 +143,7 @@ namespace TorchTag.Net
     {
         public const int TcpPort = 47778, UdpPort = 47777;
         public const string Tag = "TTAG1";
-        public const byte Version = 2;               // phones must match (2 = 0.6.23: timed poses over UDP)
+        public const byte Version = 3;               // phones must match (2 = 0.6.23: timed poses over UDP, 3 = 0.8: fighters, faces, marked robots)
 
         public static byte[] Make(Msg t, Action<BinaryWriter> body)
         {

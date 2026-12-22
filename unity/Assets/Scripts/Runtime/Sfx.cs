@@ -14,7 +14,7 @@ namespace TorchTag
         AudioSource musA, musB;
         string musNow = "";
         float musFade = 1;
-        public float sfxVol = 1, musVol = .55f;
+        public float sfxVol = 1, musVol = .55f, voiVol = 1; public float talk;          // talk: 1 while somebody speaks
         public bool musicOn = true, soundOn = true;
 
         void Awake()
@@ -38,7 +38,7 @@ namespace TorchTag
             musA = gameObject.AddComponent<AudioSource>(); musB = gameObject.AddComponent<AudioSource>();
             foreach (var m in new[] { musA, musB }) { m.loop = true; m.playOnAwake = false; m.volume = 0; m.priority = 0; }
             soundOn = PlayerPrefs.GetInt("tt-sound", 1) == 1; musicOn = PlayerPrefs.GetInt("tt-music", 1) == 1;
-            sfxVol = Settings.SoundVol; musVol = Settings.MusicVol;
+            sfxVol = Settings.SoundVol; musVol = Settings.MusicVol; voiVol = Settings.VoiceVol; gameObject.AddComponent<Voice>();
         }
 
         public bool Has(string n) => clips.ContainsKey(n);
@@ -50,7 +50,7 @@ namespace TorchTag
             s.pitch = pitch; s.PlayOneShot(c, vol * sfxVol);
         }
         // a shot: one of four takes, and the room's answer. Only one answer rings at a time (the newest), so full auto stays clear
-        AudioSource tailA, tailB; int lastTake; float duck;
+        AudioSource tailA, tailB; int lastTake; float duck, talkK;
         public void Gun(string snd, bool quiet)
         {
             int k = Random.Range(1, 5); if (k == lastTake) k = k % 4 + 1; lastTake = k;
@@ -109,7 +109,7 @@ namespace TorchTag
             if (tailB && tailB.isPlaying) { tailB.volume = Mathf.MoveTowards(tailB.volume, 0, Time.unscaledDeltaTime * 5); if (tailB.volume <= 0) tailB.Stop(); }
             // the music steps back while you shoot
             duck = Mathf.MoveTowards(duck, 0, Time.unscaledDeltaTime * .9f);
-            if (musFade >= 1 && musA && musicOn) musA.volume = musVol * (1 - .45f * Mathf.Clamp01(duck));
+            if (musFade >= 1 && musA && musicOn) { talkK = Mathf.MoveTowards(talkK, talk, Time.unscaledDeltaTime * 3); musA.volume = musVol * (1 - .45f * Mathf.Clamp01(duck)) * (1 - .55f * talkK); }
             if (musFade < 1)
             {
                 musFade = Mathf.Min(1, musFade + Time.unscaledDeltaTime / 1.6f);

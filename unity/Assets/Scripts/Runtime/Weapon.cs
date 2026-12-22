@@ -207,14 +207,18 @@ namespace TorchTag
         public void CheckFire(int i) { CheckIdle(i, 9); FlashOn(G); Pose(G, .0001f); }
         public void CheckIdle(int i, int ammo) { Select(i, true); foreach (var x in guns) x.arms?.Show(true); G.ammo = ammo; reloadT = 0; swapT = 0; Aim = 0; jolt = 0; Pose(G, .0001f); }
         // gun i as on the home screen, turned sideways (its widest)
-        public void CheckHome(int i) { Select(i, true); SetPreview(true); G.holder.localPosition = new Vector3(0, -.012f, PreviewDist(G)); G.holder.localRotation = Quaternion.Euler(6, -90, 0); G.pivot.localPosition = new Vector3(0, 0, -G.m.muzzle.z * .5f); if (pvLight == null) MakePreviewLights(); pvLight.SetActive(true); }
+        public void CheckHome(int i) { Select(i, true); SetPreview(true); G.holder.localPosition = new Vector3(0, .055f, PreviewDist(G)); G.holder.localRotation = Quaternion.Euler(6, -90, 0); G.pivot.localPosition = new Vector3(0, 0, -G.m.muzzle.z * .5f); if (pvLight == null) MakePreviewLights(); pvLight.SetActive(true); }
+        // how far (metres) any moving part of gun i is from where it belongs on its gun
+        public float CheckParts(int i) { var x = guns[i]; float m = 0; if (x.slide) m = Mathf.Max(m, (x.slide.position - x.pivot.TransformPoint(x.slide0)).magnitude); if (x.pump) m = Mathf.Max(m, (x.pump.position - x.pivot.TransformPoint(x.pump0)).magnitude); if (x.mag) m = Mathf.Max(m, (x.mag.position - x.pivot.TransformPoint(x.mag0)).magnitude); return m; }
+        public Vector3 CheckMag(int i) => guns[i].mag ? guns[i].model.InverseTransformPoint(guns[i].mag.position) : Vector3.zero;
+        public int CheckShoot(Ray ray) { return Hit(ray, G.s, ray.origin, true); }
         public void CheckHide(bool hide) { G.pivot.gameObject.SetActive(!hide); }
         public void CheckHomeEnd() { SetPreview(false); if (pvLight) pvLight.SetActive(false); G.pivot.localPosition = Vector3.zero; }
         public string CheckInfo(int i) { var x = guns[i]; return x.s.name + " (" + x.s.type + ") mag " + x.s.mag + " dmg " + x.s.damage.ToString("0.#") + " muzzle " + x.m.muzzle.ToString("F3") + " box " + BoundsIn(x.model, x.holder).size.ToString("F3") + " magazine " + (x.mag ? "moves" : "fixed") + ", " + x.model.GetComponentsInChildren<Renderer>(false).Length + " pieces"; }
 #endif
         public void SelectId(string id, bool instant) { int i = IndexOf(id); if (i >= 0) Select(i, instant); }
         // the last gun is remembered by name: the player's own guns load a moment after the built-in ones
-        public void SaveChoice() { if (guns.Count == 0) return; PlayerPrefs.SetString("rw-gun-id", G.s.id); PlayerPrefs.SetInt("tt-gun", Cur); PlayerPrefs.Save(); }
+        public void SaveChoice() { if (guns.Count == 0) return; Loadout.SetGun(0, G.s.id); }
 
         // 0.6: every part of a Quaternius gun gets the Room Wars gun paint (studio reflections, rim light, grain) and
         // can take a skin. Colours in the files are linear; this project renders in gamma, so they are converted.
@@ -398,7 +402,15 @@ namespace TorchTag
             return null;
         }
 
-        public int Count => guns.Count;
+        public int Count => guns.Count; public bool Has(string id) => IndexOf(id) >= 0; public int At(string id) => IndexOf(id);
+        // a copy of a gun for a person's hands (home screen, lobby), in the paint of its owner
+        public HeldGun Copy(string id, int skin)
+        {
+            int at = IndexOf(id); if (at < 0) return null; var x = guns[at]; Still(x); var go = new GameObject("held-" + id); var m = Instantiate(x.model.gameObject, go.transform, false); m.transform.localPosition = x.model.localPosition; m.transform.localRotation = x.model.localRotation; m.transform.localScale = x.model.localScale; m.SetActive(true);
+            if (skin != Skins.Of(id) && parts.TryGetValue(id, out var ps)) { var map = new Dictionary<Material, Material>(); foreach (var r in m.GetComponentsInChildren<Renderer>(true)) { var ms = r.sharedMaterials; for (int i = 0; i < ms.Length; i++) { if (!ms[i]) continue; if (!map.TryGetValue(ms[i], out var n)) { n = new Material(ms[i]); foreach (var p in ps) if (p.m == ms[i]) Skins.Apply(n, p.col, p.paint, skin); map[ms[i]] = n; } ms[i] = n; } r.sharedMaterials = ms; } }
+            var c = x.card; bool shotgun = x.s.cls == "shotgun" && !x.s.id.StartsWith("my:") || c.pose == "shotgun"; var h = new HeldGun { go = go, id = id, pistol = x.s.cls == "pistol", muzzle = x.m.muzzle.z }; h.grip = h.pistol ? new Vector3(0, -.045f, .006f) : shotgun ? new Vector3(0, -.06f, -.012f) : new Vector3(0, -.118f, .004f);
+            h.fore = h.pistol ? new Vector3(-.012f, -.062f, .016f) : new Vector3(0, shotgun ? -.052f : -.062f, c.pump.z > .1f ? c.pump.z - .01f : Mathf.Clamp(Mathf.Min(c.magFront + .1f, h.muzzle * .62f), .18f, .36f)); return h;
+        }
         public string NameOf(int i) => guns[(i % guns.Count + guns.Count) % guns.Count].s.name;
         public string TypeOf(int i) => guns[(i % guns.Count + guns.Count) % guns.Count].s.type;
 
@@ -412,7 +424,11 @@ namespace TorchTag
         }
         // put away while the floor is scanned, so nothing covers the view; comes back with the draw move
         public void Stow(bool on) { if (guns.Count == 0) return; if (on) G.holder.gameObject.SetActive(false); else Select(Cur, false); }
-        public void Next() { if (!preview && guns.Count > 1) Select(Cur + 1, false); }
+        // the two guns you carry (Loadout). Slot = the one in your hands
+        public int Slot { get; private set; }
+        public void Take(int slot, bool instant = false) { Loadout.Check(this); slot = Mathf.Clamp(slot, 0, 1); int i = IndexOf(Loadout.Gun(slot)); if (i < 0) return; Slot = slot; Select(i, instant); }
+        public void Next() { if (!preview) Take(1 - Slot); }
+        public WeaponStats StatsIn(int slot, out int ammo, out string id) { ammo = 0; id = Loadout.Gun(slot); int i = IndexOf(id); if (i < 0) return null; ammo = guns[i].ammo; return guns[i].s; }
         public void RefillAll() { foreach (var gun in guns) gun.ammo = gun.s.mag; reloadT = 0; }
 
         public void Reload()
@@ -447,20 +463,22 @@ namespace TorchTag
         // every moving part back where it belongs
         void Still(Gun gun)
         {
-            if (gun.slide) gun.slide.position = gun.holder.TransformPoint(gun.slide0);
-            if (gun.pump) gun.pump.position = gun.holder.TransformPoint(gun.pump0);
-            if (gun.mag) { gun.mag.gameObject.SetActive(true); gun.mag.SetPositionAndRotation(gun.holder.TransformPoint(gun.mag0), gun.holder.rotation * gun.magR0); }
+            if (gun.slide) gun.slide.position = gun.pivot.TransformPoint(gun.slide0);           // the pivot, not the holder: on the home screen the gun turns around its middle
+            if (gun.pump) gun.pump.position = gun.pivot.TransformPoint(gun.pump0);
+            if (gun.mag) { gun.mag.gameObject.SetActive(true); gun.mag.SetPositionAndRotation(gun.pivot.TransformPoint(gun.mag0), gun.pivot.rotation * gun.magR0); }
         }
 
         public void SetPreview(bool on)
         {
-            preview = on;
+            preview = on; if (!on) foreach (var x in guns) x.pivot.localPosition = Vector3.zero;
             if (pvLight) pvLight.SetActive(on);
             if (guns.Count == 0) return;
             G.holder.gameObject.SetActive(true);
             foreach (var gun in guns) { gun.hands?.Show(!on); gun.arms?.Show(!on); if (!on) gun.pivot.gameObject.SetActive(true); gun.flashR.enabled = false; if (gun.jetR) gun.jetR.enabled = false; if (gun.light) gun.light.enabled = false; }        // the menu shows the bare gun
             if (on) { pvAuto = 1; }
         }
+        public string BaseOf(int i) => guns[(i % guns.Count + guns.Count) % guns.Count].s.Base;
+        public void PreviewTo(int i) { Picked = true; Select(i, true); Sfx.I.Play("draw", .6f); SetPreview(true); }
         public void PreviewStep(int d) { Picked = true; Select(Cur + d, true); Sfx.I.Play("draw", .6f); SetPreview(true); }
         public string StatsOf(int i, out float dmg, out float rate, out float mag, out float range)
         {
@@ -500,7 +518,7 @@ namespace TorchTag
             if (!dragging) { pvAuto = Mathf.MoveTowards(pvAuto, 1, dt * .6f); pvYaw += dt * 14 * pvAuto; }
             pvPitch = Mathf.Lerp(pvPitch, 6, dt * 3);
             var gun = G; { bool show = !(g.Hud && g.Hud.CoversGun); if (gun.pivot.gameObject.activeSelf != show) gun.pivot.gameObject.SetActive(show); }      // no gun behind the campaign map and the results
-            gun.holder.localPosition = Vector3.Lerp(gun.holder.localPosition, new Vector3(0, -.012f, PreviewDist(gun)), Mathf.Min(1, dt * 6));
+            gun.holder.localPosition = Vector3.Lerp(gun.holder.localPosition, new Vector3(0, .055f, PreviewDist(gun)), Mathf.Min(1, dt * 6));
             gun.holder.localRotation = Quaternion.Slerp(gun.holder.localRotation, Quaternion.Euler(pvPitch, pvYaw, 0), Mathf.Min(1, dt * 8));
             gun.pivot.localPosition = new Vector3(0, 0, -gun.m.muzzle.z * .5f);     // spin around the middle of the gun
             if (pvLight == null) MakePreviewLights();
@@ -551,11 +569,14 @@ namespace TorchTag
         }
         public void ClearInput() { fireFinger = aimFinger = -1; buttonFire = buttonAim = false; Firing = false; }
 
+        // the robot under the crosshair (its crosshair turns red, and friends see your name on it)
+        public Enemy AimRobot { get; private set; }
+        void FindAim() { AimRobot = null; float best = 60; var ray = CenterRay; foreach (var x in g.Enemies) if (x.RayHit(ray, .05f, .008f, out float d, out _) && d < best) { best = d; AimRobot = x; } }
         // called by Game every frame while playing
         public void Tick(float dt, bool canShoot)
         {
             if (guns.Count == 0 || preview) return;
-            var gun = G; var s = gun.s;
+            var gun = G; var s = gun.s; FindAim();
             ReadInput(out bool fire, out bool aim);
             if (!canShoot) { fire = false; }
             Firing = fire;
@@ -616,7 +637,7 @@ namespace TorchTag
             FlashOn(gun);
 
             Vector3 muzzleW = MuzzleWorld(gun);
-            Physics.SyncTransforms();                          // robots moved this frame: test against where they are now, not up to 20 ms ago
+            Physics.SyncTransforms();                          // gates and drinks moved this frame: test against where they are now
             // shooting at real people is hard enough: single bullets fly straighter in player-against-player games
             float tight = g.Mp && g.Mp.Active && !g.Mp.IsCoop && s.pellets <= 1 ? .45f : 1;
             var mid = CenterRay; var right = cam.transform.right; var up = cam.transform.up;
@@ -681,63 +702,34 @@ namespace TorchTag
                 return pz == Zone.Weak ? 2 : 1;
             }
             if (pvp) g.Mp.Missed(ray, s.damage);
+            // robots: tested against the shape of their own body, from any distance, even when they stand right in front of the lens
+            Enemy e = null; float ed = 1e9f; var ez = Zone.Body; foreach (var x in g.Enemies) if (x.RayHit(ray, .015f, .002f, out float d0, out var z0) && d0 < ed) { ed = d0; e = x; ez = z0; }
             // gentle aim help: a near miss that passes very close to a robot still counts
-            if (!got || !hit.collider.GetComponent<HitBox>())
-            {
-                if (Settings.AimAssist && Physics.SphereCast(ray, .09f, out var h2, 45, mask, QueryTriggerInteraction.Ignore) && h2.collider.GetComponent<HitBox>())
-                { hit = h2; got = true; }
-            }
-            // something of the game was hit, or a real person, or the real room: whichever is nearest
-            var solid = got ? hit.collider.GetComponent<HitBox>() : null; bool game = got && (hit.collider.GetComponent<EnergyDrink>() || hit.collider.GetComponent<Target>() || (solid && solid.enemy != null && solid.enemy.alive));
-            if (g.People.Working && g.People.Playing && g.People.Hit(ray, g.People.Clock.T, Settings.AimAssist ? .03f : .01f, game ? hit.distance : 14, out var man, out var mz, out float md) && !(g.floor && g.floor.Surface(ray, out var cover) && cover.d < md - .65f))
+            if (e == null && Settings.AimAssist) foreach (var x in g.Enemies) if (x.RayHit(ray, .06f, .011f, out float d0, out var z0) && d0 < ed) { ed = d0; e = x; ez = z0 == Zone.Weak ? Zone.Body : z0; }
+            if (!got && e == null && Settings.AimAssist && Physics.SphereCast(ray, .09f, out var h2, 45, mask, QueryTriggerInteraction.Ignore)) { hit = h2; got = true; }
+            if (got && hit.distance < ed) e = null; else if (e != null) got = false;
+            // something of the game was hit, or a real person, or the real room: whichever is nearest. A robot you can see always counts
+            float gd = e != null ? ed : got ? hit.distance : 14; if (g.People.Working && g.People.Playing && g.People.Hit(ray, g.People.Clock.T, Settings.AimAssist ? .03f : .01f, e != null ? Mathf.Max(0, gd - .8f) : gd, out var man, out var mz, out float md) && !(g.floor && g.floor.Surface(ray, out var cover) && cover.d < md - .65f))
             {
                 var mp = ray.origin + ray.direction * md; if (tracer) Trace(muzzleW, mp, s); ManHit(man, mz, s.damage, mp); return -1;
             }
-            if (!game) { Room(ray, s, tracer, muzzleW, true); return 0; }
-            Vector3 end = hit.point; if (tracer) Trace(muzzleW, end, s);
-
-            var drink = hit.collider.GetComponent<EnergyDrink>();
-            if (drink) { drink.Collect(); return 1; }
-            var tgt = hit.collider.GetComponent<Target>(); if (tgt) return tgt.Shot(s.damage, hit.point, hit.normal, ray, g);
-            var hb = hit.collider.GetComponent<HitBox>();
-            // a real wall or door in the way stops the shot: it marks the wall instead
-            if (hb && hb.enemy != null && hb.enemy.alive && g.floor && g.floor.Blocked(ray, hit.distance, out _)) { Room(ray, s, false, muzzleW, false); return 0; }
-            if (hb && hb.enemy != null && hb.enemy.alive)
-            {
-                var e = hb.enemy;
-                // co-op: puppets tell the host; the host remembers who hit last (for the kill credit)
-                if (e.puppet) g.Coop.LocalHit(e, hb.zone, s.damage);
-                else if (g.Coop.On) { e.lastHitBy = g.Mp.myId; e.lastWeak = hb.zone == Zone.Weak; }
-                if (hb.zone == Zone.Shield)
-                {
-                    g.Hud.DamageNumber(hit.point, s.damage, false, true);
-                    Fx.I.Sparks(hit.point, hit.normal, 8, new Color(.45f, .8f, 1f), 3, .04f);
-                    Fx.I.Flash(hit.point, .05f, .35f, new Color(.4f, .8f, 1f), .12f);
-                    Sfx.I.PlayAt("shield", hit.point, .45f, 1.3f);
-                    e.Damage(s.damage, Zone.Shield, hit.point, g);
-                    return 1;
-                }
-                // exact spot on the posed body for the mark; falls back to the hit sphere
-                Vector3 p = hit.point, n = hit.normal;
-                if (e.RaySurface(ray, hit.distance + 2.5f, out var sp, out var sn)) { p = sp; n = sn; }
-                float size = s.cls == "shotgun" ? .07f : s.cls == "sniper" ? .14f : .1f;
-                Fx.I.AddMark(p, n, e.BoneNear(p), size * 2.1f * Mathf.Max(.8f, e.T.scale * .9f), MarkKind.Metal);
-                Fx.I.Sparks(p, n, hb.zone == Zone.Weak ? 14 : 8, hb.zone == Zone.Weak ? new Color(1, .75f, .3f) : new Color(1, .85f, .6f), 3.5f, .04f);
-                Fx.I.Flash(p, .04f, .22f, new Color(1, .7f, .35f), .07f);
-                Sfx.I.PlayAt("metal" + Random.Range(1, 4), p, .55f, Random.Range(.92f, 1.08f));
-                g.Hud.DamageNumber(p, s.damage * TT.ZoneMul(hb.zone), hb.zone == Zone.Weak);
-                bool wasAlive = e.alive;
-                e.Damage(s.damage, hb.zone, p, g);
-                if (wasAlive && !e.alive) { g.OnKill(e, hb.zone == Zone.Weak); return 3; }
-                return hb.zone == Zone.Weak ? 2 : 1;
-            }
-            return 0;
+            if (e == null && !got) { Room(ray, s, tracer, muzzleW, true); return 0; }
+            if (e == null) { if (tracer) Trace(muzzleW, hit.point, s); var drink = hit.collider.GetComponent<EnergyDrink>(); if (drink) { drink.Collect(); return 1; } var tgt = hit.collider.GetComponent<Target>(); return tgt ? tgt.Shot(s.damage, hit.point, hit.normal, ray, g) : 0; }
+            // a real wall or door clearly in front of it stops the shot: it marks the wall instead
+            if (g.floor && g.floor.Covered(ray, ed, out _)) { Room(ray, s, tracer, muzzleW, false); return 0; }
+            Vector3 p = ray.origin + ray.direction * ed, n = -ray.direction; bool exact = false; if (ez != Zone.Shield && e.RaySurface(ray, ed + 3, out var sp, out var sn)) { exact = true; p = sp; n = sn; } if (tracer) Trace(muzzleW, p, s, e);
+            // co-op: puppets tell the host; the host remembers who hit last (for the kill credit)
+            float dmg = s.damage * (g.Coop.On ? g.Coop.Together(e) : 1); if (e.puppet) g.Coop.LocalHit(e, ez, s.damage); else if (g.Coop.On) { e.lastHitBy = g.Mp.myId; e.lastWeak = ez == Zone.Weak; g.Coop.Struck(e, g.Mp.myId); }
+            if (ez == Zone.Shield) { g.Hud.DamageNumber(p, s.damage, false, true); Fx.I.Sparks(p, n, 8, new Color(.45f, .8f, 1f), 3, .04f); Fx.I.Flash(p, .05f, .35f, new Color(.4f, .8f, 1f), .12f); Sfx.I.PlayAt("shield", p, .45f, 1.3f); e.Damage(s.damage, Zone.Shield, p, g); return 1; }
+            float size = s.cls == "shotgun" ? .07f : s.cls == "sniper" ? .14f : .1f; if (exact) Fx.I.AddMark(p, n, e.BoneNear(p), size * 2.1f * Mathf.Max(.8f, e.T.scale * .9f), MarkKind.Metal);
+            Fx.I.Sparks(p, n, ez == Zone.Weak ? 14 : 8, ez == Zone.Weak ? new Color(1, .75f, .3f) : new Color(1, .85f, .6f), 3.5f, .04f); Fx.I.Flash(p, .04f, .22f, new Color(1, .7f, .35f), .07f); Sfx.I.PlayAt("metal" + Random.Range(1, 4), p, .55f, Random.Range(.92f, 1.08f));
+            g.Hud.DamageNumber(p, dmg * TT.ZoneMul(ez), ez == Zone.Weak); bool wasAlive = e.alive; e.Damage(dmg, ez, p, g); if (wasAlive && !e.alive) { g.OnKill(e, ez == Zone.Weak); return 3; } return ez == Zone.Weak ? 2 : 1;
         }
 
-        void Trace(Vector3 from, Vector3 to, WeaponStats s)
+        void Trace(Vector3 from, Vector3 to, WeaponStats s, Enemy at = null)
         {
             Fx.I.Tracer(from, to, new Color(1, .82f, .5f, .9f), s.cls == "sniper" ? .03f : .016f, s.cls == "sniper" ? .12f : .06f);
-            if (g.Mp && g.Mp.Active) g.Mp.LocalShot(from, to, TT.WeaponIndex(s.quiet ? "spectre" : s.Base));
+            if (g.Mp && g.Mp.Active) g.Mp.LocalShot(from, to, TT.WeaponIndex(s.quiet ? "spectre" : s.Base), at);
         }
 
         /* ---------- the real room ---------- */

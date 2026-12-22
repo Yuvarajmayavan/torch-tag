@@ -3,6 +3,8 @@
 //   finder   SSD MobileNet V2, trained on COCO (Apache 2.0, google-coral/test_data): boxes around people, TVs, sofas, cars...
 //   outline  MediaPipe BlazePose landmark model (Apache 2.0): for the person nearest the crosshair, the exact shape of the
 //            body, pixel by pixel, and where the head, shoulders and hips are
+// Once it has a person, the outline model stays on them by itself (each picture tells it where to look in the next one), so
+// it runs about twice as often; the finder only looks for new people now and then.
 // If anything about it fails, the game plays on without it.
 using System;
 using System.Runtime.InteropServices;
@@ -77,7 +79,9 @@ namespace TorchTag
         XRCpuImage.AsyncConversion conv; bool converting; float nextAt, startAt; volatile float ms; volatile string error;
         // the picture being looked at
         double picT; Vector3 picP; Quaternion picQ; float fx, fy, cx, cy, sq, x0;
-        readonly Seen[] ring = new Seen[12]; int rw;
+        readonly Seen[] ring = new Seen[24]; int rw;
+        // staying on one person: where they were, how fast they cross the view, and how big
+        bool follow, fGood; Vector3 fDir, fVel; float fSize, fNextS; double fT; float foundAt; volatile bool lostIt; public bool Following => follow;
 
         public void Init(ARCameraManager c) { cam = c; for (int i = 0; i < ring.Length; i++) ring[i] = new Seen { t = -99 }; }
 
@@ -93,7 +97,7 @@ namespace TorchTag
             th.Start();
         }
 
-        class Net1 : IDisposable
+        internal class Net1 : IDisposable
         {
             public IntPtr mem, m, o, it, inp;
             public Net1(byte[] d, int threads)
@@ -126,18 +130,26 @@ namespace TorchTag
                 {
                     go.WaitOne(); if (stop) break; if (step != 2) continue;
                     double a = Net.NetClock.Now;
+                    hasShape = false; bool look = !follow || shape == null; lostIt = false;
+                    for (int go2 = 0; go2 < 2; go2++)
+                    {
+                    if (look)
+                    {
                     Shrink();
                     if (Lite.TfLiteTensorCopyFromBuffer(find.inp, small, (UIntPtr)(uint)small.Length) != 0 || Lite.TfLiteInterpreterInvoke(find.it) != 0) throw new Exception("run");
                     // outputs: 0 scores, 1 boxes (top, left, bottom, right; 0..1), 2 count, 3 classes (0 = person)
                     find.Out(0, scores); find.Out(1, boxes); find.Out(3, classes);
-                    hasShape = false;
-                    if (shape != null && Pick())
+                    }
+                    else { for (int i = 1; i < 20; i++) scores[i] = 0; scores[0] = .9f; classes[0] = 0; shapeOf = 0; }
+                    if (shape != null && (!look || Pick()))
                     {
                         Cut();
                         var h = GCHandle.Alloc(crop, GCHandleType.Pinned);
                         try { if (Lite.TfLiteTensorCopyFromBuffer(shape.inp, h.AddrOfPinnedObject(), (UIntPtr)(uint)(crop.Length * 4)) != 0) throw new Exception("crop"); } finally { h.Free(); }
                         if (Lite.TfLiteInterpreterInvoke(shape.it) != 0) throw new Exception("outline run");
-                        shape.Out(0, lm); shape.Out(1, sure); shape.Out(2, mask); hasShape = sure[0] > .4f;
+                        shape.Out(0, lm); shape.Out(1, sure); shape.Out(2, mask); hasShape = sure[0] > .4f; if (!look && hasShape) hasShape = BoxFromShape();
+                    }
+                    if (look || hasShape) break; look = true; lostIt = true;          // lost them: let the finder look in this same picture
                     }
                     ms = (float)((Net.NetClock.Now - a) * 1000);
                     step = 3;
@@ -147,6 +159,12 @@ namespace TorchTag
             find?.Dispose(); shape?.Dispose(); Outlines = false;
         }
         volatile string warn;
+        // the person's box, read off the outline (when the finder didn't run)
+        bool BoxFromShape()
+        {
+            int x0 = C, x1 = -1, y0 = C, y1 = -1, n = 0; for (int y = 0; y < C; y += 4) for (int x = 0; x < C; x += 4) if (mask[y * C + x] > .5f) { n++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } if (n < 60) return false;
+            boxes[0] = Mathf.Clamp01(cropY + (y0 - 2f) / C * cropS); boxes[1] = Mathf.Clamp01(cropX + (x0 - 2f) / C * cropS); boxes[2] = Mathf.Clamp01(cropY + (y1 + 4f) / C * cropS); boxes[3] = Mathf.Clamp01(cropX + (x1 + 4f) / C * cropS); return boxes[2] - boxes[0] > .06f && boxes[3] - boxes[1] > .025f;
+        }
         // the 480 picture down to the finder's 300
         void Shrink()
         {
@@ -216,7 +234,7 @@ namespace TorchTag
         {
             var fc = FrameClock.I; if (!fc || !fc.Exact || !fc.IsNew) return;
             // about 12 a second; a slow phone gets fewer, so the game itself stays smooth
-            startAt = Time.unscaledTime; nextAt = startAt + Mathf.Clamp(Ms * .0028f, .08f, .5f);
+            startAt = Time.unscaledTime; nextAt = startAt + Mathf.Clamp(Ms * .0024f, fGood ? .034f : .07f, .5f);
             if (!cam.TryGetIntrinsics(out var k) || !cam.TryAcquireLatestCpuImage(out var img)) return;
             using (img)
             {
@@ -230,6 +248,11 @@ namespace TorchTag
                 if (turned) { cx = w - cx; cy = h - cy; }
                 if (fx < 50 || fy < 50) return;
                 sq = h; x0 = (w - h) / 2; aimX = (cx - x0) / sq; aimY = cy / sq;
+                // where the person should be in this picture: their last place, carried on, seen from where the phone is now
+                follow = false; float age = (float)(picT - fT); if (fGood && age > 0 && age < .28f && startAt - foundAt < .55f)
+                {
+                    var l = Quaternion.Inverse(picQ) * (fDir + fVel * Mathf.Min(age, .12f)); if (l.z > .3f) { float px = (l.x / l.z * fx + cx - x0) / sq, py = (-l.y / l.z * fy + cy) / sq; if (px > .04f && px < .96f && py > -.1f && py < 1.1f) { follow = true; cropS = Mathf.Clamp(fNextS, .12f, 1.7f); cropX = px - cropS * .5f; cropY = py - cropS * .5f; } }
+                }
                 conv = img.ConvertAsync(new XRCpuImage.ConversionParams
                 {
                     inputRect = new RectInt((w - h) / 2, 0, h, h), outputDimensions = new Vector2Int(bn, bn), outputFormat = TextureFormat.RGB24,
@@ -259,8 +282,15 @@ namespace TorchTag
                 if (dup < 0 && s.n < s.box.Length) { dup = s.n; s.box[s.n++] = x; }
                 if (hasShape && i == shapeOf && dup >= 0) s.shape.box = dup;
             }
-            if (s.shape.box >= 0) Shape(s.shape);
+            if (!follow || lostIt) foundAt = Time.unscaledTime;
+            if (s.shape.box >= 0) { Shape(s.shape); Remember(); } else { fGood = false; }
             OnSeen?.Invoke(s);
+        }
+        // the outline model also says where the whole body's middle is and how big its circle: that is where to look next
+        void Remember()
+        {
+            float hx = lm[33 * 5] / C, hy = lm[33 * 5 + 1] / C, ex = lm[34 * 5] / C, ey = lm[34 * 5 + 1] / C, r = Mathf.Sqrt((ex - hx) * (ex - hx) + (ey - hy) * (ey - hy)) * cropS; float next = Mathf.Clamp(r * 2.5f, cropS * .8f, cropS * 1.25f); bool ok = hx > .05f && hx < .95f && hy > .02f && hy < 1.1f && r > .02f; if (!ok) { hx = hy = .5f; next = cropS; }
+            float px = (x0 + (cropX + hx * cropS) * sq - cx) / fx, py = -((cropY + hy * cropS) * sq - cy) / fy; var d = (picQ * new Vector3(px, py, 1)).normalized; float el = (float)(picT - fT); if (fGood && el > .01f && el < .4f) fVel = Vector3.Lerp(fVel, Vector3.ClampMagnitude((d - fDir) / el, 4), .5f); else fVel = Vector3.zero; fDir = d; fT = picT; fSize = cropS; fNextS = next; fGood = true;
         }
         // the outline model's answer in the shared u, v space
         void Shape(BodyMask o)

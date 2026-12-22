@@ -1,0 +1,52 @@
+// Spoken words. Every line of the story and every battle call has its own recording (made by tools/voice), found by the words
+// themselves: Resources/Voice/v_<speaker and text as a number>. One person speaks at a time; calls never talk over the story.
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace TorchTag
+{
+    public class Voice : MonoBehaviour
+    {
+        public static Voice I; AudioSource src; float callFree; readonly Dictionary<string, float> last = new Dictionary<string, float>(); readonly Dictionary<uint, AudioClip> kept = new Dictionary<uint, AudioClip>(); bool story;
+        public AudioSource Source => src; public bool Speaking => src && src.isPlaying; public int Who { get; private set; } = -1;
+        void Awake() { I = this; src = gameObject.AddComponent<AudioSource>(); src.playOnAwake = false; src.spatialBlend = 0; src.priority = 8; }
+        public static uint Key(int who, string text) { uint h = 2166136261; unchecked { foreach (byte b in System.Text.Encoding.UTF8.GetBytes(who + "|" + text)) { h ^= b; h *= 16777619; } } return h; }
+        AudioClip Clip(int who, string text) { uint k = Key(who, text); if (kept.TryGetValue(k, out var c)) return c; c = Resources.Load<AudioClip>("Voice/v_" + k.ToString("x8")); kept[k] = c; return c; }
+        // a story line: speaks at once, returns how long it takes (0 = no recording)
+        public float Say(int who, string text) { var c = Clip(who, text); if (!c) return 0; Who = who; story = true; src.Stop(); src.clip = c; src.volume = Vol; src.Play(); return c.length; }
+        // a short call in the fight, one of several. gap: seconds before the same kind may come again
+        public Line Call(string kind, float gap)
+        {
+            if (!Calls.All.TryGetValue(kind, out var l) || l.Length == 0) return null; float now = Time.unscaledTime; if (Speaking || now < callFree || (last.TryGetValue(kind, out float t) && now - t < gap)) return null; last[kind] = now; callFree = now + 6; var x = l[Random.Range(0, l.Length)]; float len = Say(x.who, x.text); story = false; return len > 0 ? x : null;
+        }
+        public void Stop() { if (src) src.Stop(); story = false; }
+        float Vol => Sfx.I ? Sfx.I.voiVol : 1;
+        void Update() { if (!src) return; src.volume = Vol; if (Sfx.I) Sfx.I.talk = src.isPlaying ? 1 : 0; if (Time.timeScale == 0 && src.isPlaying && !paused) { src.Pause(); paused = true; } else if (Time.timeScale > 0 && paused) { src.UnPause(); paused = false; } }
+        bool paused;
+        public bool Busy => Speaking && story;
+    }
+
+    // what your crew shouts during a fight
+    public static class Calls
+    {
+        static Line[] L(int who, params string[] t) { var a = new Line[t.Length]; for (int i = 0; i < t.Length; i++) a[i] = new Line(who, t[i]); return a; }
+        static Line[] Mix(params Line[][] p) { var l = new List<Line>(); foreach (var a in p) l.AddRange(a); return l.ToArray(); }
+        public static readonly Dictionary<string, Line[]> All = new Dictionary<string, Line[]>
+        {
+            { "wave", Mix(L(0, "Here they come. Eyes up.", "New wave. Stay loose."), L(3, "Portals opening. More than last time.")) },
+            { "clear", Mix(L(0, "Wave clear. Breathe.", "Good. Reload while you can."), L(2, "Is that all they have got?")) },
+            { "streak", Mix(L(2, "You are on fire!", "Somebody stop this kid. No, do not."), L(3, "Okay, that was beautiful.")) },
+            { "head", Mix(L(2, "Right in the eye!"), L(0, "Clean shot.")) },
+            { "low", Mix(L(1, "You are hurt! Move, move!", "Your health is dropping. Get out of the line!"), L(0, "Do not stand still, seven!")) },
+            { "behind", Mix(L(3, "Behind you!", "Contact at your back!"), L(1, "Turn around!")) },
+            { "boss", Mix(L(0, "Big one coming through. Aim for the eye."), L(2, "Oh, that is a large robot.")) },
+            { "last", Mix(L(0, "One left. Finish it."), L(3, "Last one! Do not let it hide.")) },
+            { "drink", L(2, "Free drink! Shoot it, fast hands for twenty seconds.") },
+            { "person", L(1, "Careful, that is a person!", "Watch the people in the room.") },
+            { "start", Mix(L(0, "Weapons free."), L(3, "Channel open. Good luck.")) },
+            { "down", L(0, "Seven is down! Get up. Get up!") },
+            { "core", L(1, "They are hitting the core! Protect it!") },
+            { "win", L(0, "That is how a squad fights.") },
+        };
+    }
+}

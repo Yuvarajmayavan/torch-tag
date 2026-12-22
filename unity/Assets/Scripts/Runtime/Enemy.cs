@@ -5,12 +5,6 @@ using UnityEngine;
 
 namespace TorchTag
 {
-    public class HitBox : MonoBehaviour
-    {
-        public Enemy enemy;
-        public Zone zone;
-    }
-
     public class Enemy
     {
         public RobotType T;
@@ -24,17 +18,21 @@ namespace TorchTag
         public GameObject shield;
         // co-op multiplayer: the host runs the robots; other phones show "puppets" that follow the host's snapshots
         public ushort netId; public bool puppet, deadSent, lastWeak; public byte lastHitBy;
-        Vector3 netPos; float netYaw; bool netHas;
+        Vector3 netPos; float netYaw; bool netHas; public float netHp = 1; public float Health => puppet ? netHp : Mathf.Clamp01(hp / Mathf.Max(1, max));
+        public readonly Dictionary<byte, float> struck = new Dictionary<byte, float>(); public float barT;      // who hit it, and when
         MeshRenderer shieldR;
         float shieldFlash;
         Renderer[] rends;
         SkinnedMeshRenderer[] skins;
         Transform[] bones;
-        readonly List<Collider> cols = new List<Collider>();
+        // the shape shots are tested against: a box around every bone's own piece of the body (measured from the model itself),
+        // and the balls that mark the weak spot
+        class Box { public Transform t; public Vector3 c, h; } class Ball { public Transform t; public float r; public Zone zone; }
+        readonly List<Box> boxes = new List<Box>(); readonly List<Ball> balls = new List<Ball>(); float reach = 1;
         Transform shadow, eyeGlow;
         MeshRenderer eyeR;
         float fireT, ph, spawnT, flash, strafe, strafeT, dir = 1, baseY, dieT, hitAnimT;
-        int shots; float shotAt;
+        int shots, hidden; float shotAt, lookT = 1.5f;
         Vector3 lastPos, vel;
         float fl, flv;                // hit flinch spring
         Color flashC = Color.white;
@@ -45,7 +43,7 @@ namespace TorchTag
 
         public Vector3 Pos => root.transform.position;
 #if UNITY_EDITOR
-        public Vector3 AimPoint { get { foreach (var h in root.GetComponentsInChildren<HitBox>()) if (h.zone == Zone.Weak) return h.transform.TransformPoint(h.GetComponent<SphereCollider>() ? h.GetComponent<SphereCollider>().center : Vector3.zero); return Pos + Vector3.up * (T.fly ? 0 : Top * .6f); } }
+        public Vector3 AimPoint { get { foreach (var b in balls) if (b.zone == Zone.Weak) return b.t.position; return Middle; } }
 #endif
 
         public Enemy(RobotType t, GameObject prefab, AnimationClip[] clips, Vector3 pos, float yaw, int wave, Game g)
@@ -70,11 +68,9 @@ namespace TorchTag
             {
                 var go = new GameObject("hit"); go.transform.SetParent(model, false);
                 go.transform.localPosition = new Vector3(-h[0], h[1], h[2]);
-                var sc = go.AddComponent<SphereCollider>(); sc.radius = h[3]; sc.isTrigger = false;
-                var hb = go.AddComponent<HitBox>(); hb.enemy = this; hb.zone = (Zone)(int)h[4];
-                cols.Add(sc);
+                balls.Add(new Ball { t = go.transform, r = h[3], zone = (Zone)(int)h[4] });
             }
-            var rb = root.AddComponent<Rigidbody>(); rb.isKinematic = true; rb.useGravity = false;   // moving colliders
+            MeasureBody();
 
             // contact shadow on the floor
             var sh = GameObject.CreatePrimitive(PrimitiveType.Quad); Object.Destroy(sh.GetComponent<Collider>());
@@ -100,7 +96,7 @@ namespace TorchTag
             foreach (var r in rends) { if (!any) { bb = r.bounds; any = true; } else bb.Encapsulate(r.bounds); }
             footY = any ? bb.min.y - pos.y : 0; Top = any ? bb.max.y - bb.min.y : 1;
             shadow.localPosition = new Vector3(0, .01f - (t.fly ? 0 : footY), 0);
-            float foot = any ? Mathf.Max(bb.size.x, bb.size.z) : 1;
+            float foot = any ? Mathf.Max(bb.size.x, bb.size.z) : 1; reach = any ? bb.extents.magnitude + .25f : 1.5f;
             shadow.localScale = Vector3.one * foot * 1.1f;
 
             fireT = t.fire * Random.Range(.6f, 1.4f); ph = Random.value * 9; strafeT = 1 + Random.value * 2; dir = Random.value < .5f ? -1 : 1;
@@ -123,10 +119,6 @@ namespace TorchTag
             shield.transform.localPosition = new Vector3(0, T.fly ? 0 : Top * .5f, 0);
             shield.transform.localScale = Vector3.one * r * 2;
             shieldR = shield.GetComponent<MeshRenderer>(); shieldR.sharedMaterial = g.ShieldMat; shieldR.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            var col = new GameObject("shieldHit"); col.transform.SetParent(shield.transform, false);
-            var sc = col.AddComponent<SphereCollider>(); sc.radius = .5f;
-            var hb = col.AddComponent<HitBox>(); hb.enemy = this; hb.zone = Zone.Shield;
-            cols.Add(sc);
         }
 
         public bool InWarp => spawnT < 1;
@@ -144,7 +136,6 @@ namespace TorchTag
                 {
                     Sfx.I.PlayAt("shield", at, 1, .8f);
                     Fx.I.Sparks(at, Vector3.up, 30, new Color(.4f, .8f, 1f), 5);
-                    foreach (var c in shield.GetComponentsInChildren<Collider>()) { c.enabled = false; cols.Remove(c); }
                     Object.Destroy(shield); shield = null;
                 }
                 return 0;
@@ -161,7 +152,6 @@ namespace TorchTag
         void Die(Game g)
         {
             alive = false; dieT = 0;
-            foreach (var c in cols) if (c) c.enabled = false;
             if (shield) Object.Destroy(shield);
             if (T.kamikaze) { dieT = 9; Fx.I.Explosion(Pos + Vector3.up * .1f, .7f, false); return; }
             anim.Final(T.aDie);
@@ -177,32 +167,57 @@ namespace TorchTag
             return best;
         }
 
-        // ray against the posed (skinned) surface: exact point for bullet marks; false = use the hit sphere point
-        static Mesh baked;
-        public bool RaySurface(Ray ray, float maxDist, out Vector3 point, out Vector3 normal)
+        /* ---------- shots: what you see is what you hit ---------- */
+        static readonly Dictionary<Mesh, KeyValuePair<int, Bounds>[]> measured = new Dictionary<Mesh, KeyValuePair<int, Bounds>[]>();
+        // middle of the body and a rough size, for names, bars and helpers
+        public Vector3 Middle => root.transform.position + Vector3.up * (T.fly ? 0 : Top * .5f); public Vector3 HeadTop => root.transform.position + Vector3.up * (T.fly ? Top * .62f : Top + footY); public float Half => reach * .6f;
+        void MeasureBody()
         {
-            point = normal = Vector3.zero; float best = maxDist; bool hit = false;
-            baked ??= new Mesh();
             foreach (var s in skins)
             {
-                if (!s || !s.sharedMesh) continue;
-                try { s.BakeMesh(baked, true); } catch { return false; }
-                var w2l = s.transform.worldToLocalMatrix; var l2w = s.transform.localToWorldMatrix;
-                Vector3 o = w2l.MultiplyPoint3x4(ray.origin), d = w2l.MultiplyVector(ray.direction);
-                float scale = d.magnitude; if (scale < 1e-6f) continue; d /= scale;
-                var v = baked.vertices; var tri = baked.triangles;
-                for (int i = 0; i < tri.Length; i += 3)
-                {
-                    Vector3 a = v[tri[i]], b = v[tri[i + 1]], c = v[tri[i + 2]];
-                    if (Tri(o, d, a, b, c, out float t))
-                    {
-                        float wt = t / scale;
-                        if (wt < best) { best = wt; hit = true; point = l2w.MultiplyPoint3x4(o + d * t); normal = l2w.MultiplyVector(Vector3.Cross(b - a, c - a)).normalized; }
-                    }
-                }
+                var m = s.sharedMesh; if (!m || s.bones == null) continue; if (!measured.TryGetValue(m, out var list)) measured[m] = list = Measure(s, m); foreach (var q in list) { var b = s.bones[q.Key]; if (b) boxes.Add(new Box { t = b, c = q.Value.center, h = q.Value.extents }); }
             }
-            if (hit && Vector3.Dot(normal, ray.direction) > 0) normal = -normal;
-            return hit;
+            foreach (var r in rends) { if (r is SkinnedMeshRenderer) continue; var f = r.GetComponent<MeshFilter>(); if (f && f.sharedMesh) boxes.Add(new Box { t = r.transform, c = f.sharedMesh.bounds.center, h = f.sharedMesh.bounds.extents }); }
+        }
+        static KeyValuePair<int, Bounds>[] Measure(SkinnedMeshRenderer s, Mesh m)
+        {
+            int n = s.bones.Length; var lo = new Vector3[n]; var hi = new Vector3[n]; var c = new int[n]; for (int i = 0; i < n; i++) { lo[i] = Vector3.one * 1e9f; hi[i] = -lo[i]; } void Add(int b, Vector3 p) { lo[b] = Vector3.Min(lo[b], p); hi[b] = Vector3.Max(hi[b], p); c[b]++; }
+            if (m.isReadable && m.boneWeights.Length == m.vertexCount && m.bindposes.Length == n) { var v = m.vertices; var w = m.boneWeights; var bp = m.bindposes; for (int i = 0; i < v.Length; i++) { Add(w[i].boneIndex0, bp[w[i].boneIndex0].MultiplyPoint3x4(v[i])); if (w[i].weight1 > .4f) Add(w[i].boneIndex1, bp[w[i].boneIndex1].MultiplyPoint3x4(v[i])); } }
+            else
+            {
+                // the file can't be read back: take the posed surface and give every point to its nearest bone
+                var bm = new Mesh(); s.BakeMesh(bm, true); var v = bm.vertices; var l2w = s.transform.localToWorldMatrix; var at = new Vector3[n]; for (int i = 0; i < n; i++) at[i] = s.bones[i] ? s.bones[i].position : Vector3.one * 1e6f; foreach (var x in v) { var p = l2w.MultiplyPoint3x4(x); int best = 0; float d = 1e18f; for (int i = 0; i < n; i++) { float q = (at[i] - p).sqrMagnitude; if (q < d) { d = q; best = i; } } if (s.bones[best]) Add(best, s.bones[best].InverseTransformPoint(p)); } Object.Destroy(bm);
+            }
+            var l = new List<KeyValuePair<int, Bounds>>(); for (int i = 0; i < n; i++) if (c[i] > 3) { var b = new Bounds(); b.SetMinMax(lo[i], hi[i]); l.Add(new KeyValuePair<int, Bounds>(i, b)); } return l.ToArray();
+        }
+        static bool BallHit(Ray ray, Vector3 c, float r, out float t, out bool inside) { var oc = ray.origin - c; float b = Vector3.Dot(oc, ray.direction), q = oc.sqrMagnitude - r * r, dd = b * b - q; inside = q <= 0; t = 0; if (inside) return true; if (dd < 0 || b > 0) return false; t = -b - Mathf.Sqrt(dd); return t >= 0; }
+        // the shot against this robot's body. slack: how far beside the body still counts (metres), more = a little extra per metre
+        public bool RayHit(Ray ray, float slack, float more, out float dist, out Zone zone)
+        {
+            dist = 1e9f; zone = Zone.Body; if (!alive) return false; var mid = Middle; float along = Vector3.Dot(mid - ray.origin, ray.direction); if (along < -reach) return false; float add = slack + more * Mathf.Max(0, along); var off = mid - (ray.origin + ray.direction * Mathf.Max(0, along)); if (off.sqrMagnitude > (reach + add) * (reach + add)) return false;
+            if (shield && BallHit(ray, shield.transform.position, shield.transform.lossyScale.x * .5f, out float st, out bool within) && !within) { dist = st; zone = Zone.Shield; return true; }
+            float body = 1e9f, weak = 1e9f; foreach (var b in boxes)
+            {
+                if (!b.t) continue; var w = b.t.worldToLocalMatrix; Vector3 o = w.MultiplyPoint3x4(ray.origin) - b.c, d = w.MultiplyVector(ray.direction); float k = d.magnitude; if (k < 1e-7f) continue; float a = add * k, t0 = 0, t1 = 1e9f;
+                for (int i = 0; i < 3; i++) { float h = b.h[i] + a; if (Mathf.Abs(d[i]) < 1e-9f) { if (Mathf.Abs(o[i]) > h) { t1 = -1; break; } continue; } float inv = 1 / d[i], x = (-h - o[i]) * inv, y = (h - o[i]) * inv; if (x > y) { float z = x; x = y; y = z; } if (x > t0) t0 = x; if (y < t1) t1 = y; if (t0 > t1) break; }
+                if (t0 <= t1 && t0 < body) body = t0;
+            }
+            foreach (var b in balls) { if (!BallHit(ray, b.t.position, b.r * b.t.lossyScale.x + add * .7f, out float t, out _)) continue; if (b.zone == Zone.Weak) weak = Mathf.Min(weak, t); else if (body > 1e8f) body = t; }
+            if (weak > 1e8f && body > 1e8f) return false; if (weak <= body + .4f * T.scale) { zone = Zone.Weak; dist = Mathf.Min(weak, body); } else dist = body; return true;
+        }
+
+        // the exact spot on the posed surface, for the mark. The pose is read once per picture, and nothing is thrown away
+        class Pose { public Mesh mesh = new Mesh(); public readonly List<Vector3> v = new List<Vector3>(); public int at = -1; } Pose[] posed; static readonly Dictionary<Mesh, int[]> tris = new Dictionary<Mesh, int[]>();
+        public bool RaySurface(Ray ray, float maxDist, out Vector3 point, out Vector3 normal)
+        {
+            point = normal = Vector3.zero; float best = maxDist; bool hit = false; posed ??= new Pose[skins.Length];
+            for (int k = 0; k < skins.Length; k++)
+            {
+                var s = skins[k]; if (!s || !s.sharedMesh) continue; var ps = posed[k] ??= new Pose(); if (ps.at != Time.frameCount) { try { s.BakeMesh(ps.mesh, true); } catch { return false; } ps.mesh.GetVertices(ps.v); ps.at = Time.frameCount; } if (!tris.TryGetValue(s.sharedMesh, out var tri)) tris[s.sharedMesh] = tri = ps.mesh.triangles;
+                var w2l = s.transform.worldToLocalMatrix; var l2w = s.transform.localToWorldMatrix; Vector3 o = w2l.MultiplyPoint3x4(ray.origin), d = w2l.MultiplyVector(ray.direction); float scale = d.magnitude; if (scale < 1e-6f) continue; d /= scale; var v = ps.v;
+                for (int i = 0; i < tri.Length; i += 3) { Vector3 a = v[tri[i]], b = v[tri[i + 1]], c = v[tri[i + 2]]; if (Tri(o, d, a, b, c, out float t)) { float wt = t / scale; if (wt < best) { best = wt; hit = true; point = l2w.MultiplyPoint3x4(o + d * t); normal = l2w.MultiplyVector(Vector3.Cross(b - a, c - a)).normalized; } } }
+            }
+            if (hit && Vector3.Dot(normal, ray.direction) > 0) normal = -normal; return hit;
         }
         static bool Tri(Vector3 o, Vector3 d, Vector3 a, Vector3 b, Vector3 c, out float t)
         {
@@ -241,7 +256,7 @@ namespace TorchTag
                 if (d < 8 && Mathf.Sin(ph * 20) > .95f) Sfx.I.PlayAt("tick", p, .7f, 1.4f);
                 if ((eye - p).magnitude < 1.4f)
                 {
-                    alive = false; dieT = 9; foreach (var c in cols) if (c) c.enabled = false;
+                    alive = false; dieT = 9;
                     Fx.I.Explosion(p, .8f, false);
                     g.DamagePlayer(T.dmg, p);
                 }
@@ -249,6 +264,8 @@ namespace TorchTag
                 return;
             }
 
+            // behind a real sofa or wall it can't be seen or hit: it comes closer until it is in the open
+            lookT -= dt; if (lookT <= 0 && !puppet) { lookT = .6f; bool hid = g.floor.Covered(new Ray(eye, (Middle - eye).normalized), (Middle - eye).magnitude, out _); hidden = hid ? hidden + 1 : 0; if (hidden >= 2 && !T.boss) rangeK = Mathf.Max(.2f, rangeK * .82f); }
             float rMax = T.rMax * rangeK, rMin = Mathf.Min(T.rMin * rangeK, Mathf.Max(1.2f, rMax - 1));
             float move = d > rMax ? 1 : d < rMin ? -.6f : 0;
             bool running = !T.fly && T.run > 0 && d > rMax + 5 && shots == 0;
@@ -359,7 +376,6 @@ namespace TorchTag
             if (on && !shield) AddShield(g);
             else if (!on && shield)
             {
-                foreach (var c in shield.GetComponentsInChildren<Collider>()) { c.enabled = false; cols.Remove(c); }
                 Object.Destroy(shield); shield = null;
             }
         }
@@ -418,7 +434,7 @@ namespace TorchTag
         public void Destroy()
         {
             Fx.I.Detach(root.transform);
-            anim.Destroy();
+            anim.Destroy(); if (posed != null) foreach (var q in posed) if (q != null && q.mesh) Object.Destroy(q.mesh);
             Object.Destroy(root);
         }
     }

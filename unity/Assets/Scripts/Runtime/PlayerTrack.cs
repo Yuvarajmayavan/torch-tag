@@ -129,6 +129,8 @@ namespace TorchTag
 
         public AlignFilter() { Reset(); }
         public void Reset() { for (int i = 0; i < 4; i++) x[i] = 0; dy = 0; Count = 0; LastAt = -99; Loosen(); }
+        // believe the camera again, even if it puts the player metres away from where the network has them
+        public void Widen() { for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) P[i, j] = i == j ? (i == 0 ? .16 : i < 3 ? 2.2 : .02) : 0; refused = 0; wide = 3; } int wide;
         public void Loosen() { for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) P[i, j] = i == j ? Prior[i] * Prior[i] : 0; refused = 0; }
 
         static Vector3 Turn(Vector3 v, double a) { float c = (float)Math.Cos(a), s = (float)Math.Sin(a); return new Vector3(v.x * c + v.z * s, v.y, -v.x * s + v.z * c); }
@@ -163,11 +165,11 @@ namespace TorchTag
         // the camera saw this person at time t in direction seenDir from eye. False = didn't fit (someone else?)
         public bool See(double t, Vector3 phone, Quaternion q, float speed, Vector3 eye, Vector3 seenDir)
         {
-            if (last >= 0) { double el = Math.Min(20, Math.Max(0, t - last)); for (int i = 0; i < 4; i++) P[i, i] = Math.Min(P[i, i] + Drift[i] * Drift[i] * el, Prior[i] * Prior[i] * 1.5); }
+            if (last >= 0) { double el = Math.Min(20, Math.Max(0, t - last)); for (int i = 0; i < 4; i++) P[i, i] = wide > 0 ? P[i, i] : Math.Min(P[i, i] + Drift[i] * Drift[i] * el, Math.Max(Prior[i] * Prior[i] * 1.5, P[i, i] * .999)); }
             last = t;
             double[] H; float dist; double r = Measure(phone, q, eye, seenDir, out H, out dist);
             if (dist < .7f) return false;
-            double S = Var(H) + Noise(dist, speed), lim = Math.Min(1.2, Math.Max(.22, 3 * Math.Sqrt(S)));
+            double S = Var(H) + Noise(dist, speed), lim = wide > 0 ? 6 : Math.Min(1.2, Math.Max(.22, 3 * Math.Sqrt(S))); if (wide > 0) wide--;
             LastGap = (float)r;
             if (Math.Abs(r) > lim) { if (++refused > 20) Loosen(); return false; }
             refused = 0;
