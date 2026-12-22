@@ -23,7 +23,7 @@ namespace TorchTag
             { "sixb", new Lit { b = D(.06f, .16f, 1), a = D(-1, .62f, -.25f), f = D(1, .2f, .1f), bc = C(1.30f, 1.24f, 1.16f), ac = C(.26f, .37f, .66f), fc = C(.05f, .07f, .10f), sa = C(.05f, .07f, .11f), ga = C(.05f, .025f, .03f), sb = C(.12f, .11f, .10f), gb = C(.20f, .12f, .10f), mirror = .10f, flatZ = 5 } },
             { "van", new Lit { b = D(.62f, .30f, .75f), a = D(0, .15f, 1), f = D(-.4f, .5f, -1), bc = C(1.30f, .84f, .45f), ac = C(.62f, .21f, .09f), fc = C(.13f, .19f, .40f), sa = C(.05f, .045f, .06f), ga = C(.03f, .025f, .02f), sb = C(.07f, .05f, .035f), gb = C(.10f, .07f, .045f), mirror = 0, flatZ = 5 } },
             { "dawn", new Lit { b = D(-.74f, .225f, -.64f), a = D(.10f, .35f, 1), f = D(.9f, .3f, -.3f), bc = C(1.42f, .92f, .54f), ac = C(.80f, .42f, .17f), fc = C(.10f, .13f, .22f), sa = C(.17f, .21f, .33f), ga = C(.15f, .11f, .08f), sb = C(.30f, .26f, .27f), gb = C(.30f, .19f, .12f), mirror = 0, flatZ = 14 } },
-            { "speaker", new Lit() }, { "black", new Lit() }, { "within", new Lit() },
+            { "speaker", new Lit { flatZ = 1.35f } }, { "speakerb", new Lit { flatZ = .95f } }, { "black", new Lit() }, { "within", new Lit() },
         };
 
         /* ---------- a shot ---------- */
@@ -34,6 +34,8 @@ namespace TorchTag
             public Shot From(float x, float y, float z, float lx, float ly, float lz) { a = b = new Vector3(x, y, z); la = lb = new Vector3(lx, ly, lz); return this; }
             public Shot To(float x, float y, float z, float lx, float ly, float lz) { b = new Vector3(x, y, z); lb = new Vector3(lx, ly, lz); return this; }
             public Shot Lens(float f, float f2 = -1) { fov = f; fov2 = f2; return this; } public Shot Soft(float k, float k2 = -1) { soft = k; soft2 = k2; return this; } public Shot Dark(float k) { dim = k; return this; } public Shot Hand(float k) { hand = k; return this; }
+            // a lamp of its own on the face, from the side of the camera (the open van in front of them, a phone)
+            public Color? face; public Vector3 faceAt; public Shot Face(Color c, float x = -.55f, float y = .28f, float z = -.85f) { face = c; faceAt = new Vector3(x, y, z).normalized; return this; }
             // the two lights of the place, and how they change
             public Shot Light(Color a_, Color b_) { ka = a_; kb = b_; return this; } public Shot Turn(Color a_, Color b_, float from, float seconds) { ka2 = a_; kb2 = b_; mixAt = from; mixFor = seconds; return this; }
             public Shot Say(Line l, float before = .12f, float after = .35f) { say = l; pre = before; hold = after; return this; } public Shot For(float seconds) { only = seconds; return this; }
@@ -83,12 +85,14 @@ namespace TorchTag
             CheckTime = 0;
 #endif
             seed = UnityEngine.Random.value * 50; Time.timeScale = 1; rig = new GameObject("film rig").transform; rig.SetParent(cam.transform, false); g.FilmMode(true); shots = Script(Name);
-            var lg = new GameObject("film key"); lg.transform.SetParent(rig, false); key = lg.AddComponent<Light>(); key.type = LightType.Directional; key.intensity = 1; key.shadows = LightShadows.Soft; key.shadowStrength = .8f; key.shadowBias = .015f; key.shadowNormalBias = .25f; key.cullingMask = 1 << Weapon.ViewLayer; key.renderMode = LightRenderMode.ForcePixel;
+            var lg = new GameObject("film key"); lg.transform.SetParent(rig, false); key = lg.AddComponent<Light>(); key.type = LightType.Directional; key.intensity = 1; key.shadows = LightShadows.Soft; key.shadowStrength = .8f; key.shadowBias = .015f; key.shadowNormalBias = .25f; key.cullingMask = 1 << Weapon.ViewLayer; key.renderMode = LightRenderMode.ForcePixel; key.shadowCustomResolution = 2048; ambWas = RenderSettings.ambientMode; ambC = RenderSettings.ambientLight; ambK = RenderSettings.ambientIntensity;
             var sc = Shader.Find("TorchTag/ShadowCatcher"); if (sc) { var q = GameObject.CreatePrimitive(PrimitiveType.Quad); Destroy(q.GetComponent<Collider>()); q.name = "film floor"; q.layer = Weapon.ViewLayer; q.transform.SetParent(rig, false); q.transform.localPosition = new Vector3(0, .004f, .2f); q.transform.localRotation = Quaternion.Euler(90, 0, 0); q.transform.localScale = new Vector3(10, 7, 1); var r = q.GetComponent<MeshRenderer>(); r.sharedMaterial = new Material(sc); r.sharedMaterial.SetFloat("_ShadowStrength", .55f); r.receiveShadows = true; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; floor = q; }
             // everything this film needs is made while the screen is black
             foreach (var s in shots) Use(s.set, false); Ready(); black = wantBlack = 1; Next();
         }
-        GameObject floor;
+        GameObject floor; UnityEngine.Rendering.AmbientMode ambWas; Color ambC; float ambK;
+        // skin is not as orange as the lamp: the eye corrects it
+        static Color Skin(Color k) { float m = k.maxColorComponent; return k.g > .3f * m ? Color.Lerp(k, new Color(m, m * .84f, m * .70f), .36f) : k; }
         void Use(string n, bool show)
         {
             if (n != "black" && n != "within" && !sets.ContainsKey(n)) { var p = SetPiece.Make(n, rig); sets[n] = p; if (p != null) { TT.SetLayer(p.go, Weapon.ViewLayer); p.go.SetActive(false); if (!p.old) p.m.SetFloat("_FlatZ", Lits.TryGetValue(n, out var q) ? q.flatZ : 8); } }
@@ -98,7 +102,7 @@ namespace TorchTag
         {
             if (now != null) while (now.did < now.acts.Count) now.acts[now.did++].Value(this); at++; if (at >= shots.Count) { End(); return; } now = shots[at]; t = 0; said = 0; now.acts.Sort((x, y) => x.Key.CompareTo(y.Key)); Use(now.set, true); wantBlack = now.black ? 1 : 0; if (!now.black && blackSpeed > 50) black = 0; if (now.black && now.cut) black = 1;
             foreach (var a in men.Values) if (a.f) { a.seen = !now.black && (now.cast == null || Array.IndexOf(now.cast, a.id) >= 0); if (a.f.gameObject.activeSelf != a.seen) a.f.gameObject.SetActive(a.seen); }
-            len = now.only > 0 ? now.only : now.say != null ? now.pre + Guess(now.say) + now.hold : 2; hud.FilmWords(null, null); if (now.caption != null) hud.FilmCaption(now.caption); Tick(0);
+            float far = 0; foreach (var a in men.Values) if (a.f && a.seen) far = Mathf.Max(far, Mathf.Max((a.pos - now.a).magnitude, (a.pos - now.b).magnitude)); QualitySettings.shadowDistance = Mathf.Clamp(far + 1.1f, 3.2f, 14); len = now.only > 0 ? now.only : now.say != null ? now.pre + Guess(now.say) + now.hold : 2; hud.FilmWords(null, null); if (now.caption != null) hud.FilmCaption(now.caption); Tick(0);
         }
         static float Guess(Line l) => 1.2f + l.text.Length * .055f;
         void Speak()
@@ -106,7 +110,7 @@ namespace TorchTag
             said = 1; var l = now.say; float v = Voice.I ? Voice.I.Say(l.who, l.text) : 0; if (now.only <= 0) len = Mathf.Max(t, now.pre) + (v > 0 ? v : Guess(l)) + now.hold; hud.FilmWords(Story.Names[l.who], l.text, l.who); if (now.who == null) return; var a = Man(now.who); if (!a.f) return; a.f.Speak(Voice.I ? Voice.I.Source : null); a.f.Mood = now.mood; if (now.move != null) Do(now.who, now.move, .4f);
         }
         public void Skip() { if (!ending) { hud.FilmCardOff(); End(); } }
-        void End() { if (ending) return; ending = true; if (Voice.I) Voice.I.Stop(); Clean(); ViewSync.Lens = ViewSync.HomeFov; if (rig) g.FilmMode(false); foreach (var s in sets.Values) if (s != null) s.Destroy(); if (rig) Destroy(rig.gameObject); I = null; Destroy(gameObject); hud.FilmEnd(); Resources.UnloadUnusedAssets(); done?.Invoke(); }
+        void End() { if (ending) return; ending = true; if (Voice.I) Voice.I.Stop(); Clean(); ViewSync.Lens = ViewSync.HomeFov; Shader.SetGlobalColor("_RWEnv", new Color(1, 1, 1, 0)); if (key) { RenderSettings.ambientMode = ambWas; RenderSettings.ambientLight = ambC; RenderSettings.ambientIntensity = ambK; } if (rig) g.FilmMode(false); foreach (var s in sets.Values) if (s != null) s.Destroy(); if (rig) Destroy(rig.gameObject); I = null; Destroy(gameObject); hud.FilmEnd(); Resources.UnloadUnusedAssets(); done?.Invoke(); }
 
         void LateUpdate()
         {
@@ -122,7 +126,7 @@ namespace TorchTag
             // the lights of the place
             float mk = now.ka2.HasValue ? Mathf.SmoothStep(0, 1, Mathf.Clamp01((t - now.mixAt) / Mathf.Max(.01f, now.mixFor))) : 0; var ka = now.ka2.HasValue ? Color.Lerp(now.ka, now.ka2.Value, mk) : now.ka; var kb = now.kb2.HasValue ? Color.Lerp(now.kb, now.kb2.Value, mk) : now.kb; if (now.ring) { loud = Mathf.Lerp(loud, Voice.I ? Voice.I.Loud : 0, Mathf.Min(1, dt * 14)); kb *= .55f + loud * 1.5f + .06f * Mathf.Sin(T * 2.2f); } kb *= lampK;
             float sf = now.soft2 >= 0 ? Mathf.Lerp(now.soft, now.soft2, e) : now.soft, fl = now.flat >= 0 ? now.flat : set != null && set.old ? Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.15f, .75f, (pos - set.eye).magnitude)) : 0; if (set != null) set.Look(ka, kb, lit.exp, sf, now.dim, fl);
-            var R = rig.rotation; key.transform.rotation = Quaternion.LookRotation(-(R * lit.b)); key.shadowStrength = .8f * Mathf.Clamp01(kb.maxColorComponent); key.color = lit.bc; if (floor && floor.activeSelf == (set == null || place == "speaker")) floor.SetActive(!floor.activeSelf);
+            var R = rig.rotation; key.transform.rotation = Quaternion.LookRotation(-(R * lit.b)); key.shadowStrength = .8f * Mathf.Clamp01(kb.maxColorComponent); bool own = place == "home"; key.color = own ? lit.bc : now.face ?? Mul(lit.bc, Skin(kb)); { var am = own ? new Color(.50f, .47f, .52f) : (Mul(lit.sa, ka) + Mul(lit.sb, kb)) * 1.3f; RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat; RenderSettings.ambientIntensity = 1; RenderSettings.ambientLight = am; var ec = own ? Color.white : Mul(lit.ac, ka) * .40f + Mul(lit.bc, kb) * .34f; Shader.SetGlobalColor("_RWEnv", new Color(Mathf.Min(1, ec.r), Mathf.Min(1, ec.g), Mathf.Min(1, ec.b), 1)); } if (floor && floor.activeSelf == (set == null || place.StartsWith("speaker"))) floor.SetActive(!floor.activeSelf);
             foreach (var a in men.Values) Move(a, dt, R, ka, kb); Extra(dt, ka, kb);
             hud.FilmFrame(dt, black, now.ring && now.black ? .3f + loud : 0);
             if (t >= len) Next();
@@ -132,7 +136,7 @@ namespace TorchTag
         {
             if (!a.f) return; if (a.walks) { var d = a.goal - a.pos; float m = d.magnitude, s = a.speed * dt; if (m <= s) { a.pos = a.goal; Halt(a.id); } else { a.pos += d / m * s; a.wantYaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg; } }
             a.yaw = Mathf.MoveTowardsAngle(a.yaw, a.wantYaw, a.turn * dt * Mathf.Clamp01(Mathf.Abs(Mathf.DeltaAngle(a.yaw, a.wantYaw)) / 25 + .12f)); if (!a.seen) return; a.f.transform.localPosition = a.pos; a.f.transform.localRotation = Quaternion.Euler(0, a.yaw, 0); a.f.Tick(dt); var up = rig.up; a.f.Floor(up, Vector3.Dot(up, rig.position), lit.mirror, 0); a.f.Dim(now.dim * .4f);
-            if (place == "home") a.f.Light(R * lit.a, lit.ac, R * lit.b, lit.bc, R * lit.f, lit.fc, lit.sa, lit.ga); else a.f.Light(R * lit.b, Mul(lit.bc, kb), R * lit.a, Mul(lit.ac, ka), R * lit.f, Mul(lit.fc, ka), Mul(lit.sa, ka) + Mul(lit.sb, kb), Mul(lit.ga, ka) + Mul(lit.gb, kb));
+            if (place == "home") a.f.Light(R * lit.a, lit.ac, R * lit.b, lit.bc, R * lit.f, lit.fc, lit.sa, lit.ga); else a.f.Light(R * (now.face.HasValue ? now.faceAt : lit.b), now.face ?? Mul(lit.bc, Skin(kb)), R * lit.a, Mul(lit.ac, ka), R * lit.f, Mul(lit.fc, ka), Mul(lit.sa, ka) + Mul(lit.sb, kb), Mul(lit.ga, ka) + Mul(lit.gb, kb));
         }
 #if UNITY_EDITOR
         public static float CheckTime; public bool CheckShows => now != null && (black < .5f || hud.CardOn || now.ring || now.acts.Count > 2);

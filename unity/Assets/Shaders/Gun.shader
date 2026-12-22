@@ -40,7 +40,7 @@ Shader "RoomWars/Gun"
             #include "Lighting.cginc"
             #include "AutoLight.cginc"
             fixed4 _Color, _C1, _C2, _C3, _Flash; float _Skin, _Paint, _Gloss, _Metal, _CamoScale, _UseTex, _Unit, _AO, _Heat, _HeatZ; fixed4 _Glow;
-            sampler2D _MainTex, _GlowTex; float4 _MainTex_ST;
+            sampler2D _MainTex, _GlowTex; float4 _MainTex_ST; half4 _RWEnv;
             struct v2f { float4 pos : SV_POSITION; float3 wn : TEXCOORD0; float3 wp : TEXCOORD1; float3 op : TEXCOORD2; float3 on : TEXCOORD3; float3 sh : TEXCOORD4; float3 uv : TEXCOORD5; };
             struct vin { float4 vertex : POSITION; float3 normal : NORMAL; float4 texcoord : TEXCOORD0; fixed4 color : COLOR; };
             v2f vert (vin v)
@@ -145,7 +145,7 @@ Shader "RoomWars/Gun"
                 float sp = pow(saturate(dot(n, h)), lerp(8, 160, gloss)) * lerp(.15, 1.2, gloss);
                 float fres = pow(1 - saturate(dot(n, v)), 4);
                 float3 r = reflect(-v, n);
-                float3 env = studio(r);
+                float3 env = studio(r) * lerp(1, _RWEnv.rgb, _RWEnv.a);
                 // baked shade: joints and corners are dark, open edges catch the light
                 float ao = i.uv.z; env *= ao * ao * 1.15; base *= .35 + .75 * ao;
                 if (_Heat > .02) emis += float3(1, .22, .03) * _Heat * 1.8 * smoothstep(_HeatZ - .2, _HeatZ - .02, i.op.z);

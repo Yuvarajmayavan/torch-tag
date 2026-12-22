@@ -30,7 +30,12 @@ namespace TorchTag
         /* ---------- words ---------- */
         public void FilmStart() { fmBars = 0; fmSkipT = 0; fmWord = 9; fmCapT = 0; fmCapS = ""; fmCap.text = ""; fmName.text = fmText.text = ""; foreach (var s in tips) s.t = -1; fmRingK = 0; fmOn = true; FilmFrame(0, Film.On ? 1 : 0, 0); }
         public void FilmEnd() { fmOn = false; fmSkip.SetActive(false); if (cardLogo) FilmCardOff(); foreach (var s in tips) s.t = -1; }
-        public void FilmWords(string who, string text, int id = -1) { if (text == null) { fmWord = Mathf.Max(fmWord, 100); return; } fmName.text = who; fmText.text = text; fmName.color = ColorOf(id); fmWord = 0; }
+        public void FilmWords(string who, string text, int id = -1) { if (text == null) { fmWord = Mathf.Max(fmWord, 100); return; } fmName.text = who; fmText.text = TwoLines(fmText, text); fmName.color = ColorOf(id); fmWord = 0; }
+        // long words are cut near the middle, at the end of a sentence if there is one, never with one lonely word below
+        static string TwoLines(Text t, string s)
+        {
+            t.text = s; float w = t.preferredWidth, room = t.rectTransform.sizeDelta.x * .97f; if (t.horizontalOverflow == HorizontalWrapMode.Wrap) { var q = t.GetGenerationSettings(Vector2.zero); q.horizontalOverflow = HorizontalWrapMode.Overflow; q.generationExtents = new Vector2(20000, 200); w = t.cachedTextGeneratorForLayout.GetPreferredWidth(s, q) / t.pixelsPerUnit; } if (w <= room || w > room * 1.96f) return s; int best = -1; float bd = 1e9f; for (int i = 1; i < s.Length - 1; i++) { if (s[i] != ' ') continue; float d = Mathf.Abs(i / (float)s.Length - .5f) * s.Length; char p = s[i - 1]; if (p == '.' || p == '?' || p == '!') d -= s.Length * .16f; else if (p == ',' || p == ':') d -= s.Length * .07f; if (d < bd) { bd = d; best = i; } } return best < 0 ? s : s.Substring(0, best) + "\n" + s.Substring(best + 1);
+        }
         public void FilmCaption(string s) { fmCapS = s; fmCapT = .001f; fmCap.text = ""; }
         public void GlassTap(float x, float y)
         {

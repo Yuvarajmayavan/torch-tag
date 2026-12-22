@@ -3,7 +3,7 @@
 #   <set>_d.bytes         the set's depth and where its camera stood
 import sys,os,struct,math,numpy as np,cv2
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); from grade import load
-CAM={'six':((0,1.22,-4.2),(0,1.02,0),37),'sixb':((.42,1.42,2.35),(.02,1.12,-1.6),44),'van':((0,1.30,-3.35),(0,1.10,0),37),'speaker':((0,.235,-.80),(-.035,.088,0),24),'dawn':((0,1.22,-4.2),(0,1.44,0),37)}
+CAM={'six':((0,1.22,-4.2),(0,1.02,0),37),'sixb':((.42,1.42,2.35),(.02,1.12,-1.6),44),'van':((0,1.30,-3.35),(0,1.10,0),37),'speaker':((0,.235,-.80),(-.035,.088,0),24),'speakerb':((-.080,.170,-.405),(-.060,.106,0),24),'dawn':((0,1.22,-4.2),(0,1.44,0),37)}
 R=os.path.join(os.path.dirname(os.path.abspath(__file__)),'../../unity/Assets/Resources/Stage/')
 def enc(x): x=np.maximum(0,x); return (x/(x+.5))**(1/2.2)          # keeps the dark and the very bright; the shader turns it back
 def lens(im,r):
@@ -20,10 +20,13 @@ def main(n,d,ea=1,eb=1):
     def save(im,name,w): h=round(w*H/W); q=cv2.resize(im,(w,h),interpolation=cv2.INTER_AREA) if w!=W else im; cv2.imwrite(R+name,(enc(q)*255+.5).astype(np.uint8)[...,::-1],J)
     for k,im in (('a',a),('b',b)):
         half=cv2.resize(im,(W//2,H//2),interpolation=cv2.INTER_AREA); save(im,f'{n}_{k}.jpg',W); save(lens(half,.0060),f'{n}_{k}1.jpg',800); save(lens(half,.0200),f'{n}_{k}2.jpg',400)
-    gw,gh=224,96; zz=np.minimum(z,60); q=np.zeros((gh,gw),np.uint16)
-    for j in range(gh):
-        for i in range(gw): x=min(W-1,round(i/(gw-1)*(W-1))); y=min(H-1,round(j/(gh-1)*(H-1))); w=zz[max(0,y-2):y+3,max(0,x-2):x+3]; q[j,i]=int(np.median(w)*1000)
+    gw,gh=336,144; q=depth(z,gw,gh)
     e,l,f=CAM[n]; open(R+n+'_d.bytes','wb').write(struct.pack('<HHHff6f',0xFFFF,gw,gh,math.tan(math.radians(f/2)),W/H,*e,*l)+q.tobytes()); print(n,W,H,'depth',q.min()/1000,q.max()/1000,'mean',a.mean(),b.mean(),{f:os.path.getsize(R+f)//1024 for f in sorted(os.listdir(R)) if f.startswith(n+'_')}); return a,b
+def depth(z,gw,gh):              # a picture cannot tear: where the near ends in front of the far, the far bends towards it instead of ripping
+    H,W=z.shape; zz=np.minimum(z,60); d=np.zeros((gh,gw),np.float32)
+    for j in range(gh):
+        for i in range(gw): x=min(W-1,round(i/(gw-1)*(W-1))); y=min(H-1,round(j/(gh-1)*(H-1))); d[j,i]=1/np.median(zz[max(0,y-2):y+3,max(0,x-2):x+3])
+    k=np.ones((3,3),np.uint8); up=cv2.dilate(d,k); r=up/cv2.erode(d,k); m=np.clip((r-1.12)/.18,0,1); m=np.clip(cv2.GaussianBlur(cv2.dilate(m,k),(0,0),1.0)*1.3,0,1); s=cv2.GaussianBlur(up,(0,0),1.15); return np.round(1000/(d*(1-m)+s*m)).astype(np.uint16)
 def look(a,b,ka,kb,ex=1):       # what the shader shows
     c=(a*np.array(ka,np.float32)+b*np.array(kb,np.float32))*ex; c=c@np.array([[.92,.04,.04],[.05,.90,.05],[.03,.06,.91]],np.float32); c=np.clip(c*(2.51*c+.03)/(c*(2.43*c+.59)+.14),0,1)**(1/2.2); l=(c@np.array([.3,.59,.11],np.float32))[...,None]; return (np.clip(l+(c-l)*1.1,0,1)*255).astype(np.uint8)[...,::-1]
 if __name__=='__main__': main(sys.argv[1],sys.argv[2],*[float(x) for x in sys.argv[3:5]])

@@ -532,6 +532,7 @@ namespace TorchTag
         // flying energy drink every 30-45 s: shoot it for fast reload (each phone has its own in co-op)
         public void TickDrinks(float dt)
         {
+            if (Story.On && (Story.Scene || Story.HoldFire)) { drinkT = Mathf.Max(drinkT, 4); if (drink) { Destroy(drink.gameObject); drink = null; } return; }          // not in the middle of a scene
             drinkT -= dt;
             if (drinkT > 0 || drink) return;
             drinkT = LiveContent.DrinkEvery * UnityEngine.Random.Range(.8f, 1.2f);

@@ -1,5 +1,5 @@
 # The film sets of "The Seventh Door", built and lit here, rendered once:  python3 sets.py <set> out.exr width samples <a|b>
-#   speaker  the home assistant on its table         six, sixb   the empty flat of Door Six, towards the door and back
+#   speaker, speakerb  the home assistant on its table, and close         six, sixb   the empty flat of Door Six, towards the door and back
 #   van      the Major's van                         dawn        the old house in Chennai, Deepavali morning
 #   within   the place behind the doors, the tree
 # Every set has two lights that the game mixes itself: a = what is always there, b = what changes (the door, the lamp, the sun)
@@ -29,7 +29,7 @@ def city(cx,cy,dirx,k='a',n=130,near=30):  # far windows and lamps, only as poin
     for i in range(n):
         d=near+rnd.random()**1.5*80; s=(rnd.random()-.5)*d*1.3; h=rnd.random()**1.7*16-2; col=rnd.choice(((1,.62,.25),(1,.75,.45),(.7,.85,1),(1,.35,.2),(.4,1,.6))); m=glowmat('c',col,rnd.uniform(3,12),k); p=(cx+dirx*d,cy+s,h) if dirx else (cx+s,cy+d,h); box((.35,.35,.35),p,m)
 
-if NAME=='speaker':
+if NAME in('speaker','speakerb'):
     # night, a wooden table by the window. The ring of light belongs to picture b
     w=tex('dark_wood',1.3,(1,.72,.5),(.25,.6),dark=.6); box((3,1.0,.05),(0,.1,-.025),w,bevel=.008); wall=tex('blue_plaster_weathered',.7,(.8,1,.95),(.7,1),dark=.5)
     x0,x1,z0,z1=-.50,1.25,.18,1.5; Y=1.25
@@ -42,7 +42,7 @@ if NAME=='speaker':
     prop('standing_picture_frame_02',(.21,.22,0),62,.17); tumbler((.03,-.10,0)); prop('brass_diya_lantern',(-.47,.24,0),20,.20); prop('alarm_clock_01',(.40,-.02,0),-30,.10)
     on('a','AREA',(.6,3.2,2.4),26,(.30,.45,1),1.6,look=(0,.0,.1)); on('a','AREA',(-1.4,-1.2,1.3),2.2,(1,.62,.35),.8,look=(0,0,.1)); on('a','POINT',(-.47,.24,.09),.22,(1,.45,.12),.015)
     city(.4,3,0,'a',170,14); sky(.02,(.05,.08,.2)); 
-    c=camera((.0,-.80,.235),(-.035,0,.088),24); c.data.dof.use_dof=True; c.data.dof.focus_distance=.80; c.data.dof.aperture_fstop=1.0; render(OUT,WI,SPP,2.4,7)
+    near=NAME=='speakerb'; c=camera((-.080,-.405,.170),(-.060,0,.106),24) if near else camera((.0,-.80,.235),(-.035,0,.088),24); c.data.dof.use_dof=True; c.data.dof.focus_distance=.41 if near else .80; c.data.dof.aperture_fstop=1.8 if near else 1.0; render(OUT,WI,SPP,2.4,7)
 
 if NAME in('six','sixb'):
     DX,DY,H=.35,2.6,2.95; wall=tex('blue_plaster_weathered',.55,(.78,1.0,.93),(.65,1),dark=.62); lower=tex('painted_plaster_wall',.6,(.30,.52,.50),(.5,.9),dark=.6) if os.path.isdir(PH+'painted_plaster_wall') else tex('green_metal_rust',.4,(.6,.9,.85),(.4,.8),bump=.3,dark=.35)

@@ -23,12 +23,14 @@ namespace TorchTag
         public static void Party(bool on) { if (I) { I.party = on; I.flashT = Random.Range(1.2f, 2.6f); } }
         // called every frame by a small light that moves. The strongest one counts
         public static void Lamp(Vector3 at, Color c, float k) { if (!I || k <= I.lampK) return; I.lampK = k; I.lampP = at; I.lampC = c; }
-        public static void Off() { if (!I) return; I.want = I.night = 0; I.party = false; I.flash = 0; I.lampK = 0; I.r.enabled = false; }
+        public static void Off() { if (!I) return; I.want = I.night = 0; I.party = false; I.flash = 0; I.lampK = 0; I.r.enabled = false; Shine(0); }
+        // guns shine less in a dark room
+        static float shone; static void Shine(float k) { if (k == shone) return; shone = k; Shader.SetGlobalColor("_RWEnv", new Color(.34f, .35f, .42f, k)); }
 
         static readonly int NightId = Shader.PropertyToID("_Night"), DoorCId = Shader.PropertyToID("_DoorC"), DoorPId = Shader.PropertyToID("_DoorP"), DoorInId = Shader.PropertyToID("_DoorIn"), LampCId = Shader.PropertyToID("_LampC"), LampPId = Shader.PropertyToID("_LampP"), FlashId = Shader.PropertyToID("_Flash"), FloorId = Shader.PropertyToID("_FloorY");
         void LateUpdate()
         {
-            float dt = Time.deltaTime; night = Mathf.MoveTowards(night, want, dt * speed); warm = g.WarmK; tone = Color.Lerp(tone, wantTone, 1 - Mathf.Exp(-dt * 5)); float lk = lampK; lampK = 0; bool on = (night > .004f || warm > .004f) && !Film.On; if (r.enabled != on) r.enabled = on; if (!on) return;
+            float dt = Time.deltaTime; night = Mathf.MoveTowards(night, want, dt * speed); warm = g.WarmK; tone = Color.Lerp(tone, wantTone, 1 - Mathf.Exp(-dt * 5)); float lk = lampK; lampK = 0; bool on = (night > .004f || warm > .004f) && !Film.On; if (r.enabled != on) r.enabled = on; if (Film.On) return; Shine(on ? Mathf.Clamp01(Night * 1.2f) : 0); if (!on) return;
             if (party && night > .2f) { flashT -= dt; if (flashT <= 0) { flashT = Random.Range(1.6f, 5.2f); flash = Random.Range(.55f, 1f); side = Random.value < .5f ? -1 : 1; flashC = Fireworks.Any; if (Sfx.I) Sfx.I.Play("firework" + Random.Range(1, 4), .16f + .16f * flash, Random.Range(.8f, 1f)); } } flash = Mathf.Max(0, flash - dt * (flash > .6f ? 5f : 1.1f));
             // when the sun is up the night is over: warm and bright
             var n = Color.Lerp(tone, Dawn, warm * warm); float a = Mathf.Max(night, warm * .85f); m.SetVector(NightId, new Vector4(n.r, n.g, n.b, a)); m.SetFloat(FloorId, g.floor.Y); float f = flash * flash * night * .55f; m.SetVector(FlashId, new Vector4(flashC.r * f, flashC.g * f, flashC.b * f, side));
