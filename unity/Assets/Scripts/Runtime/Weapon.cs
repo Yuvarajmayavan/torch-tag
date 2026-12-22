@@ -405,10 +405,11 @@ namespace TorchTag
         void MakePreviewLights()
         {
             pvLight = new GameObject("previewLights"); pvLight.transform.SetParent(root, false);
+            const float far = PreviewFar / 1.5f; pvLight.transform.localScale = Vector3.one * far;      // the lights stand off as far as the gun does
             void L(Vector3 pos, Color c, float k)
             {
                 var go = new GameObject("l"); go.transform.SetParent(pvLight.transform, false); go.transform.localPosition = pos;
-                var l = go.AddComponent<Light>(); l.type = LightType.Point; l.range = 3; l.color = c; l.intensity = k;
+                var l = go.AddComponent<Light>(); l.type = LightType.Point; l.range = 3 * far; l.color = c; l.intensity = k;
                 l.cullingMask = 1 << ViewLayer; l.renderMode = LightRenderMode.ForcePixel; l.shadows = LightShadows.None;
             }
             L(new Vector3(-.6f, .5f, .1f), new Color(1f, .9f, .8f), 1.6f);
