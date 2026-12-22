@@ -9,7 +9,7 @@ namespace TorchTag
     {
         GameObject hero, faceBox; readonly Image[] heTile = new Image[7]; readonly RawImage[] heFace = new RawImage[7]; Text heName, heJob, heFaceTxt, heNote, faceHint, faceTitle; GameObject heRemove, heWear; Text heWearTxt; RawImage faceView; FaceNet faceNet; Image faceRing; int heroAt; FaceScan faceScan; bool castMode; Text castTxt; FacePic fresh; GameObject keepBox; float noteT; int hePic = 7;
         // the story crew: who speaks (Line.who) and which fighter that is
-        public static readonly string[] CastOf = { "kabir", "meera", "arjun", "vix", null };
+        public static readonly string[] CastOf = { "kabir", "meera", "arjun", "vix", null, "ghost", "major", null, null, null };
         public static int SlotOf(string id) => FighterData.IndexOf(id);
 
         void BuildHero()

@@ -104,6 +104,8 @@ namespace TorchTag
             onceEnd = float.MaxValue; baseName = "";
             if (Has(n)) Start(n, false, .1f);
         }
+        // up again after the final clip
+        public void Again(string n, float fadeTime) { onceEnd = 0; baseName = ""; Speed = 1; Base(n, fadeTime); }
         public void SetSpeed(float s)
         {
             Speed = s;

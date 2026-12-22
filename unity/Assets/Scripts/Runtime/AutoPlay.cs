@@ -25,6 +25,7 @@ namespace TorchTag
             Room(); yield return Wait(20); Shot("play_menu");
             var tr = g.cam.transform; tr.position = new Vector3(0, 1.5f, 0);
             if (File.Exists(Path.Combine(Application.dataPath, "../speed.txt"))) { Story.CheckAll(); foreach (int m in new[] { 1, 5, 1, 0 }) yield return Mission(m); Waste(); Say("speed only: " + slowN + " slow pictures, " + slowSum.ToString("0") + " s"); foreach (var e in errs) Say("ERROR x" + e.Value + " " + e.Key); File.WriteAllLines(Path.Combine(dir, "playtest.txt"), report.ToArray()); done?.Invoke(true); yield break; }
+            { var sf = Path.Combine(Application.dataPath, "../story.txt"); if (File.Exists(sf)) { string part = File.ReadAllText(sf).Trim(); if (part == "films") yield return Films(); else yield return Tales(part); foreach (var e in errs) { Say("ERROR x" + e.Value + " " + e.Key); if (e.Key.Contains("TorchTag.") || e.Key.StartsWith("Exception")) ok = false; } File.WriteAllLines(Path.Combine(dir, "playtest.txt"), report.ToArray()); Time.captureDeltaTime = 0; done?.Invoke(ok); yield break; } }
             yield return Opening(); yield return Guns(); yield return Close();
             bool quick = File.Exists(Path.Combine(Application.dataPath, "../quick.txt")); if (quick) { Story.CheckAll(); yield return Mission(1); }
             for (int m = 0; m < Story.All.Length && !quick; m++) { cheat = false; yield return Mission(m); if (Story.Stars(m) == 0) { cheat = true; yield return Mission(m); } if (Story.Stars(m) == 0) { Say("MISSION " + (m + 1) + " NOT WON"); ok = false; } }
@@ -47,10 +48,10 @@ namespace TorchTag
         }
         public void Shot(string name)
         {
-            skip = true; var cv = g.Hud.CheckCanvas; TT.SetLayer(cv.gameObject, 5); Canvas.ForceUpdateCanvases(); float asp = rt.width / (float)rt.height; var c = g.cam; var v = g.viewCam; var cf = c.clearFlags; int cm = c.cullingMask;
+            skip = true; var cv = g.Hud.CheckCanvas; bool shown = cv.enabled; cv.enabled = true; TT.SetLayer(cv.gameObject, 5); Canvas.ForceUpdateCanvases(); float asp = rt.width / (float)rt.height; var c = g.cam; var v = g.viewCam; var cf = c.clearFlags; int cm = c.cullingMask;
             c.targetTexture = rt; c.clearFlags = CameraClearFlags.SolidColor; c.backgroundColor = new Color(.5f, .5f, .5f); c.projectionMatrix = Matrix4x4.Perspective(46, asp, .05f, 60); c.Render(); c.targetTexture = null; c.ResetProjectionMatrix(); c.clearFlags = cf;
-            var vp = v.projectionMatrix; v.targetTexture = rt; v.projectionMatrix = Matrix4x4.Perspective(ViewSync.Home ? ViewSync.HomeFov : ViewSync.GunFov, asp, v.nearClipPlane, v.farClipPlane); g.Hud.CheckPlaces(); Canvas.ForceUpdateCanvases(); v.Render(); v.targetTexture = null; v.projectionMatrix = vp; ui.Render();
-            RenderTexture.active = rt; var t = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false); t.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0); t.Apply(); File.WriteAllBytes(Path.Combine(dir, name + ".png"), t.EncodeToPNG()); RenderTexture.active = null; Destroy(t);
+            var vp = v.projectionMatrix; v.targetTexture = rt; v.projectionMatrix = Matrix4x4.Perspective(ViewSync.Home ? ViewSync.Lens : ViewSync.GunFov, asp, v.nearClipPlane, v.farClipPlane); g.Hud.CheckPlaces(); Canvas.ForceUpdateCanvases(); v.Render(); v.targetTexture = null; v.projectionMatrix = vp; ui.Render();
+            RenderTexture.active = rt; var t = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false); t.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0); t.Apply(); File.WriteAllBytes(Path.Combine(dir, name + ".png"), t.EncodeToPNG()); RenderTexture.active = null; Destroy(t); cv.enabled = shown;
         }
 
         /* ---------- how long a picture takes ---------- */
@@ -118,12 +119,47 @@ namespace TorchTag
             Say("guns: two rounds of " + n + ", worst part " + (worst * 1000).ToString("0.0") + " mm out of place"); if (worst > .002f) ok = false; g.Hud.Show("hero"); yield return Wait(25); Shot("play_hero"); g.Hud.Show("menu"); yield return Wait(10);
         }
         // robots at every distance, all around, also right in front of the lens: what is in the crosshair has to be hit
-        // the opening scene: a picture of every cut, then home again
-        IEnumerator Opening()
+        // a film: a picture in the middle of every shot (two of long ones), the time between them runs without drawing
+        IEnumerator OneFilm(string film, string tag, bool all)
         {
-            bool end = false; Intro.Play(g, () => { g.ToMenu(); if (g.Stage) g.Stage.Arrive(); end = true; }); for (int k = 0; k < 6; k++) { for (int i = 0; i < 400 && Intro.CheckAt < k; i++) yield return null; yield return Wait(28); Shot("intro_" + k); Intro.CheckNext(); yield return null; }
-            for (int i = 0; i < 400 && !Intro.CheckTitle; i++) yield return null; Shot("intro_title"); for (int i = 0; i < 600 && !end; i++) yield return null; yield return Wait(4); Shot("intro_arrive"); yield return Wait(60); Say("opening scene: " + (end ? "played, home is " + g.CheckState : "DID NOT END")); if (!end) ok = false;
+            bool end = false; Film.Play(g, film, () => { g.ToMenu(); end = true; }); for (int i = 0; i < 40 && Film.I && Film.I.CheckCount == 0; i++) yield return null; int n = Film.I ? Film.I.CheckCount : 0, black = 0; if (n == 0) { Say("FILM " + film + " DID NOT START"); ok = false; yield break; }
+            for (int k = 0; k < n && Film.I; k++)
+            {
+                var f = Film.I; f.CheckRun(.45f); yield return null; if (!Film.I) break; bool show = f.CheckShows; if (!show) black++; if (all && show) Shot("film_" + tag + "_" + k.ToString("00") + "a"); if (all && f.CheckLen > 3.4f) { f.CheckRun(.88f); yield return null; if (Film.I && f.CheckShows) Shot("film_" + tag + "_" + k.ToString("00") + "b"); } if (!Film.I) break; f.CheckRun(1.05f); yield return null;
+            }
+            for (int i = 0; i < 60 && !end; i++) { if (Film.I) Film.I.CheckRun(1.1f); yield return null; } Say("film " + tag + ": " + n + " shots, " + Film.CheckTime.ToString("0") + " s, " + (end ? "home is " + g.CheckState : "DID NOT END")); if (!end) ok = false; yield return Wait(3);
         }
+        IEnumerator Films()
+        {
+            Story.CheckAll(); yield return OneFilm("opening", "opening", true); yield return OneFilm("interval", "interval", true); yield return OneFilm("wait", "wait", true); PlayerPrefs.SetInt("rw-ch-major", 1); PlayerPrefs.SetInt("rw-ch-whose", 1); yield return OneFilm("punish", "punish", true); yield return OneFilm("last", "last1", true); PlayerPrefs.SetInt("rw-ch-major", 2); PlayerPrefs.SetInt("rw-ch-whose", 2); yield return OneFilm("forgive", "forgive", true); yield return OneFilm("last", "last2", true);
+            g.Hud.Show("menu"); yield return Wait(200); Shot("play_menu2"); g.Hud.Show("story"); yield return Wait(12); Shot("play_story2"); g.Hud.Show("hero"); yield return Wait(20); Shot("play_hero2");
+        }
+        IEnumerator Opening() { yield return OneFilm("opening", "opening", false); Shot("intro_arrive"); }
+        // missions of the story without drawing the pictures between the interesting moments
+        void Blind(bool on) { g.cam.enabled = !on; if (g.viewCam) g.viewCam.enabled = !on; g.Hud.CheckCanvas.enabled = !on; }
+        IEnumerator Tales(string part)
+        {
+            int from = part == "a" ? 0 : part == "b" ? 4 : part == "c" ? 8 : 11, to = part == "a" ? 4 : part == "b" ? 8 : 12; for (int m = 0; m < from; m++) PlayerPrefs.SetInt("rw-st-" + m, 2); if (part == "d") { PlayerPrefs.SetInt("rw-ch-major", 1); from = 10; } else if (part == "c") PlayerPrefs.SetInt("rw-ch-major", 2);
+            int pick = part == "d" ? 2 : 1; for (int m = from; m < to; m++) { cheat = m > 0; yield return Tale(m, m == 7 ? 2 : m == 3 ? 1 : pick, part); if (Story.Stars(m) == 0) { Say("MISSION " + (m + 1) + " NOT WON"); ok = false; PlayerPrefs.SetInt("rw-st-" + m, 1); } }
+        }
+        IEnumerator Tale(int m, int answer, string part)
+        {
+            Blind(false); g.ToMenu(); yield return Wait(2); g.cam.transform.SetPositionAndRotation(new Vector3(0, 1.5f, 0), Quaternion.identity); yaw = pitch = 0; g.StartStory(m); yield return Wait(3); g.floor.CheckFloor(0); yield return null; Blind(true);
+            float t = 0, actAt = 0, real = Time.realtimeSinceStartup; string act = "", line = ""; int lines = 0, shots = 0; var want = new List<(float at, string n, bool back)>(); var heard = new List<string>(); bool film = false, asked = false; string tag = "tale_" + (m + 1).ToString("00") + (part == "d" ? "x" : "") + "_";
+            while (t < 600 && (g.CheckState == "Play" || g.CheckState == "Film" || Film.On || g.Hud.Asking))
+            {
+                if (Film.On) { film = true; Film.I.CheckRun(1.05f); yield return null; continue; } t += Time.deltaTime;
+                if (Story.CheckAct != act) { act = Story.CheckAct; actAt = t; string a = act.Split(' ')[0]; if (a == "souls") { want.Add((t + 1.6f, "souls1", false)); want.Add((t + 5f, "souls2", false)); want.Add((t + 9f, "souls3", false)); } else if (a == "squad") { want.Add((t + 1.9f, "squad", true)); want.Add((t + 4.5f, "squad2", false)); } else if (a == "volley") want.Add((t + .25f, "volley", true)); else if (a == "unveil") want.Add((t + .12f, "unveil", false)); else if (a == "kneel") want.Add((t + 2.8f, "kneel", false)); else if (a == "leaf") want.Add((t + 5.5f, "leaf", false)); else if (a == "stand") want.Add((t + 2.2f, "stand", false)); else if (a == "gohome") { if (!heard.Contains("home")) { heard.Add("home"); want.Add((t + 2.0f, "gohome1", false)); want.Add((t + 4.2f, "gohome2", false)); } } else if (a == "door") want.Add((t + 1.2f, "door", false)); else if (a == "knock") want.Add((t + 1.0f, "knock", false)); else if (a == "veil") want.Add((t + 1.6f, "veil", false)); else if (a == "open" || a == "red" || a == "gold" || a == "golden" || a == "holders" || a == "chapter" || a == "sunrise" || a == "cover" || a == "lastshot" || a == "stillness" || a == "rescue") want.Add((t + 1.15f, a, false)); }
+                if (Story.CheckLine != line) { line = Story.CheckLine; if (line.Length > 0) { heard.Add(line); lines++; if (lines == 2 || m == 0 && line.Contains("behind you") || line.Contains("Filter coffee") || line.Contains("Whose room")) want.Add((t + .8f, "line" + lines, false)); } }
+                if (g.Hud.CheckAskReady) { if (!asked) { asked = true; Look(Spotlight(), false); g.cam.transform.rotation = Quaternion.LookRotation(Spotlight() - g.cam.transform.position); yield return Wait(12); Shot(tag + "ask"); shots++; Say("  asked: " + Story.Now.choice.ask.text); g.Hud.CheckAsk(answer); } yield return null; continue; }
+                if (g.CheckState == "Play") { if (Story.CheckShotWanted && Story.CheckBoss != null) Look(Story.CheckBoss.CoreAt, true); else if (Story.CheckOver || Story.Scene || act == "" || t < 3.5f && m == 0) { Fire = false; Look(Spotlight(), false); } else Play(); } yield return null;
+                for (int i = want.Count - 1; i >= 0; i--) if (t >= want[i].at) { var w = want[i]; want.RemoveAt(i); var keep = g.cam.transform.rotation; if (w.back) { g.cam.transform.rotation = Quaternion.Euler(6, keep.eulerAngles.y + 180, 0); yield return null; g.cam.transform.rotation = Quaternion.Euler(6, keep.eulerAngles.y + 180, 0); } Shot(tag + w.n); shots++; g.cam.transform.rotation = keep; }
+            }
+            Fire = false; Blind(false); int said = 0; foreach (var l in heard) if (l.Contains(": ")) said++; Say("tale " + (m + 1) + " " + Story.All[m].title + ": " + g.CheckState + " after " + t.ToString("0") + " s (" + (Time.realtimeSinceStartup - real).ToString("0") + " s real), stars " + Story.Stars(m) + ", " + said + " lines, " + shots + " pictures" + (film ? ", film played" : "") + (asked ? ", answered " + answer : "") + ", damage " + Story.CheckHurt.ToString("0")); foreach (var l in heard) if (l.Contains(": ")) Say("    " + l); yield return Wait(40); Shot(tag + "result");
+        }
+        // what a player would look at now
+        Vector3 Spotlight() { if (Story.CheckBoss != null && !Story.CheckBoss.gone) return Story.CheckBoss.CoreAt; if (Story.CheckAct == "leaf") return g.cam.transform.position + Vector3.ProjectOnPlane(g.cam.transform.forward, Vector3.up).normalized * 1.15f + Vector3.down * 1.45f; if (Door7.I) return Door7.I.Mid; return g.cam.transform.position + g.cam.transform.forward * 3; }
+
         IEnumerator Close()
         {
             Loadout.SetGun(0, "rifle"); g.StartRun(true); yield return Wait(4); if (g.CheckState == "Scan") g.floor.CheckFloor(0); yield return Wait(2); foreach (var x in g.Enemies) x.Destroy(); g.Enemies.Clear(); int hit = 0, all = 0, side = 0, sideAll = 0; string bad = ""; var eye = new Vector3(0, 1.5f, 0); g.cam.transform.position = eye;
@@ -141,8 +177,9 @@ namespace TorchTag
             g.ToMenu(); yield return Wait(3); g.Hud.Show("story"); yield return Wait(8); if (m == 0) Shot("play_story");
             Loadout.SetGun(0, g.Weapon.IdOf((m * 5 + 4) % 12)); g.cam.transform.SetPositionAndRotation(new Vector3(0, 1.5f, 0), Quaternion.identity); yaw = pitch = 0; g.StartStory(m); yield return Wait(4); if (m == 0) Shot("play_scan"); g.floor.CheckFloor(0); yield return null;
             string gun = g.Weapon.NameOf(g.Weapon.Cur); float t = 0; int pics = 0, reloads = 0; bool was = false, man = false, boss = false; float low = 999;
-            while (t < 420 && g.CheckState == "Play")
+            while (t < 420 && (g.CheckState == "Play" || Film.On || g.Hud.Asking))
             {
+                if (Film.On) { Film.I.CheckRun(1.05f); yield return null; continue; } if (g.Hud.CheckAskReady) { g.Hud.CheckAsk(1); yield return null; continue; } if (Story.CheckShotWanted && Story.CheckBoss != null) { Look(Story.CheckBoss.CoreAt, true); yield return null; t += Time.deltaTime; continue; }
                 Mark("other updates"); Play(); Mark("robot player"); yield return null; t += Time.deltaTime; low = Mathf.Min(low, g.Hp); bool r = g.Weapon.Reloading; if (!boss && Story.Now.goal == Goal.Boss) foreach (var e in g.Enemies) if (e.T.boss && e.alive && !e.InWarp && Vector3.Angle(g.cam.transform.forward, e.AimPoint - g.cam.transform.position) < 5) { boss = true; Say("  boss: " + e.Top.ToString("0.0") + " m tall, eye at " + e.AimPoint.y.ToString("0.0") + " m, " + (e.Pos - g.cam.transform.position).magnitude.ToString("0.0") + " m away"); Shot("play_boss" + (m + 1)); break; } if (r && !was) reloads++; was = r;
                 if (pics == 0 && t > 5.5f) { pics++; Shot("play_m" + (m + 1) + "a"); }
                 if (pics == 1 && Story.Progress01 > .35f && Near() != null) { pics++; Shot("play_m" + (m + 1) + "b"); }

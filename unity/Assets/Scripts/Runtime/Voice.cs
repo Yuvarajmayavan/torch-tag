@@ -8,23 +8,26 @@ namespace TorchTag
     public class Voice : MonoBehaviour
     {
         public static Voice I; AudioSource src; float callFree; readonly Dictionary<string, float> last = new Dictionary<string, float>(); readonly Dictionary<uint, AudioClip> kept = new Dictionary<uint, AudioClip>(); bool story;
+        // where a voice comes from in the room (null: straight into the ear, like a radio)
+        public System.Func<int, Vector3?> Place; bool placed; readonly float[] ear = new float[256]; float loud; int loudAt = -1; public float Loud { get { if (loudAt == Time.frameCount) return loud; loudAt = Time.frameCount; float e = 0; if (Speaking) { src.GetOutputData(ear, 0); foreach (var x in ear) e += x * x; e = Mathf.Clamp01(Mathf.Sqrt(e / ear.Length) / Mathf.Max(.05f, src.volume) * 5); } return loud = Mathf.Lerp(loud, e, e > loud ? .6f : .22f); } }
+        void Stand() { var p = Place != null && Who >= 0 ? Place(Who) : null; if (p.HasValue != placed) { placed = p.HasValue; src.spatialBlend = placed ? .92f : 0; } if (placed) transform.position = p.Value; }
         public AudioSource Source => src; public bool Speaking => src && src.isPlaying; public int Who { get; private set; } = -1;
-        void Awake() { I = this; src = gameObject.AddComponent<AudioSource>(); src.playOnAwake = false; src.spatialBlend = 0; src.priority = 8; }
+        void Awake() { I = this; src = gameObject.AddComponent<AudioSource>(); src.playOnAwake = false; src.spatialBlend = 0; src.priority = 8; src.rolloffMode = AudioRolloffMode.Linear; src.minDistance = 5; src.maxDistance = 60; src.dopplerLevel = 0; src.spread = 40; }
         public static uint Key(int who, string text) { uint h = 2166136261; unchecked { foreach (byte b in System.Text.Encoding.UTF8.GetBytes(who + "|" + text)) { h ^= b; h *= 16777619; } } return h; }
         AudioClip Clip(int who, string text) { uint k = Key(who, text); if (kept.TryGetValue(k, out var c)) return c; c = Resources.Load<AudioClip>("Voice/v_" + k.ToString("x8")); kept[k] = c; return c; }
         // a story line: speaks at once, returns how long it takes (0 = no recording)
-        public float Say(int who, string text) { TT.Step("before voice"); var c = Clip(who, text); TT.Step("voice loaded"); if (!c) return 0; hush = false; Who = who; story = true; src.Stop(); src.clip = c; src.volume = Vol; src.Play(); TT.Step("voice started"); return c.length; }
+        public float Say(int who, string text) { TT.Step("before voice"); var c = Clip(who, text); TT.Step("voice loaded"); if (!c) return 0; hush = false; Who = who; story = true; src.Stop(); Stand(); src.clip = c; src.volume = Vol; src.Play(); TT.Step("voice started"); return c.length; }
         // a short call in the fight, one of several. gap: seconds before the same kind may come again
         public Line Call(string kind, float gap)
         {
-            if (!Calls.All.TryGetValue(kind, out var l) || l.Length == 0) return null; float now = Time.unscaledTime; if (Speaking || now < callFree || (last.TryGetValue(kind, out float t) && now - t < gap)) return null; last[kind] = now; callFree = now + 6; var x = l[Random.Range(0, l.Length)]; float len = Say(x.who, x.text); story = false; return len > 0 ? x : null;
+            if (!Calls.All.TryGetValue(kind, out var l) || l.Length == 0) return null; float now = Time.unscaledTime; if (Speaking || now < callFree || (last.TryGetValue(kind, out float t) && now - t < gap)) return null; last[kind] = now; callFree = now + 6; var x = l[Random.Range(0, l.Length)]; if (x.who == 5 && !Story.LeoSpeaks) x = l[0]; float len = Say(x.who, x.text); story = false; return len > 0 ? x : null;
         }
         public void Stop() { if (src) src.Stop(); story = false; }
         // one line without sound, so the first real one starts at once (see Warm)
         public void Once() { foreach (var l in Calls.All["start"]) { var c = Clip(l.who, l.text); if (!c) continue; hush = true; src.clip = c; src.volume = 0; src.Play(); return; } }
         public void OnceEnd() { if (!hush) return; hush = false; src.Stop(); src.clip = null; } bool hush;
         float Vol => Sfx.I ? Sfx.I.voiVol : 1;
-        void Update() { if (!src || hush) return; src.volume = Vol; if (Sfx.I) Sfx.I.talk = src.isPlaying ? 1 : 0; if (Time.timeScale == 0 && src.isPlaying && !paused) { src.Pause(); paused = true; } else if (Time.timeScale > 0 && paused) { src.UnPause(); paused = false; } }
+        void Update() { if (!src || hush) return; src.volume = Vol; if (placed || Place != null) Stand(); if (Sfx.I) Sfx.I.talk = src.isPlaying ? 1 : 0; if (Time.timeScale == 0 && src.isPlaying && !paused) { src.Pause(); paused = true; } else if (Time.timeScale > 0 && paused) { src.UnPause(); paused = false; } }
         bool paused;
         public bool Busy => Speaking && story;
     }
@@ -36,13 +39,13 @@ namespace TorchTag
         static Line[] Mix(params Line[][] p) { var l = new List<Line>(); foreach (var a in p) l.AddRange(a); return l.ToArray(); }
         public static readonly Dictionary<string, Line[]> All = new Dictionary<string, Line[]>
         {
-            { "wave", Mix(L(0, "Here they come. Eyes up.", "New wave. Stay loose."), L(3, "Portals opening. More than last time.")) },
-            { "clear", Mix(L(0, "Wave clear. Breathe.", "Good. Reload while you can."), L(2, "Is that all they have got?")) },
-            { "streak", Mix(L(2, "You are on fire!", "Somebody stop this kid. No, do not."), L(3, "Okay, that was beautiful.")) },
+            { "wave", Mix(L(0, "Here they come. Eyes up."), L(3, "More doors. More than last time.")) },
+            { "clear", Mix(L(0, "Clear. Breathe.", "Good. Reload while you can."), L(2, "Is that all? Send your big brother!")) },
+            { "streak", Mix(L(2, "Mass! Pure mass!", "Somebody stop this one. No, do not."), L(3, "Okay, that was beautiful.")) },
             { "head", Mix(L(2, "Right in the eye!"), L(0, "Clean shot.")) },
-            { "low", Mix(L(1, "You are hurt! Move, move!", "Your health is dropping. Get out of the line!"), L(0, "Do not stand still, seven!")) },
-            { "behind", Mix(L(3, "Behind you!", "Contact at your back!"), L(1, "Turn around!")) },
-            { "boss", Mix(L(0, "Big one coming through. Aim for the eye."), L(2, "Oh, that is a large robot.")) },
+            { "low", Mix(L(1, "You are hurt! Move, move!", "Your health is dropping. Get out of the line!"), L(0, "Do not stand still, Seven!")) },
+            { "behind", Mix(L(3, "Behind you!", "Contact at your back!"), L(1, "Turn around!"), L(5, "Behind you. Now.")) },
+            { "boss", Mix(L(0, "Big one coming. Aim for the eye."), L(2, "Aiyo. That is a large robot.")) },
             { "last", Mix(L(0, "One left. Finish it."), L(3, "Last one! Do not let it hide.")) },
             { "drink", L(2, "Free drink! Shoot it, fast hands for twenty seconds.") },
             { "person", L(1, "Careful, that is a person!", "Watch the people in the room.") },

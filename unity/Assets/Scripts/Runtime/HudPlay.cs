@@ -91,9 +91,9 @@ namespace TorchTag
         public void PersonHit(string t, Zone z, bool soft) { personText.text = t; personSub.text = soft ? "" : "REAL PERSON"; personCol = soft ? new Color(.4f, .8f, 1f) : z == Zone.Weak ? Sun : Red; personT = 1; }
         // somebody talks to you: the voice, the words and their live face. Returns how long it takes
         public float Speak(Line l) { float v = Voice.I ? Voice.I.Say(l.who, l.text) : 0, len = v > 0 ? v + .35f : 1.5f + l.text.Length * .047f; Radio(l, len); return len; }
-        public void Call(string kind, float gap = 12) { if (Story.Talking || !Voice.I) return; var l = Voice.I.Call(kind, gap); if (l != null) Radio(l, Voice.I.Source.clip.length + .3f); }
+        public void Call(string kind, float gap = 12) { if (Story.Talking || Story.Scene || !Voice.I || Story.Hush(kind)) return; var l = Voice.I.Call(kind, gap); if (l != null) Radio(l, Voice.I.Source.clip.length + .3f); }
         // everyone who may speak in this fight, made ready one by one while the floor is scanned
-        readonly Queue<int> warm = new Queue<int>(); public void Warm(IEnumerable<int> who) { warm.Clear(); foreach (int w in who) if (w < 4 && !warm.Contains(w)) warm.Enqueue(w); if (!head && Application.isPlaying) head = new GameObject("radioHead").AddComponent<RadioHead>(); }
+        readonly Queue<int> warm = new Queue<int>(); public void Warm(IEnumerable<int> who) { warm.Clear(); foreach (int w in who) if (w >= 0 && CastOf[w] != null && !warm.Contains(w)) warm.Enqueue(w); if (!head && Application.isPlaying) head = new GameObject("radioHead").AddComponent<RadioHead>(); }
         // every letter a fight can show is painted before it starts. Letters live in one picture; when it is full in the middle of a
         // fight, all of them are painted anew and the game stands still for a moment
         readonly TextGenerator letters = new TextGenerator(); const string Every = "0123456789 ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz.,:;!?'-+/%()&\u00b7\u00d7", Loud = "0123456789 ABCDEFGHIJKLMNOPQRSTUVWXYZ.,:!?'-+/%\u00b7", Count = "0123456789-!";
@@ -108,7 +108,7 @@ namespace TorchTag
         public void Radio(Line l, float len)
         {
             Report.Note("speaker");
-            var col = l.who == 4 ? Red : Sun; radioBar.color = col; radioName.color = col; radioName.text = Story.Names[l.who] + "  <size=17><color=#ffffff88>" + Story.Roles[l.who] + "</color></size>"; radioLine = l.text; radioText.text = ""; radioShown = 0; radioT = 0; radioLen = len;
+            var col = ColorOf(l.who); radioBar.color = col; radioName.color = col; radioName.text = Story.Names[l.who] + "  <size=17><color=#ffffff88>" + Story.Role(l.who) + "</color></size>"; radioLine = l.text; radioText.text = ""; radioShown = 0; radioT = 0; radioLen = len;
             radioBox.gameObject.SetActive(true); if (!head && Application.isPlaying) head = new GameObject("radioHead").AddComponent<RadioHead>(); var tx = head ? head.Show(l.who) : null; radioLive.enabled = tx != null; radioLive.texture = tx; radioFace.enabled = false; if (tx == null) { radioLive.enabled = true; radioLive.texture = l.who == 4 || !Application.isPlaying ? FaceTex(l.who) : FaceTex(4); } if (Sfx.I) Sfx.I.Play("radio_on", .5f); if (Sfx.I && (!Voice.I || !Voice.I.Speaking)) Sfx.I.Play("radio" + Random.Range(1, 5), l.who == 4 ? .35f : .3f, l.who == 1 ? 1.32f : l.who == 4 ? .62f : l.who == 0 ? .88f : 1.04f);
         }
 
@@ -186,8 +186,13 @@ namespace TorchTag
             ammoText.color = re ? new Color(1, 1, 1, r < .62f ? .35f : 1) : low ? new Color(1, .75f, .7f) : Color.white; magText.text = re && r < .62f ? "LOADING" : low ? "TAP TO RELOAD" : "/ " + s.mag; magText.color = low && !re ? Color.white : Dim;
         }
 
+        // the radio without a person: taps, noise; and the moment it goes dead
+        public void RadioNoise(float len) { radioBar.color = Dim; radioName.color = Dim; radioName.text = "RADIO"; radioLine = "\u00b7   \u00b7   \u00b7"; radioText.text = ""; radioShown = 0; radioT = 0; radioLen = len; if (head) head.Hide(); radioLive.enabled = false; radioFace.enabled = false; radioBox.gameObject.SetActive(true); } public void RadioOff() { radioLen = Mathf.Min(radioLen, radioT + .25f); }
+        // every light of the display turns red for some seconds (0: back to normal)
+        float redT; public void AllRed(float s) { bool was = redT > 0; redT = s; if (!was && s <= 0) return; var c = s > 0 ? new Color(1f, .13f, .09f) : Color.white; foreach (var q in play.GetComponentsInChildren<Graphic>(true)) if (q.canvasRenderer != null) q.CrossFadeColor(c, s > 0 ? .10f : 1.4f, true, false); }
         void TickRadio(float dt)
         {
+            if (redT > 0) { redT -= dt; if (redT <= 0) { redT = .001f; AllRed(0); } }
             bool on = radioLine != null && radioT < radioLen; radioK = Mathf.MoveTowards(radioK, on ? 1 : 0, dt * 4.5f); if (radioK <= 0) { if (radioBox.gameObject.activeSelf) { radioBox.gameObject.SetActive(false); if (head) head.Hide(); } radioLine = null; return; } if (head) head.Tick(dt);
             float e = 1 - Mathf.Pow(1 - radioK, 3); radioBox.anchoredPosition = new Vector2(Mathf.Lerp(-420, 390, e), -100); if (!on) return; if (radioT + dt >= radioLen && Sfx.I) Sfx.I.Play("radio_off", .5f);
             radioT += dt; int n = Mathf.Min(radioLine.Length, (int)(radioT * Mathf.Max(20, radioLine.Length / Mathf.Max(.5f, radioLen - .6f)))); if (n != radioShown) { radioShown = n; radioText.text = radioLine.Substring(0, n) + "<color=#00000000>" + radioLine.Substring(n) + "</color>"; }

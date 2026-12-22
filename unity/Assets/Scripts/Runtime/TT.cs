@@ -45,7 +45,7 @@ namespace TorchTag
         public string id, model;
         public float scale = 1, hp = 1, speed = 1, rMin = 5, rMax = 9, fire, dmg, walk = 1, run;
         public int score;
-        public bool fly, kamikaze, big, boss;
+        public bool fly, kamikaze, big, boss, kneels;
         public Color tint = Color.white;
         public Color eye = new Color(1f, .17f, .25f);
         public float[][] hits;          // x, y, z, radius, zone (model space, glTF axes: x mirrored below)
@@ -198,6 +198,7 @@ namespace TorchTag
             float a = Mathf.Clamp01((1 - r + n) * 1.5f); a *= a;
             return new Color(.05f, .045f, .04f, a * .9f);
         });
+        static Texture2D window; public static Texture2D Window => window ? window : window = Make(128, 192, (u, v) => { float bar(float x, float n) { float q = Mathf.Abs(Mathf.Repeat(x * n, 1) - .5f) * 2; return Mathf.Clamp01((.90f - q) * 9); } float e = Mathf.Clamp01(Mathf.Min(u, 1 - u) * 11) * Mathf.Clamp01(Mathf.Min(v, 1 - v) * 14), a = bar(u, 6) * bar(v, 3) * e; return new Color(1, 1, 1, a * (.75f + .25f * v)); });
         public static Texture2D Shadow => shadow ? shadow : shadow = Make(64, 64, (u, v) => { float r = Vector2.Distance(new Vector2(u, v), new Vector2(.5f, .5f)) * 2; float a = Mathf.Clamp01(1 - r); return new Color(0, 0, 0, a * a * .75f); });
         public static Texture2D Ring => ring ? ring : ring = Make(128, 128, (u, v) => { float r = Vector2.Distance(new Vector2(u, v), new Vector2(.5f, .5f)) * 2; float a = Mathf.Exp(-Mathf.Pow((r - .8f) * 14, 2)) + Mathf.Clamp01((r - .95f) * 20) * 0; return new Color(1, 1, 1, Mathf.Clamp01(a)); });
         public static Texture2D Vignette => vignette ? vignette : vignette = Make(128, 128, (u, v) => { float x = (u - .5f) * 2, y = (v - .5f) * 2; float r = Mathf.Sqrt(x * x * .8f + y * y); float a = Mathf.Clamp01((r - .55f) * 1.6f); return new Color(1, 1, 1, a * a); });

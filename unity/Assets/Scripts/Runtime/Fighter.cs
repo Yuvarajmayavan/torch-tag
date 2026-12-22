@@ -61,7 +61,7 @@ namespace TorchTag
             for (int i = 0; i < move.nb; i++) { int b = map[i]; if (b < 0) continue; pose[b] = fade < 1 ? Quaternion.Slerp(from[b], sample[i], k) : sample[i]; } hip = fade < 1 ? Vector3.Lerp(fromHip, h, k) : h;
             for (int i = 0; i < bone.Length; i++) bone[i].localRotation = pose[i];
             bone[iRoot].localPosition = D.pos[iRoot]; var want = transform.TransformPoint(hip * leg); bone[iRoot].position += want - bone[iPelvis].position;
-            Relax(); LookTo(dt); HoldTick(dt); FaceTick(dt);
+            Relax(); LookTo(dt); HoldTick(dt); if (BraceL.HasValue || BraceR.HasValue) Brace(); FaceTick(dt);
         }
         // the hands hang half closed, not flat
         static readonly float[] Loose = { 6, 16, 20, 23, 26 };
@@ -107,10 +107,17 @@ namespace TorchTag
             // carried on the back while the hands do something else
             if (holdK < .45f) { var sp = bone[iSpine2]; float back = D.id == "major" || D.id == "ghost" ? .215f : .165f; var up = R * new Vector3(.42f, .90f, 0); var look = R * new Vector3(0, .1f, -1); g.rotation = Quaternion.LookRotation(up, Vector3.Cross(up, look)); var mid = sp.position + R * new Vector3(0, .02f, -back); g.position = mid - g.rotation * new Vector3(0, -.06f, Gun.muzzle * .30f); if (Gun.pistol) { var th = Bone("RThigh"); g.rotation = R * Quaternion.LookRotation(new Vector3(.03f, -1, .1f), new Vector3(0, .1f, 1)); g.position = th.position + R * new Vector3(.115f, -.09f, .02f); } if (holdK <= 0) return; }
             var c = Gun.pistol ? Short : Long; int n = bone.Length; foreach (var h in hands) { keepQ[h.arm] = bone[h.arm].localRotation; keepQ[h.fore] = bone[h.fore].localRotation; keepQ[h.hand] = bone[h.hand].localRotation; foreach (var f in h.fingers) keepQ[f.b] = bone[f.b].localRotation; }
-            var chest = bone[iNeck].position; var gq = R * Quaternion.LookRotation(c.dir, c.up); float breath = Mathf.Sin(now * 1.7f) * .004f; var grip = chest + R * (c.at + new Vector3(0, breath, 0)); var gp = grip - gq * Gun.grip; if (holdK >= .45f) g.SetPositionAndRotation(gp, gq);
-            HandTo(hands[1], gp + gq * Gun.grip, gq * c.gf, gq * c.gp, .62f, .022f, R * c.rh, c.rc); HandTo(hands[0], gp + gq * Gun.fore, gq * c.lf, gq * c.lp, .66f, .026f, R * c.lh, c.lc);
+            var chest = bone[iNeck].position; var gq = R * Quaternion.LookRotation(c.dir, c.up); float breath = Mathf.Sin(now * 1.7f) * .004f; var hold = c.at; Vector3 rh = c.rh, lh = c.lh;
+            // up to the shoulder: the gun looks at its target, and every shot pushes it back
+            aimK = Mathf.MoveTowards(aimK, Aiming ? 1 : 0, dt * 3.2f); kick = Mathf.Max(0, kick - dt * 9); if (aimK > 0) { float a = aimK * aimK * (3 - 2 * aimK); var to = AimAt - (chest + R * new Vector3(.08f, -.06f, 0)); if (to.sqrMagnitude > .01f) gq = Quaternion.Slerp(gq, Quaternion.LookRotation(to, transform.up) * Quaternion.Euler(-kick * 2.6f, kick * .6f, 0), a); hold = Vector3.Lerp(hold, Gun.pistol ? new Vector3(.02f, -.03f, .43f - kick * .05f) : new Vector3(.085f, -.085f, .23f - kick * .045f), a); rh = Vector3.Lerp(rh, new Vector3(.74f, -.62f, -.12f), a); lh = Vector3.Lerp(lh, new Vector3(-.42f, -.92f, .12f), a); }
+            var grip = chest + R * (hold + new Vector3(0, breath, 0)); var gp = grip - gq * Gun.grip; if (holdK >= .45f) g.SetPositionAndRotation(gp, gq);
+            HandTo(hands[1], gp + gq * Gun.grip, gq * c.gf, gq * c.gp, .62f, .022f, R * rh, c.rc); HandTo(hands[0], gp + gq * Gun.fore, gq * c.lf, gq * c.lp, .66f, .026f, R * lh, c.lc);
             if (holdK < 1) { float k = holdK * holdK * (3 - 2 * holdK); foreach (var h in hands) { Mix(h.arm, k); Mix(h.fore, k); Mix(h.hand, k); foreach (var f in h.fingers) Mix(f.b, k); } }
         }
+        public bool Aiming; public Vector3 AimAt; float aimK, kick; public void Kick() { kick = 1; } public Vector3 MuzzleAt => Gun != null && Gun.go ? Gun.go.transform.position + Gun.go.transform.rotation * new Vector3(0, .03f, Gun.muzzle) : bone[iHead].position;
+        // hands pressed flat against something (a door frame), world places
+        public Vector3? BraceL, BraceR; static readonly float[,] Flat = { { 4, 8, 6 }, { 6, 10, 8 }, { 6, 10, 8 }, { 7, 11, 8 }, { 8, 12, 9 } };
+        void Brace() { var R = transform.rotation; for (int i = 0; i < 2; i++) { var at = i == 0 ? BraceL : BraceR; if (!at.HasValue || hands.Count < 2) continue; float s = i == 0 ? -1 : 1; HandTo(hands[i], at.Value, R * new Vector3(s * .18f, .95f, .12f), R * new Vector3(s, -.1f, .12f), .5f, .02f, R * new Vector3(s * .35f, -.9f, -.25f), Flat); } }
         void Mix(int b, float k) { bone[b].localRotation = Quaternion.Slerp(keepQ[b], bone[b].localRotation, k); }
         void HandTo(Hand h, Vector3 palmAt, Vector3 fwd, Vector3 palm, float along, float deep, Vector3 hint, float[,] curl)
         {

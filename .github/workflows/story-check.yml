@@ -1,0 +1,86 @@
+name: Check the story (no APK)
+
+# Plays every mission and film of the campaign in Unity, in five parts at the same time, and keeps pictures of the moments that
+# matter. Runs on the story-check branch only.
+on:
+  push:
+    branches: [story-check]
+
+permissions:
+  contents: read
+
+jobs:
+  story:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [films, a, b, c, d]
+    steps:
+      - name: Free disk space
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: false
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: false
+          docker-images: false
+          swap-storage: true
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/cache/restore@v4
+        with:
+          path: unity/Library
+          key: Library-Android-${{ hashFiles('unity/Assets/**', 'unity/Packages/**', 'unity/ProjectSettings/**') }}
+          restore-keys: |
+            Library-Android-
+
+      - name: Pack Gun Studio into the app
+        run: |
+          rm -rf /tmp/gs unity/Assets/StreamingAssets/gunstudio
+          git clone -q --depth 1 https://github.com/Yuvarajmayavan/gun-studio /tmp/gs
+          mkdir -p unity/Assets/StreamingAssets/gunstudio
+          (cd /tmp/gs && cp -r index.html style.css js fonts vendor "$GITHUB_WORKSPACE/unity/Assets/StreamingAssets/gunstudio/")
+          git -C /tmp/gs log -1 --format=%ct > unity/Assets/StreamingAssets/gunstudio/version.txt
+
+      - name: Which parts run
+        id: run
+        env:
+          MSG: ${{ github.event.head_commit.message }}
+        run: |
+          echo "${{ matrix.part }}" > unity/story.txt
+          if [[ "$MSG" != *"[only "* || "$MSG" == *"[only "*"${{ matrix.part }}"*"]"* ]]; then echo "go=yes" >> "$GITHUB_OUTPUT"; else echo "go=no" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Check in Unity
+        if: steps.run.outputs.go == 'yes'
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: unity
+          unityVersion: 2022.3.60f1
+          targetPlatform: Android
+          buildName: TorchTag
+          buildsPath: build
+          buildMethod: TorchTag.EditorTools.Builder.Check
+          manualExit: true
+          versioning: None
+          allowDirtyBuild: true
+
+      - uses: actions/cache/save@v4
+        if: always() && matrix.part == 'films' && steps.run.outputs.go == 'yes'
+        with:
+          path: unity/Library
+          key: Library-Android-${{ hashFiles('unity/Packages/**') }}-${{ github.run_id }}
+
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.run.outputs.go == 'yes'
+        with:
+          name: story-${{ matrix.part }}
+          path: build/studio
+          if-no-files-found: warn

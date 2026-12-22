@@ -42,7 +42,7 @@ namespace TorchTag
         public Material ShadowMat, GlowMat, ShieldMat;
         Material boltMat;
 
-        enum State { Boot, Menu, Scan, Play, Paused, Over, MpMenu, Mp }
+        enum State { Boot, Menu, Scan, Play, Paused, Over, MpMenu, Mp, Film }
         State state = State.Boot;
         public bool Training { get; private set; }
         public float Hp { get; set; } = TT.MaxHp;
@@ -63,7 +63,7 @@ namespace TorchTag
         void Start()
         {
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
-            LiveContent.Boot(this);           // saved live update: balance, skins, poster (before anything is built)
+            Story.Fresh(); LiveContent.Boot(this);           // saved live update: balance, skins, poster (before anything is built)
             cam.allowMSAA = true; if (viewCam) viewCam.allowMSAA = true;
 
             new GameObject("Sfx").AddComponent<Sfx>().transform.SetParent(transform);
@@ -118,7 +118,7 @@ namespace TorchTag
             Hud.ShowLoading(1);
             yield return null;
             ToMenu(); if (Stage) Stage.Arrive();
-            if (!Hud.HasProfile) Hud.ShowProfile(); else if (!Intro.Seen) Intro.Play(this, () => { ToMenu(); if (Stage) Stage.Arrive(); });
+            if (!Hud.HasProfile) Hud.ShowProfile(); else if (!Film.Seen) Film.First(this);
             if (ARSession.state == ARSessionState.NeedsInstall) yield return ARSession.Install();
             if (ARSession.state == ARSessionState.Unsupported && !Application.isEditor)
                 Hud.Message("This phone does not support Google AR (ARCore). The game needs it to place robots in your room.");
@@ -135,18 +135,32 @@ namespace TorchTag
         // the lobby shows everybody on the stage too, but there the phone keeps looking around, so the lined-up places stay true.
         // A friend who still has to line up sees the camera instead
         AutoSmooth smooth;
-        bool OnStage => AtHome || state == State.Over || (state == State.MpMenu && (Mp.phase == Mp.Phase.Over || Mp.role == Mp.Role.Host || Mp.Aligned));
+        bool OnStage => state != State.Film && AtHome || state == State.Over || (state == State.MpMenu && (Mp.phase == Mp.Phase.Over || Mp.role == Mp.Role.Host || Mp.Aligned));
         void LateUpdate()
         {
-            bool home = AtHome;
+            bool home = AtHome || state == State.Film;
             floor.SetCamera(!home); People.Playing = state == State.Play || state == State.Paused || (state == State.Mp && Mp.IsCoop);
-            ShowHome(OnStage); if (Stage) Stage.Tick(Time.unscaledDeltaTime); { bool fight = state == State.Play || state == State.Mp; if (smooth) smooth.Tick(fight); if (fight) Report.Frame(Time.unscaledDeltaTime); }
+            ShowHome(OnStage, state == State.Film); TickWarm(); if (Stage) Stage.Tick(Time.unscaledDeltaTime); { bool fight = state == State.Play || state == State.Mp; if (smooth) smooth.Tick(fight); if (fight) Report.Frame(Time.unscaledDeltaTime); }
         }
-        void ShowHome(bool show)
+        void ShowHome(bool stage, bool film = false)
         {
-            if (Stage) Stage.Show(show); ViewSync.Home = show; if (Weapon) Weapon.Hide(show && !(Hud && !Hud.CoversGun)); if (!viewCam) return;
+            bool show = stage || film; if (Stage) Stage.Show(stage); ViewSync.Home = show; if (Weapon) Weapon.Hide(film || Story.Scene || show && !(Hud && !Hud.CoversGun)); if (!viewCam) return;
             // at home the gun camera paints the whole screen itself, so nothing behind it can ever show through
-            viewCam.clearFlags = show ? CameraClearFlags.SolidColor : CameraClearFlags.Depth; viewCam.backgroundColor = new Color(.05f, .06f, .1f, 1); viewCam.farClipPlane = show ? 90 : 4;
+            viewCam.clearFlags = show ? CameraClearFlags.SolidColor : CameraClearFlags.Depth; viewCam.backgroundColor = film ? Color.black : new Color(.05f, .06f, .1f, 1); viewCam.farClipPlane = show ? 90 : 4;
+        }
+        // a film takes the whole screen: no fight, no phone camera, no garage
+        State before; public void FilmMode(bool on)
+        {
+            if (on) { before = state == State.Film ? State.Menu : state; ClearArena(); state = State.Film; if (Weapon) { Weapon.ClearInput(); Weapon.SetPreview(false); } if (Stage) Stage.Show(false); QualitySettings.shadows = ShadowQuality.All; QualitySettings.shadowDistance = 14; ShowHome(false, true); }
+            else { state = before == State.Play || before == State.Paused ? State.Over : before; if (floor) floor.ShadowsAgain(); }
+        }
+        // the light in the player's room turns orange when the night is over: a window's patch on the floor, warmer light on people and robots
+        public float WarmK { get; private set; } float warmWant; Transform sunPatch; Material sunPatchM; public void WarmLight(float k) { warmWant = k; }
+        void TickWarm()
+        {
+            WarmK = Mathf.MoveTowards(WarmK, warmWant, Time.deltaTime * (warmWant <= 0 ? 2 : .22f)); if (WarmK <= 0) { if (sunPatch) { Destroy(sunPatch.gameObject); Destroy(sunPatchM); sunPatch = null; } return; }
+            if (!sunPatch) { var c = cam.transform; var f = c.forward; f.y = 0; f = f.sqrMagnitude < .01f ? Vector3.forward : f.normalized; var q = GameObject.CreatePrimitive(PrimitiveType.Quad); Destroy(q.GetComponent<Collider>()); q.name = "sun patch"; sunPatch = q.transform; var p = c.position + Quaternion.Euler(0, -24, 0) * f * 2.0f; p.y = floor.Y + .016f; sunPatch.position = p; sunPatch.rotation = Quaternion.LookRotation(Vector3.down, Quaternion.Euler(0, 28, 0) * f); sunPatch.localScale = new Vector3(1.5f, 2.3f, 1); sunPatchM = new Material(matAdd) { mainTexture = TT.Window }; var r = q.GetComponent<MeshRenderer>(); r.sharedMaterial = sunPatchM; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; }
+            sunPatchM.SetColor("_TintColor", new Color(1f, .56f, .22f, .46f * WarmK));
         }
 #if UNITY_EDITOR
         public string CheckState => state.ToString(); public StageView checkView = StageView.Home;
@@ -196,12 +210,15 @@ namespace TorchTag
 
         // back to the home state (camera off, no fight) while the campaign map is shown
         public void HomeQuiet() { ToMenu(); }
-        public void StartStory(int i) { Story.Pick(i); var who = new List<int>(); foreach (var a in new[] { Story.Now.talk, Story.Now.mid, Story.Now.end }) if (a != null) foreach (var l in a) who.Add(l.who); StartRun(false, true); Hud.Warm(who); }
-        public void StartRun(bool training, bool story = false)
+        public void StartStory(int i)
+        {
+            Story.Pick(i); if (ARSession.state != ARSessionState.Unsupported || Application.isEditor) { Squad.End(); if (i == 10) { if (Story.Answer("major") == 2) Squad.Prepare(this, "major"); else Squad.Prepare(this, "arjun", "ghost"); } if (i == 11) Squad.Prepare(this, "kabir", "arjun", "vix", "meera", "ghost", Story.Answer("major") == 2 ? "major" : "kabir"); } StartRun(false, true, true); Hud.Warm(Story.Cast(i));
+        }
+        public void StartRun(bool training, bool story = false, bool keepSquad = false)
         {
             if (ARSession.state == ARSessionState.Unsupported && !Application.isEditor) { Hud.Message("This phone does not support Google AR (ARCore)."); return; }
             Time.timeScale = 1;
-            ClearArena(); Story.Off(); if (story) Story.Arm(this);
+            ClearArena(); if (!keepSquad) Story.Off(); if (story) Story.Arm(this);
             Training = training; Report.Begin(story ? "mission " + (Story.Index + 1) : training ? "training" : "solo");
             Weapon.SetPreview(false);
             Weapon.Take(0, true);
@@ -294,7 +311,7 @@ namespace TorchTag
                 return;
             }
             if (on && state == State.Play) { state = State.Paused; Time.timeScale = 0; Weapon.ClearInput(); Hud.Show("pause"); }
-            else if (!on && state == State.Paused) { state = State.Play; Time.timeScale = 1; Hud.Show("play"); }
+            else if (!on && state == State.Paused) { state = State.Play; Time.timeScale = 1; Hud.Show(Story.Scene ? "film" : "play"); if (Story.Scene) Hud.FilmStart(); }
         }
 
         /* ---------- story ---------- */
@@ -302,6 +319,11 @@ namespace TorchTag
         // the goal is reached: what is left in the room gives up
         public void StoryStand() { storyStand = true; foreach (var e in Enemies) if (e.alive) e.GiveUp(this); }
         public void StorySpawn(RobotType t) => Spawn(t);
+        // a robot from one direction, measured from where the player looks (180: behind him)
+        public Enemy SpawnTurn(RobotType t, float ang)
+        {
+            var a = Asset(t.model); if (a == null) return null; var f = cam.transform.forward; f.y = 0; if (f.sqrMagnitude < .01f) f = Vector3.forward; f.Normalize(); var eye = cam.transform.position; var d = Quaternion.Euler(0, ang, 0) * f; float dist = Mathf.Min(t.rMin, 4.2f), room = floor.RoomDistance(eye, d); if (room < float.MaxValue) dist = Mathf.Clamp(room - .45f, 1.5f, dist); var p = eye + d * dist; p.y = t.fly ? floor.Y + 1.5f : floor.Y; var e = SpawnAt(t, p, a); if (e != null) e.rangeK = Mathf.Clamp(dist / Mathf.Max(1, t.rMax), .25f, 1); return e;
+        }
         public void SpawnFrom(RobotType t, Vector3 gate)
         {
             var a = Asset(t.model); if (a == null) return; var to = cam.transform.position - gate; to.y = 0;
@@ -318,7 +340,7 @@ namespace TorchTag
         {
             state = State.Over;
             Weapon.ClearInput(); if (!won && !Training && Voice.I) { Voice.I.Stop(); Voice.I.Call("down", 0); }
-            if (Story.On && !won) { int c = runKills * 2; Progress.Add(Score / 30, c); Sfx.I.Play("defeat", 1); Sfx.I.Music("calm"); Hud.StoryOver(false, 0, 0, Score, runKills, Score / 30, c, false, false); return; }
+            if (Story.On && !won) { Story.Fallen(); int c = runKills * 2; Progress.Add(Score / 30, c); Sfx.I.Play("defeat", 1); Sfx.I.Music("calm"); Hud.StoryOver(false, 0, 0, Score, runKills, Score / 30, c, false, false); return; }
             bool best = !Training && Score > bestAtStart;
             if (best) PlayerPrefs.SetInt("tt-best", Score);
             PlayerPrefs.Save();
@@ -376,7 +398,7 @@ namespace TorchTag
         void TickPlay(float dt)
         {
             Vector3 eye = cam.transform.position;
-            Weapon.Tick(dt, startT <= 0); TT.Step("weapon");
+            Weapon.Tick(dt, startT <= 0 && !Story.HoldFire && !Story.Scene); TT.Step("weapon");
             startT -= dt;
             Hud.Tick(dt, this); TT.Step("hud");
 
@@ -434,7 +456,7 @@ namespace TorchTag
         bool lastCall; float watchT;
         void Watch(float dt, Vector3 eye)
         {
-            watchT -= dt; if (watchT > 0) return; watchT = .7f; if (Hp < 38 && calm < 2) { Hud.Call("low", 22); return; } var f = cam.transform.forward; f.y = 0; foreach (var e in Enemies) { if (!e.alive || e.InWarp) continue; var d = e.Pos - eye; d.y = 0; if (d.magnitude < 4.5f && Vector3.Angle(f, d) > 110) { Hud.Call("behind", 18); return; } }
+            watchT -= dt; if (watchT > 0) return; watchT = .7f; if (storyStand) return; if (Hp < 38 && calm < 2) { Hud.Call("low", 22); return; } var f = cam.transform.forward; f.y = 0; foreach (var e in Enemies) { if (!e.alive || e.InWarp) continue; var d = e.Pos - eye; d.y = 0; if (d.magnitude < 4.5f && Vector3.Angle(f, d) > 110) { Hud.Call("behind", 18); return; } }
         }
         void Spawn(RobotType t)
         {
@@ -442,7 +464,7 @@ namespace TorchTag
             if (a == null) { Debug.LogError("Torch Tag: missing model " + t.model); return; }
             var f = cam.transform.forward; f.y = 0; if (f.sqrMagnitude < .01f) f = Vector3.forward; f.Normalize();
             // mostly in front of you, so you see them arrive through the portal
-            float ang = UnityEngine.Random.Range(-45f, 45f) * (t.boss ? .3f : 1);
+            float ang = UnityEngine.Random.Range(-45f, 45f) * (t.boss ? .3f : 1); if (Door7.I) for (int i = 0; i < 8 && Door7.Hides(cam.transform.position, Quaternion.Euler(0, ang, 0) * f, 99); i++) ang = UnityEngine.Random.Range(-50f, 50f);
             float dist = t.boss ? (Story.On ? UnityEngine.Random.Range(6.5f, 7.8f) : UnityEngine.Random.Range(12f, 15f)) : UnityEngine.Random.Range(t.rMax - 1, t.rMax + 3);
             var dir = Quaternion.Euler(0, ang, 0) * f;
             var eye = cam.transform.position;

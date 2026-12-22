@@ -62,7 +62,7 @@ namespace TorchTag.EditorTools
         public static void Check()
         {
             int code = 0;
-            Plain = true; try { Setup(); ShaderUtil.allowAsyncCompilation = false; if (!File.Exists("speed.txt")) StudioCheck.Run(); } catch (Exception e) { Debug.LogError("[TorchTag] check failed: " + e); code = 1; }
+            Plain = true; try { Setup(); ShaderUtil.allowAsyncCompilation = false; if (!File.Exists("speed.txt") && !File.Exists("story.txt")) StudioCheck.Run(); } catch (Exception e) { Debug.LogError("[TorchTag] check failed: " + e); code = 1; }
             PlayTest.Begin(ScenePath, code);                 // then a robot player plays the whole game; it ends the editor
         }
 
@@ -206,14 +206,14 @@ namespace TorchTag.EditorTools
         public static bool Plain;       // the check draws without a graphics chip, which can't read packed pictures quickly: there they stay unpacked
         static void Pictures()
         {
-            var l = new List<string>(); foreach (var d in new[] { "Assets/Resources/Fighters", "Assets/Resources/Stage" }) if (Directory.Exists(d)) foreach (var f in Directory.GetFiles(d)) if (f.EndsWith(".jpg") || f.EndsWith(".png")) l.Add(f.Replace('\\', '/')); AssetDatabase.StartAssetEditing(); int n = 0;
+            var l = new List<string>(); foreach (var d in new[] { "Assets/Resources/Fighters", "Assets/Resources/Stage", "Assets/Resources/Door", "Assets/Resources/Cards" }) if (Directory.Exists(d)) foreach (var f in Directory.GetFiles(d)) if (f.EndsWith(".jpg") || f.EndsWith(".png")) l.Add(f.Replace('\\', '/')); AssetDatabase.StartAssetEditing(); int n = 0;
             try
             {
                 foreach (var f in l)
                 {
-                    var ti = AssetImporter.GetAtPath(f) as TextureImporter; if (!ti) continue; string nm = Path.GetFileNameWithoutExtension(f); bool col = nm.EndsWith("_c"), nor = nm.EndsWith("_n"), body = nm.Contains("_body"), head = nm.Contains("_head"), stage = f.Contains("/Stage/"), see = nm.Contains("opacity");
-                    int max = stage ? 2048 : see ? 512 : col ? (body ? 2048 : 1024) : nor ? (body ? 1024 : 512) : 512; var fmt = stage || see || col && head ? TextureImporterFormat.ASTC_5x5 : col && body ? TextureImporterFormat.ASTC_8x8 : nor ? TextureImporterFormat.ASTC_6x6 : TextureImporterFormat.ASTC_8x8; string fmtTag = ""; if (Plain) { fmt = TextureImporterFormat.RGBA32; if (!stage) max = Mathf.Min(max, 1024); fmtTag = "p1"; } string tag = "rw2:" + max + fmt + fmtTag; if (ti.userData == tag) continue;
-                    ti.textureType = TextureImporterType.Default; ti.sRGBTexture = col; ti.mipmapEnabled = true; ti.streamingMipmaps = false; ti.anisoLevel = col && !Plain ? 4 : 1; ti.maxTextureSize = max; ti.wrapMode = stage ? TextureWrapMode.Clamp : TextureWrapMode.Repeat; ti.filterMode = FilterMode.Trilinear; ti.alphaIsTransparency = see; ti.alphaSource = see ? TextureImporterAlphaSource.FromInput : TextureImporterAlphaSource.None; ti.textureCompression = TextureImporterCompression.CompressedHQ;
+                    var ti = AssetImporter.GetAtPath(f) as TextureImporter; if (!ti) continue; string nm = Path.GetFileNameWithoutExtension(f); bool col = nm.EndsWith("_c"), nor = nm.EndsWith("_n"), body = nm.Contains("_body"), head = nm.Contains("_head"), card = f.Contains("/Cards/"), door = f.Contains("/Door/"), stage = f.Contains("/Stage/") || card || door, see = nm.Contains("opacity") || card || nm == "tree";
+                    int max = stage ? (door ? 1024 : 2048) : see ? 512 : col ? (body ? 2048 : 1024) : nor ? (body ? 1024 : 512) : 512; var fmt = stage || see || col && head ? TextureImporterFormat.ASTC_5x5 : col && body ? TextureImporterFormat.ASTC_8x8 : nor ? TextureImporterFormat.ASTC_6x6 : TextureImporterFormat.ASTC_8x8; string fmtTag = ""; if (Plain) { fmt = TextureImporterFormat.RGBA32; if (!stage) max = Mathf.Min(max, 1024); fmtTag = "p1"; } string tag = "rw3:" + max + fmt + fmtTag; if (ti.userData == tag) continue;
+                    ti.textureType = TextureImporterType.Default; ti.sRGBTexture = col; ti.npotScale = TextureImporterNPOTScale.None; ti.mipmapEnabled = !card; ti.streamingMipmaps = false; ti.anisoLevel = col && !Plain ? 4 : 1; ti.maxTextureSize = max; ti.wrapMode = stage ? TextureWrapMode.Clamp : TextureWrapMode.Repeat; ti.filterMode = FilterMode.Trilinear; ti.alphaIsTransparency = see && nm != "tree"; ti.alphaSource = see ? TextureImporterAlphaSource.FromInput : TextureImporterAlphaSource.None; ti.textureCompression = TextureImporterCompression.CompressedHQ;
                     ti.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = "Android", overridden = true, maxTextureSize = max, format = fmt, compressionQuality = 50 }); ti.userData = tag; ti.SaveAndReimport(); n++;
                 }
             }
@@ -225,7 +225,10 @@ namespace TorchTag.EditorTools
         {
             if (!Directory.Exists("Assets/Resources/Voice")) return; int n = 0; AssetDatabase.StartAssetEditing();
             try { foreach (var f in Directory.GetFiles("Assets/Resources/Voice", "*.ogg")) { var ai = AssetImporter.GetAtPath(f.Replace('\\', '/')) as AudioImporter; if (!ai || ai.userData == "rw1") continue; ai.forceToMono = true; ai.loadInBackground = false; var st = ai.defaultSampleSettings; st.loadType = AudioClipLoadType.CompressedInMemory; st.compressionFormat = AudioCompressionFormat.Vorbis; st.quality = .55f; ai.defaultSampleSettings = st; ai.userData = "rw1"; ai.SaveAndReimport(); n++; } } finally { AssetDatabase.StopAssetEditing(); }
-            Debug.Log("[TorchTag] voices imported now " + n);
+            Debug.Log("[TorchTag] voices imported now " + n); n = 0;
+            // music and long sounds stay small in memory and are unpacked while they play
+            AssetDatabase.StartAssetEditing(); try { foreach (var d in new[] { "Assets/Resources/Music", "Assets/Resources/Audio" }) foreach (var f in Directory.GetFiles(d)) { if (f.EndsWith(".meta") || d.EndsWith("Audio") && new FileInfo(f).Length < 45000) continue; var ai = AssetImporter.GetAtPath(f.Replace('\\', '/')) as AudioImporter; if (!ai || ai.userData == "rwm1") continue; ai.loadInBackground = false; var st = ai.defaultSampleSettings; st.loadType = AudioClipLoadType.CompressedInMemory; st.compressionFormat = AudioCompressionFormat.Vorbis; st.quality = .62f; ai.defaultSampleSettings = st; ai.userData = "rwm1"; ai.SaveAndReimport(); n++; } } finally { AssetDatabase.StopAssetEditing(); }
+            Debug.Log("[TorchTag] long sounds imported now " + n);
         }
 
         struct Mats { public Material add, alpha, particle, shadow, glove, gun; }

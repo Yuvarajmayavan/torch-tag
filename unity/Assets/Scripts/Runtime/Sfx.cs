@@ -84,8 +84,13 @@ namespace TorchTag
             var s = pool3d[i3 = (i3 + 1) % pool3d.Length]; s.transform.position = pos; s.pitch = pitch; s.clip = c; vol3[i3] = vol * sfxVol; s.volume = vol3[i3] * (1 - .55f * talkK); if (delay > .01f) s.PlayDelayed(delay); else s.Play();
         }
 
+        // one quiet sound that goes on: crackers far away, the night outside
+        AudioSource amb; float ambWant; string ambNow; public void Ambient(string name, float vol) { ambWant = name != null && clips.ContainsKey(name) ? vol : 0; if (ambWant <= 0) return; if (!amb) { amb = gameObject.AddComponent<AudioSource>(); amb.loop = true; amb.playOnAwake = false; amb.volume = 0; amb.priority = 40; } if (ambNow != name) { ambNow = name; amb.clip = clips[name]; amb.Play(); } else if (!amb.isPlaying) amb.Play(); }
+        void TickAmbient() { if (!amb) return; float v = soundOn ? ambWant * sfxVol * (1 - .45f * talkK) : 0; amb.volume = Mathf.MoveTowards(amb.volume, v, Time.unscaledDeltaTime * (ambWant <= 0 ? .9f : .3f)); if (amb.volume <= .001f && ambWant <= 0 && amb.isPlaying) { amb.Stop(); ambNow = null; } }
+        // music: a name, "none" (fades out) or "cut" (silence at once)
         public void Music(string name)
         {
+            if (name == "cut") { musNow = "none"; if (musA) musA.Stop(); if (musB) musB.Stop(); musFade = 1; return; }
             if (name == musNow) return;
             musNow = name;
             if (!musicOn) return;
@@ -108,6 +113,7 @@ namespace TorchTag
 
         void Update()
         {
+            TickAmbient();
             if (tailB && tailB.isPlaying) { tailB.volume = Mathf.MoveTowards(tailB.volume, 0, Time.unscaledDeltaTime * 5); if (tailB.volume <= 0) tailB.Stop(); }
             // somebody speaks: guns and music lose their bright part (where words live) and step back, the deep part stays
             float was = talkK; talkK = Mathf.MoveTowards(talkK, talk, Time.unscaledDeltaTime * (talk > talkK ? 9 : 2.6f));

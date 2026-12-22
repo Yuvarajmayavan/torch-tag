@@ -15,8 +15,8 @@ namespace TorchTag
         static readonly Dictionary<string, FighterData> cache = new Dictionary<string, FighterData>();
 
         public static readonly string[] Ids = { "seven", "vix", "meera", "ghost", "major", "kabir", "arjun" };
-        public static readonly string[] Names = { "SEVEN", "VIX", "MEERA", "GHOST", "MAJOR", "KABIR", "ARJUN" };
-        public static readonly string[] Jobs = { "ROOM WARS LEAD", "STREET RUNNER", "SIGNALS", "NIGHT ENTRY", "HEAVY SUPPORT", "COMMAND", "DEMOLITION" };
+        public static readonly string[] Names = { "SEVEN", "VEERA", "ANITHA", "LEO", "MAJOR PANDI", "YUVA", "ARJUN" };
+        public static readonly string[] Jobs = { "THE ONE WHO STAYS", "SIGNALS", "DOOR SCIENTIST", "OUT OF DOOR SIX", "CONTROL", "SQUAD LEADER", "FIRST IN" };
         public static int IndexOf(string id) { int i = Array.IndexOf(Ids, id); return i < 0 ? 0 : i; }
         public static bool Female(string id) => id == "meera";
         public static bool Covered(string id) => id == "ghost";              // a mask over the face: no face photo on this one

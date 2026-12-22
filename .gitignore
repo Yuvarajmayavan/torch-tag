@@ -13,3 +13,5 @@ unity/Keystore/
 unity/Keystore/
 unity/Assets/StreamingAssets/gunstudio/
 build/
+__pycache__/
+*.pyc

@@ -3,7 +3,6 @@
 // the phone. In a multiplayer lobby everyone who is connected stands here.
 using System;
 using System.Collections.Generic;
-using System.IO;
 using UnityEngine;
 
 namespace TorchTag
@@ -14,7 +13,7 @@ namespace TorchTag
     {
         public class Person { public string key, name, fighter, gun; public int skin; public FacePic face; public bool me, ready, host, still; public Color team = Color.white; public int level; }
         class Spot { public Person p; public Fighter f; public string shows; public Vector3 at, from; public float yaw, t; public bool gone; }
-        Game g; Camera cam; Transform rig; Material back; readonly List<Spot> spots = new List<Spot>(); Light key; Transform glare; Material glareM, dustM; ParticleSystem dust; public bool On { get; private set; } public StageView View { get; private set; } = StageView.Home;
+        Game g; Camera cam; Transform rig; Material back; readonly List<Spot> spots = new List<Spot>(); Light key; Transform glare; Material glareM, dustM; ParticleSystem dust; Fireworks sky; public bool On { get; private set; } public StageView View { get; private set; } = StageView.Home;
         Vector3 cp, cl, cpV, clV; float blur, dim, side, sideV; Vector2 par, parBase; float now, turn, turnV; int finger = -1; Vector2 last; float dragged; public Action<string> OnTap;
         static readonly Vector3 KeyDir = new Vector3(-.50f, .72f, -.62f).normalized, SunDir = new Vector3(.2f, .155f, 1).normalized, FillDir = new Vector3(.92f, .22f, -.42f).normalized;
         static readonly Color KeyC = new Color(1.02f, .93f, .84f), SunC = new Color(1.15f, .56f, .26f), FillC = new Color(.14f, .24f, .40f), SkyC = new Color(.36f, .33f, .40f), GroundC = new Color(.30f, .19f, .15f);
@@ -27,31 +26,13 @@ namespace TorchTag
             var lg = new GameObject("key"); lg.transform.SetParent(rig, false); lg.transform.localRotation = Quaternion.LookRotation(-KeyDir); key = lg.AddComponent<Light>(); key.type = LightType.Directional; key.color = KeyC; key.intensity = 1.0f; key.shadows = LightShadows.Soft; key.shadowStrength = .85f; key.shadowBias = .015f; key.shadowNormalBias = .25f; key.cullingMask = 1 << Weapon.ViewLayer; key.renderMode = LightRenderMode.ForcePixel;
             var sc = Shader.Find("TorchTag/ShadowCatcher"); if (sc) { var fl = Quad("floor", new Material(sc)); fl.localPosition = new Vector3(0, .003f, .4f); fl.localRotation = Quaternion.Euler(90, 0, 0); fl.localScale = new Vector3(9, 5, 1); fl.GetComponent<MeshRenderer>().sharedMaterial.SetFloat("_ShadowStrength", .5f); fl.GetComponent<MeshRenderer>().receiveShadows = true; }
             glareM = new Material(g.matAdd) { mainTexture = TT.Glow }; glare = Quad("glare", glareM); glare.localPosition = SunDir * 34; glare.localScale = Vector3.one * 15;
-            Dust(); TT.SetLayer(gameObject, Weapon.ViewLayer); Place(true); Show(false);
+            Dust(); sky = new GameObject("sky").AddComponent<Fireworks>(); sky.transform.SetParent(rig, false); sky.Init(g, Weapon.ViewLayer, new Vector3(1, 7.8f, 44), new Vector3(25, 3.6f, 6), .62f, false); sky.Every = 1.5f; sky.On = true; TT.SetLayer(gameObject, Weapon.ViewLayer); Place(true); Show(false);
         }
         Transform Quad(string n, Material m) { var q = GameObject.CreatePrimitive(PrimitiveType.Quad); Kill(q.GetComponent<Collider>()); q.name = n; q.transform.SetParent(rig, false); var r = q.GetComponent<MeshRenderer>(); r.sharedMaterial = m; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false; return q.transform; }
         static void Kill(UnityEngine.Object o) { if (!o) return; if (Application.isPlaying) Destroy(o); else DestroyImmediate(o); }
 
-        // the picture, laid on a surface with the room's depth (made by tools/stage)
-        void Room(string n)
-        {
-            var tx = Resources.Load<Texture2D>("Stage/" + n + "_c"); var ta = Resources.Load<TextAsset>("Stage/" + n + "_d"); var sh = Shader.Find("RoomWars/Backdrop"); if (!tx || !ta || !sh) { Debug.LogError("Room Wars: no stage " + n); return; }
-            using (var r = new BinaryReader(new MemoryStream(ta.bytes)))
-            {
-                int w = r.ReadUInt16(), h = r.ReadUInt16(); float tan = r.ReadSingle(), asp = r.ReadSingle(); var z = new float[w * h]; for (int i = 0; i < z.Length; i++) z[i] = r.ReadUInt16() / 1000f * 1.012f; var mv = r.ReadBytes(w * h); var ne = r.ReadBytes(w * h);
-                // two more rings of points outside the picture: the floor and walls go on when the camera steps back. The first is a mirror
-                // of the edge, the second only stretches it, far enough for the widest view (result of a match)
-                int W = w + 4, H = h + 4; var v = new Vector3[W * H]; var uv = new Vector2[W * H]; var co = new Color32[W * H]; var eye = HomeCam; var q = Quaternion.LookRotation(HomeLook - HomeCam);
-                for (int y = 0; y < H; y++) for (int x = 0; x < W; x++)
-                    {
-                        int i = Mathf.Clamp(y - 2, 0, h - 1) * w + Mathf.Clamp(x - 2, 0, w - 1); float u = x == 0 ? -1.4f : x == 1 ? -.35f : x == W - 2 ? 1.35f : x == W - 1 ? 2.4f : (x - 2) / (float)(w - 1), t0 = y == 0 ? -.8f : y == 1 ? -.35f : y == H - 2 ? 1.12f : y == H - 1 ? 1.95f : (y - 2) / (float)(h - 1), d0 = z[i];
-                        float uu = x == 0 ? -.45f : x == W - 1 ? 1.45f : u, tt = y == 0 ? -.40f : y == H - 1 ? 1.20f : t0; var dir = q * new Vector3((u * 2 - 1) * tan * asp, (1 - t0 * 2) * tan, 1);
-                        if (y >= H - 2 && dir.y < -.01f) d0 = Mathf.Min(d0, eye.y / -dir.y); v[y * W + x] = eye + dir * d0; uv[y * W + x] = new Vector2(uu, 1 - tt); co[y * W + x] = x < 2 || y < 2 || x > W - 3 || y > H - 3 ? new Color32(0, 0, 0, 255) : new Color32(mv[i], ne[i], 0, 255);
-                    }
-                tx.wrapMode = TextureWrapMode.Mirror; w = W; h = H; var t = new int[(w - 1) * (h - 1) * 6]; int o = 0; for (int y = 0; y < h - 1; y++) for (int x = 0; x < w - 1; x++) { int i = y * w + x; t[o++] = i; t[o++] = i + 1; t[o++] = i + w; t[o++] = i + 1; t[o++] = i + w + 1; t[o++] = i + w; }
-                var m = new Mesh { name = "stage-" + n, vertices = v, uv = uv, colors32 = co, triangles = t }; m.bounds = new Bounds(new Vector3(0, 0, 20), Vector3.one * 200); var go = new GameObject("room"); go.transform.SetParent(rig, false); go.AddComponent<MeshFilter>().sharedMesh = m; back = new Material(sh) { mainTexture = tx }; foreach (var (nm, su) in new[] { ("_Mid", "_m"), ("_Far", "_b") }) { var so = Resources.Load<Texture2D>("Stage/" + n + su); if (so) so.wrapMode = TextureWrapMode.Mirror; back.SetTexture(nm, so); } back.SetVector("_Eye", eye); var fw = q * Vector3.forward; back.SetVector("_Fwd", fw); var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = back; mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; mr.receiveShadows = false;
-            }
-        }
+        // the picture, laid on a surface with the room's depth (see SetPiece)
+        void Room(string n) { var p = SetPiece.Make(n, rig); if (p != null) { back = p.m; TT.SetLayer(p.go, Weapon.ViewLayer); } }
         void Dust()
         {
             if (!g.matParticle) return; var go = new GameObject("dust"); go.transform.SetParent(rig, false); go.transform.localPosition = new Vector3(0, 1.3f, .6f); dust = go.AddComponent<ParticleSystem>(); dust.Stop(); var m = dust.main; m.loop = true; m.startLifetime = new ParticleSystem.MinMaxCurve(6, 12); m.startSpeed = 0; m.startSize = new ParticleSystem.MinMaxCurve(.006f, .02f); m.startColor = new ParticleSystem.MinMaxGradient(new Color(1, .72f, .42f, .5f), new Color(1, .5f, .3f, .22f)); m.maxParticles = 60; m.simulationSpace = ParticleSystemSimulationSpace.Local; m.prewarm = true;
@@ -138,7 +119,7 @@ namespace TorchTag
                 s.f.Light(rig.rotation * KeyDir, KeyC, rig.rotation * SunDir, SunC, rig.rotation * FillDir, FillC, SkyC, GroundC);
             }
             if (moodT > 0) { moodT -= dt; if (moodT <= 0) foreach (var s in spots) if (s.f) s.f.Mood = .12f; }
-            Place(false); if (back) { back.SetFloat("_Warm", .5f + .5f * Mathf.Sin(now * .5f)); back.SetFloat("_T", now); back.SetFloat("_Neon", Neon(dt)); } if (glare) { glare.rotation = cam.transform.rotation; glareM.SetColor("_TintColor", new Color(.5f, .24f, .10f, (.20f + .035f * Mathf.Sin(now * .9f)) * (1 - dim * 1.3f))); }
+            if (sky) sky.Tick(dt); Place(false); if (back) { back.SetFloat("_Warm", .5f + .5f * Mathf.Sin(now * .5f)); back.SetFloat("_T", now); back.SetFloat("_Neon", Neon(dt)); } if (glare) { glare.rotation = cam.transform.rotation; glareM.SetColor("_TintColor", new Color(.5f, .24f, .10f, (.20f + .035f * Mathf.Sin(now * .9f)) * (1 - dim * 1.3f))); }
         }
         // an old neon sign: steady, and now and then a few quick drops
         float neonAt = 4, neon = 1; int drops;

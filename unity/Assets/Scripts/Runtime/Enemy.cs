@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace TorchTag
 {
-    public class Enemy
+    public partial class Enemy
     {
         public RobotType T;
         public GameObject root;
@@ -105,6 +105,7 @@ namespace TorchTag
             baseY = pos.y;
             lastPos = pos;
             anim.Base(t.aIdle, 0);
+            if (t.kneels) Grow(g);
             model.localScale = Vector3.one * .001f;     // warp-in grows it
 
             if (wave >= 3 && !t.kamikaze && !t.boss && Random.value < .25f + wave * .02f) AddShield(g);
@@ -142,15 +143,16 @@ namespace TorchTag
                 }
                 return 0;
             }
+            if (Kneeling) { if (Story.Wanted(this)) Story.LastShot(); return 0; } if (veil && z != Zone.Weak) { dmg *= .5f; veilHit = 1; }
             hp -= dmg * TT.ZoneMul(z);
             flash = 1; flashC = z == Zone.Weak ? new Color(1, .78f, .3f) : Color.white;
             flv -= (T.big ? .6f : 1.4f) * Mathf.Clamp01(dmg / 40f);
             if (Time.time > hitAnimT && Random.value < .35f && !T.boss) { anim.Once(T.aHit); hitAnimT = Time.time + 1.2f; }
-            if (hp <= 0) { Die(g); }
+            if (hp <= 0) { if (T.kneels) Kneel(g); else Die(g); }
             return dmg;
         }
 
-        public void GiveUp(Game g) { if (alive) { shieldHp = 0; Die(g); } }
+        public void GiveUp(Game g) { if (alive && !Kneeling) { shieldHp = 0; Die(g); } }
         void Die(Game g)
         {
             alive = false; dieT = 0;
@@ -196,7 +198,7 @@ namespace TorchTag
         // the shot against this robot's body. slack: how far beside the body still counts (metres), more = a little extra per metre
         public bool RayHit(Ray ray, float slack, float more, out float dist, out Zone zone)
         {
-            dist = 1e9f; zone = Zone.Body; if (!alive) return false; var mid = Middle; float along = Vector3.Dot(mid - ray.origin, ray.direction); if (along < -reach) return false; float add = slack + more * Mathf.Max(0, along) + .035f * Mathf.Clamp01(1 - along / 1.4f);        // very close: a hand's shake is a big angle, so a little more room
+            dist = 1e9f; zone = Zone.Body; if (!alive) return false; if (Kneeling) { zone = Zone.Weak; return Story.Wanted(this) && BossHit(ray, slack, out dist); } var mid = Middle; float along = Vector3.Dot(mid - ray.origin, ray.direction); if (along < -reach) return false; float add = slack + more * Mathf.Max(0, along) + .035f * Mathf.Clamp01(1 - along / 1.4f);        // very close: a hand's shake is a big angle, so a little more room
             var off = mid - (ray.origin + ray.direction * Mathf.Max(0, along)); if (off.sqrMagnitude > (reach + add) * (reach + add)) return false;
             if (shield && BallHit(ray, shield.transform.position, shield.transform.lossyScale.x * .5f, out float st, out bool within) && !within) { dist = st; zone = Zone.Shield; return true; }
             float body = 1e9f, weak = 1e9f; foreach (var b in boxes)
@@ -237,6 +239,7 @@ namespace TorchTag
             anim.Tick(dt);
             var tr = root.transform; var p = tr.position;
             if (!alive) { TickDying(dt, floorY, g); return; }
+            if (T.kneels && TickBoss(dt, floorY, g)) return;
 
             // warp-in: grows from a point with a cyan glow
             if (spawnT < 1)
@@ -437,7 +440,7 @@ namespace TorchTag
         public void Destroy()
         {
             Fx.I.Detach(root.transform);
-            anim.Destroy(); if (posed != null) foreach (var q in posed) if (q != null && q.mesh) Object.Destroy(q.mesh);
+            EndBoss(); anim.Destroy(); if (posed != null) foreach (var q in posed) if (q != null && q.mesh) Object.Destroy(q.mesh);
             Object.Destroy(root);
         }
     }
