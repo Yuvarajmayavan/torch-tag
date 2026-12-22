@@ -40,7 +40,7 @@ namespace TorchTag
         public static readonly RobotType Hunter = Make(TT.Walker, "hunter", t => { t.scale = .8f; t.hp = 85; t.speed = 2.7f; t.fire = 1.7f; t.dmg = 5; t.score = 200; t.tint = new Color(1f, .5f, .32f); });
         public static readonly RobotType Seer = Make(TT.Drone, "seer", t => { t.scale = 1.15f; t.hp = 80; t.fire = 1.6f; t.dmg = 6; t.score = 180; t.tint = new Color(.62f, .5f, 1f); t.eye = new Color(.7f, .35f, 1f); });
         public static readonly RobotType Warden = Make(TT.Brute, "warden", t => { t.scale = .98f; t.hp = 1150; t.speed = 1.2f; t.rMin = 3.6f; t.rMax = 6.5f; t.fire = 1.9f; t.dmg = 13; t.score = 1800; t.boss = true; t.tint = new Color(.45f, .55f, .75f); });
-        public static readonly RobotType Vedhalam = Make(TT.Titan, "vedhalam", t => { t.scale = 1.22f; t.rMin = 4.2f; t.rMax = 7; t.hp = 2900; t.fire = 1.25f; t.tint = new Color(.52f, .40f, .38f); t.score = 6000; t.kneels = true; });
+        public static readonly RobotType Vedhalam = Make(TT.Titan, "vedhalam", t => { t.scale = 1.22f; t.rMin = 4.2f; t.rMax = 7; t.hp = 2900; t.fire = 1.25f; t.tint = new Color(.86f, .62f, .50f); t.score = 6000; t.kneels = true; });
         static RobotType Make(RobotType b, string id, Action<RobotType> f) { var t = b.Copy(); t.id = id; f(t); return t; }
 
         public static readonly Mission[] All =

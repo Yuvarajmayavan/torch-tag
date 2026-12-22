@@ -55,6 +55,7 @@ namespace TorchTag
             // the story: the seventh door with the place behind it, the last boss with its tree and veil, a person in the room
             Job("door", () => { var d = Door7.Make(root, 0, g.matAdd, false); if (!d) return; now.Add(d.gameObject); d.There(); d.Snap(.7f, Door7.Gold, 1); });
             Job("last boss", () => { robot = g.WarmRobot(Story.Vedhalam, At); if (robot != null) robot.model.localScale = Vector3.one; var v = New("RoomWars/Veil", null); if (v) Bit(PrimitiveType.Sphere, v, new Vector3(0, 1, 0), 1.6f, 0, false); var p = New("RoomWars/Fighter", Texture2D.whiteTexture); if (p) Bit(PrimitiveType.Cube, p, new Vector3(1.2f, 1, 0), .4f, 0, true); });
+            Job("night", () => { var n = New("RoomWars/Room", null); if (!n) return; var q = Bit(PrimitiveType.Quad, n, Vector3.zero, 1, 0, false); q.GetComponent<MeshFilter>().sharedMesh = RoomShade.Sheet; });
             Job("letters", () => { if (g.Hud) g.Hud.WarmText(); });
             Job("voice", () => { if (Voice.I) Voice.I.Once(); });
             Job("person finder", () => { if (Settings.CameraLock && g.People && g.People.Eyes) g.People.Eyes.Ready(); });

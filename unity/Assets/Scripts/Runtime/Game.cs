@@ -94,7 +94,7 @@ namespace TorchTag
             LiveContent.I.CheckSoon();
             MyGuns = gameObject.AddComponent<MyGuns>(); MyGuns.Init(this);
 
-            MakeStage(); smooth = gameObject.AddComponent<AutoSmooth>();
+            MakeStage(); RoomShade.Make(this); smooth = gameObject.AddComponent<AutoSmooth>();
             for (int i = 0; i < 30; i++) bolts.Add(MakeBolt());
             lastCamPos = cam.transform.position;
             StartCoroutine(Boot());
@@ -160,7 +160,7 @@ namespace TorchTag
         {
             WarmK = Mathf.MoveTowards(WarmK, warmWant, Time.deltaTime * (warmWant <= 0 ? 2 : .22f)); if (WarmK <= 0) { if (sunPatch) { Destroy(sunPatch.gameObject); Destroy(sunPatchM); sunPatch = null; } return; }
             if (!sunPatch) { var c = cam.transform; var f = c.forward; f.y = 0; f = f.sqrMagnitude < .01f ? Vector3.forward : f.normalized; var q = GameObject.CreatePrimitive(PrimitiveType.Quad); Destroy(q.GetComponent<Collider>()); q.name = "sun patch"; sunPatch = q.transform; var p = c.position + Quaternion.Euler(0, -24, 0) * f * 2.0f; p.y = floor.Y + .016f; sunPatch.position = p; sunPatch.rotation = Quaternion.LookRotation(Vector3.down, Quaternion.Euler(0, 28, 0) * f); sunPatch.localScale = new Vector3(1.5f, 2.3f, 1); sunPatchM = new Material(matAdd) { mainTexture = TT.Window }; var r = q.GetComponent<MeshRenderer>(); r.sharedMaterial = sunPatchM; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; }
-            sunPatchM.SetColor("_TintColor", new Color(1f, .56f, .22f, .46f * WarmK));
+            sunPatchM.SetColor("_TintColor", new Color(1f, .44f, .13f, .34f * WarmK));
         }
 #if UNITY_EDITOR
         public string CheckState => state.ToString(); public StageView checkView = StageView.Home;
@@ -373,7 +373,7 @@ namespace TorchTag
             var cp = cam.transform.position;
             if (dt > 0) CamSpeed = Mathf.Lerp(CamSpeed, (cp - lastCamPos).magnitude / dt, Mathf.Min(1, dt * 5));
             lastCamPos = cp;
-            if (Input.GetKeyDown(KeyCode.Escape)) { if (state == State.Play) Pause(true); else if (state == State.Paused) Pause(false); else if (state == State.Mp) Pause(!mpPaused); else if (state != State.Menu) ToMenu(); }
+            if (Input.GetKeyDown(KeyCode.Escape)) { if (state == State.Play) Pause(true); else if (state == State.Paused) Pause(false); else if (state == State.Mp) Pause(!mpPaused); else if (Film.On) Film.I.Skip(); else if (state != State.Menu) ToMenu(); }
 
             switch (state)
             {

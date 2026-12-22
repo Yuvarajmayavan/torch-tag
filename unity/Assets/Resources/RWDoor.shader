@@ -40,6 +40,7 @@ Shader "RoomWars/Door"
                 c += brass * half3(1, .70, .30) * ao * (lerp(.10, .62, sky) * (room + .25) + win * 1.5 + pow(nh, 60) * 1.2);
                 // light out of the opening: strongest on what looks into it
                 float3 g = _Gap.xyz + _In.xyz * .30 - i.w; g.y *= .25; float d = length(g); half in1 = saturate(dot(n, g / max(.01, d)) * .85 + .15) / (1 + 5 * d * d); c += (al * 2.2 + brass * .5) * _Inner.rgb * _InnerK * in1 * 2.4;
+                half hot = max(0, c.r - .80); c.g += hot * .50; c.b += hot * .20;   // very bright red turns golden, as on film
                 c *= 1 - _Dim; half e = smoothstep(.10, 0, t) * step(_Show, .985); c = lerp(c, half3(1, .46, .13) * 2.2, e); return fixed4(c, 1);
             }
             ENDCG

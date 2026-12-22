@@ -67,7 +67,7 @@ namespace TorchTag
             bannerText = Label(play.transform, "", 100, Color.white, c, new Vector2(0, 205), new Vector2(1700, 130)); bannerSub = Label(play.transform, "", 34, Sun, c, new Vector2(0, 128), new Vector2(1200, 50), TextAnchor.MiddleCenter, true); bannerText.gameObject.AddComponent<Outline>().effectColor = new Color(1f, .45f, .3f, .35f);
 
             /* radio, top left */
-            var rd = Glass(play.transform, new Vector2(0, 1), new Vector2(390, -100), new Vector2(720, 152)); radioBox = rd.rectTransform; Fade(rd, Color.white, new Color(1, 1, 1, .45f)); radioFace = Img(rd.transform, "face", TT.SGlow, Color.white, new Vector2(0, .5f), new Vector2(0, .5f), new Vector2(76, 0), new Vector2(124, 124)); radioLive = Raw(rd.transform, null, new Vector2(0, .5f), new Vector2(76, 0), new Vector2(128, 128)); radioLive.enabled = false; radioBar = Img(rd.transform, "bar", TT.SWhite, Sun, new Vector2(0, .5f), new Vector2(0, .5f), new Vector2(141, 0), new Vector2(5, 124));
+            var rd = Glass(play.transform, new Vector2(0, 1), new Vector2(390, -100), new Vector2(720, 152), new Color(.012f, .016f, .04f, .90f)); radioBox = rd.rectTransform; Fade(rd, Color.white, new Color(1, 1, 1, .74f)); radioFace = Img(rd.transform, "face", TT.SGlow, Color.white, new Vector2(0, .5f), new Vector2(0, .5f), new Vector2(76, 0), new Vector2(124, 124)); radioLive = Raw(rd.transform, null, new Vector2(0, .5f), new Vector2(76, 0), new Vector2(128, 128)); radioLive.enabled = false; radioBar = Img(rd.transform, "bar", TT.SWhite, Sun, new Vector2(0, .5f), new Vector2(0, .5f), new Vector2(141, 0), new Vector2(5, 124));
             radioName = Label(rd.transform, "", 24, Sun, new Vector2(0, 1), new Vector2(430, -30), new Vector2(550, 32), TextAnchor.MiddleLeft); radioName.supportRichText = true; radioText = Label(rd.transform, "", 28, Color.white, new Vector2(0, 1), new Vector2(430, -92), new Vector2(550, 88), TextAnchor.UpperLeft, true); radioText.lineSpacing = .92f; rd.gameObject.SetActive(false);
 
             /* buttons */
@@ -222,7 +222,7 @@ namespace TorchTag
         }
         void TickArrows(Game game)
         {
-            arrowN = 0; var cam = game.Cam; foreach (var p in Story.Marks()) Arrow(cam, p, new Color(.35f, .85f, 1f, .95f), 1.25f);
+            arrowN = 0; var cam = game.Cam; if (Story.LookAt is Vector3 look) Arrow(cam, look, Sun, 1.5f); foreach (var p in Story.Marks()) Arrow(cam, p, new Color(.35f, .85f, 1f, .95f), 1.25f);
             foreach (var e in game.Enemies) if (e.alive && !e.InWarp) Arrow(cam, e.Pos + Vector3.up * e.Top * .5f, e.T.boss ? Sun : e.T.kamikaze ? new Color(1, .55f, .1f, .95f) : new Color(1, .25f, .3f, .85f), e.T.boss ? 1.4f : 1);
             for (int i = arrowN; i < arrows.Count; i++) if (arrows[i].gameObject.activeSelf) arrows[i].gameObject.SetActive(false);
         }

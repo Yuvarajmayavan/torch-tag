@@ -68,7 +68,7 @@ def seven():
     head('seven', a, BROWN)
 def kabir():
     a = 'Police_Male_07'; i = load(a, 'body_color'); s = i.shape[0]; i = clone(i, (1024 - 222, 0, 1024 - 182, 58), (182, 0, 222, 58), True); sk = skinmask(i, box(s, (0, 850, 260, 1024), (764, 850, 1024, 1024))); h, sa, v = hsv(i); L = lum(i)
-    i = patch(i, (530, 583, 584, 607), 'KABIR'); i = patch(i, (458, 276, 572, 321), 'DOOR SEVEN', turn=180); keep = soft(box(s, (528, 581, 586, 609), (456, 274, 574, 323)), 1)
+    i = patch(i, (530, 583, 584, 607), 'YUVA'); i = patch(i, (458, 276, 572, 321), 'DOOR SEVEN', turn=180); keep = soft(box(s, (528, 581, 586, 609), (456, 274, 574, 323)), 1)
     shirt = box(s, (0, 60, 1024, 925)) * (L > 88) * (sa < .2) * (1 - keep) * (1 - sk); vest = box(s, (290, 118, 735, 805)) * (L < 88) * (1 - keep); legs = box(s, (0, 0, 312, 470), (712, 0, 1024, 470)) * (L < 80)
     i = tint(i, shirt, (122, 26, 34), 205, .04); i = tint(i, vest, (62, 63, 60), 34, .25, .8); i = tint(i, legs, (118, 104, 76), 27, .42, .8); i = skin(i, sk, BROWN); save('kabir', 'body', i, load(a, 'body_normal'), load(a, 'body_specular'), sk); head('kabir', a, BROWN)
 def vix():
@@ -89,7 +89,7 @@ def meera():
     o = np.asarray(Image.open(glob.glob(f'{AV}/{a}/*_opacity_color.tga')[0]).convert('RGBA')).astype(np.float32); L = lum(o[..., :3]); o[..., :3] = np.array((60, 44, 36), np.float32)[None, None] * np.clip(L / 190, 0, 1.4)[..., None] ** 1.5; Image.fromarray(np.clip(o, 0, 255).astype(np.uint8)).resize((1024, 1024), Image.LANCZOS).save(f'{OUT}/meera_opacity_c.png')
 def ghost():
     a = 'Police_Male_02'; i = load(a, 'body_color'); s = i.shape[0]; k = 1024 / 900; sk = skinmask(i, box(s, (0, 820, 270, 1024), (750, 820, 1024, 1024))); L = lum(i)
-    i = patch(i, (445, 262, 573, 313), 'GHOST', turn=180, bg=(20, 20, 22), fg=(170, 34, 34)); i = patch(i, (407, 438, 487, 473), 'GHOST', bg=(20, 20, 22), fg=(170, 34, 34)); i = np.clip(i * np.array((1.12, 1.14, 1.2)), 0, 255); i = skin(i, sk, BROWN); save('ghost', 'body', i, load(a, 'body_normal'), load(a, 'body_specular'), sk); head('ghost', a, BROWN)
+    i = patch(i, (445, 262, 573, 313), 'LEO', turn=180, bg=(20, 20, 22), fg=(170, 34, 34)); i = patch(i, (407, 438, 487, 473), 'LEO', bg=(20, 20, 22), fg=(170, 34, 34)); i = np.clip(i * np.array((1.12, 1.14, 1.2)), 0, 255); i = skin(i, sk, BROWN); save('ghost', 'body', i, load(a, 'body_normal'), load(a, 'body_specular'), sk); head('ghost', a, BROWN)
     rest('ghost', a, {'equipment': ('equipment', 1024), 'helmet': ('helmet', 1024)})
 CAMO = [(26, 28, 20), (58, 62, 42), (104, 102, 68), (158, 146, 104), (190, 178, 136)]
 def major():

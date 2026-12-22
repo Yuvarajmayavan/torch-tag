@@ -16,7 +16,9 @@ namespace TorchTag
         class Piece { public Mesh mesh; public Vector3 hinge; } static Piece[] pieces; static Texture2D wood, dust, tree, noise, patch;
         Transform body, leafL, leafR, hole, spill; Material m, holeM, spillM, seamM; MeshRenderer spillR; readonly List<Transform> seams = new List<Transform>(); AudioSource hum; bool real;
         float open, wantOpen, openV, show, wantShow, showT = 2.2f, shake, light, wantLight = 1, white, wantWhite, leaf, wantLeaf, souls = 1, wantSouls = 1, now, goldK, flick; Color tint = Ember, wantTint = Ember; float tintSpeed = 1.4f; bool quick;
-        public bool Open => wantOpen > .5f; public float OpenK => open; public bool Here => show > .6f; public Color Tint => tint;
+        public bool Open => wantOpen > .5f; public float OpenK => open; public bool Here => show > .02f && wantShow > .5f || show > .5f; public Color Tint => tint;
+        // how much light comes out of it: through the open door, through the cracks, from the embers while it grows
+        public float Pour { get { float o = Mathf.Clamp01(open); return show < .93f ? .5f * show * (1.02f - show) * 3 : light * (o * o + (1 - o) * (.09f + .3f * flick)) + white * .5f * o; } }
         public Vector3 Mid => transform.TransformPoint(0, 1.05f, 0); public Vector3 Foot => transform.position; public Vector3 In => transform.forward;
 
         static bool Load()
@@ -68,21 +70,23 @@ namespace TorchTag
 
         /* ---------- in the player's room ---------- */
         // against the wall the player looks at, if the phone knows it, otherwise a few steps away. ready: it is simply there
-        public static Door7 Stand(Game g, bool ready)
+        public static Door7 Stand(Game g, bool ready, float aside = 0)
         {
-            End(); I = Make(null, 0, g.matAdd, true); if (!I) return null; var eye = g.Cam.transform.position; var f = g.Cam.transform.forward; f.y = 0; if (f.sqrMagnitude < .01f) f = Vector3.forward; f.Normalize(); var d = Quaternion.Euler(0, 12, 0) * f; float room = g.floor.RoomDistance(eye, d), r = room < 1e6f ? Mathf.Clamp(room - .14f, 2.3f, 4.4f) : 3.6f; var turn = d;
+            End(); I = Make(null, 0, g.matAdd, true); if (!I) return null; var eye = g.Cam.transform.position; var f = g.Cam.transform.forward; f.y = 0; if (f.sqrMagnitude < .01f) f = Vector3.forward; f.Normalize(); var d = Quaternion.Euler(0, aside, 0) * f; float room = g.floor.RoomDistance(eye, d), r = room < 1e6f ? Mathf.Clamp(room - .14f, 2.3f, 4.4f) : 3.6f; var turn = d;
             // the wall's own direction, from two more looks to the left and right
             if (room < 5) { var dl = Quaternion.Euler(0, -8, 0) * d; var dr = Quaternion.Euler(0, 8, 0) * d; float a = g.floor.RoomDistance(eye, dl), b = g.floor.RoomDistance(eye, dr); if (a < 7 && b < 7) { var wall = dr * b - dl * a; var n = Vector3.Cross(wall, Vector3.up).normalized; if (Vector3.Dot(n, d) < 0) n = -n; if (Vector3.Angle(n, d) < 32) turn = n; } }
             var p = eye + d * r; p.y = g.floor.Y; I.transform.SetPositionAndRotation(p, Quaternion.LookRotation(turn)); I.show = I.wantShow = ready ? 1 : 0; I.Paint(); return I;
         }
         public static void End() { if (I) { Kill(I.gameObject); I = null; } }
         // a direction the robots should not come from: they would stand behind the door
-        public static bool Hides(Vector3 eye, Vector3 dir, float dist) { if (!I) return false; var d = I.transform.position - eye; d.y = 0; dir.y = 0; return dist > d.magnitude - .3f && Vector3.Angle(d, dir) < 17; }
+        public static bool Hides(Vector3 eye, Vector3 dir, float dist) { if (!I || !I.Here) return false; var d = I.transform.position - eye; d.y = 0; dir.y = 0; return dist > d.magnitude - .3f && Vector3.Angle(d, dir) < 17; }
         Vector3 At => transform.TransformPoint(0, 1.2f, -.1f);
 
         /* ---------- what it can do ---------- */
         public void Arrive(float seconds = 2.2f) { show = 0; wantShow = 1; showT = seconds; if (real && Sfx.I) Sfx.I.PlayAt("door_rise", At, 1); }
         public void Leave(float seconds = 1.6f) { wantShow = 0; showT = seconds; }
+        // the same door at another place: it burns down here and grows there
+        public static void Move(Vector3 foot, Vector3 into) { if (!I) return; I.transform.SetPositionAndRotation(foot, Quaternion.LookRotation(into)); I.Snap(0, Gold); I.leaf = I.wantLeaf = 0; I.white = I.wantWhite = 0; }
         public void There() { show = wantShow = 1; Paint(); }
         // three knocks with the pauses of a person who has time
         public void Knock(int n = 3, float gap = .78f, float vol = 1) { knocks = n; knockT = 0; knockGap = gap; knockVol = vol; } int knocks; float knockT, knockGap, knockVol;
@@ -111,7 +115,7 @@ namespace TorchTag
             bool seen = show > .02f; if (body.gameObject.activeSelf != seen) body.gameObject.SetActive(seen); bool h = show > .93f; if (hole.gameObject.activeSelf != h) hole.gameObject.SetActive(h);
             m.SetFloat(ShowId, show); m.SetFloat(BaseId, transform.position.y); m.SetColor(InnerId, tint); m.SetFloat(InnerKId, k * (.05f + .95f * o) * (h ? 1 : 0)); var up = transform.up; m.SetVector(GapId, transform.TransformPoint(0, 1.05f, 0)); m.SetVector(InId, transform.forward);
             if (holeM) { holeM.SetColor(GlowId, tint); holeM.SetColor(DeepId, new Color(tint.r * .075f, tint.g * .045f, tint.b * .05f)); holeM.SetFloat(LevelId, k * 1.15f); holeM.SetFloat(SoulsId, souls); holeM.SetFloat(LeafId, leaf); holeM.SetFloat(WhiteId, white); }
-            float sp = h ? o * o * k * .62f + white * .5f * o : 0; bool on = sp > .004f; if (spill.gameObject.activeSelf != on) spill.gameObject.SetActive(on); if (on) spillM.SetColor(TintId, new Color(tint.r, tint.g, tint.b, Mathf.Clamp01(sp) * .55f)); float se = h ? (1 - o) * (.55f + .1f * Mathf.Sin(now * 2.3f) + flick) * light : 0; bool sn = se > .01f && o < .06f; foreach (var q in seams) if (q.gameObject.activeSelf != sn) q.gameObject.SetActive(sn); if (sn) seamM.SetColor(TintId, new Color(tint.r, tint.g, tint.b, Mathf.Clamp01(se) * .6f));
+            float sp = h ? o * o * k * .62f + white * .5f * o : 0; bool on = sp > .004f; if (spill.gameObject.activeSelf != on) spill.gameObject.SetActive(on); if (on) spillM.SetColor(TintId, new Color(tint.r, tint.g * .80f, tint.b * .62f, Mathf.Clamp01(sp) * (.50f - .22f * RoomShade.Night))); float se = h ? (1 - o) * (.55f + .1f * Mathf.Sin(now * 2.3f) + flick) * light : 0; bool sn = se > .01f && o < .06f; foreach (var q in seams) if (q.gameObject.activeSelf != sn) q.gameObject.SetActive(sn); if (sn) seamM.SetColor(TintId, new Color(tint.r, tint.g, tint.b, Mathf.Clamp01(se) * .6f));
         }
 #if UNITY_EDITOR
         public void Check(float dt, int n) { for (int i = 0; i < n; i++) Tick(dt); }

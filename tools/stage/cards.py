@@ -38,3 +38,8 @@ rim([(3.4,44.2),(5.0,42.6),(5.5,40.4),(5.0,38.0)],3.4,.95); rim([(5.2,38.6),(6.1
 a=np.ndarray((HH,W,4),np.uint8,np.frombuffer(s.get_data(),np.uint8).copy().data).copy()[...,:3].astype(np.float32); yy,xx=np.mgrid[0:HH,0:W]; inn=(xx>=m)&(xx<m+pw)&(yy>=m)&(yy<m+ph); b=cv2.GaussianBlur(a,(0,0),1.1); a=np.where(inn[...,None],b,a); a=a*.86+np.array([26,34,44],np.float32)*.9; gr=cv2.GaussianBlur(np.random.default_rng(1).normal(0,1,(HH,W)).astype(np.float32),(0,0),.8)*9; a+=gr[...,None]
 for x0,y0,x1,y1,k in ((W*.02,HH*.62,W*.98,HH*.575,16),(W*.80,0,W,HH*.13,22)): d=np.abs((y1-y0)*xx-(x1-x0)*yy+x1*y0-y1*x0)/math.hypot(y1-y0,x1-x0); a+=(np.exp(-(d/1.3)**2)*k*1.6-np.exp(-((d-3)/2.2)**2)*k)[...,None]
 cv2.imwrite(R+'Stage/photo.jpg',np.clip(a,0,255).astype(np.uint8),[cv2.IMWRITE_JPEG_QUALITY,92]); print('photo')
+# the campaign map's background: Door Six, its light on the floor (needs the rendered set in $FIN)
+FIN=os.environ.get('FIN','/tmp/rb/fin')
+if os.path.exists(FIN+'/six_a.exr'):
+    import sys; sys.path.insert(0,H); import pack; from grade import load
+    C_='ViewLayer.Combined'; a=load(FIN+'/six_a.exr')[C_][...,:3].astype(np.float32)*2.2; b=pack.rays(load(FIN+'/six_b.exr')[C_][...,:3].astype(np.float32),.533,.46,.9); im=pack.look(pack.bloom(a),pack.bloom(b),(.9,.95,1.1),(1.1,.50,.20)); cv2.imwrite(R+'Cards/map.jpg',cv2.resize(im,(1440,600),interpolation=cv2.INTER_AREA),[cv2.IMWRITE_JPEG_QUALITY,90]); print('map')

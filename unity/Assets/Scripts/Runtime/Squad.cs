@@ -44,7 +44,7 @@ namespace TorchTag
         /* ---------- they are here ---------- */
         static readonly (string id, float ang, float r)[] Behind = { ("kabir", -138, 1.5f), ("arjun", 140, 1.4f), ("vix", 106, 1.8f), ("meera", -104, 1.9f), ("ghost", 170, 2.0f), ("major", -168, 2.3f) };
         // when it is quiet they come to where the player can see them
-        static readonly Dictionary<string, (float ang, float r)> Front = new Dictionary<string, (float, float)> { { "kabir", (-26, 2.1f) }, { "arjun", (27, 1.95f) }, { "vix", (46, 2.3f) }, { "meera", (-45, 2.35f) }, { "ghost", (39, 3.0f) }, { "major", (-37, 3.0f) } };
+        static readonly Dictionary<string, (float ang, float r)> Front = new Dictionary<string, (float, float)> { { "kabir", (-34, 2.0f) }, { "arjun", (32, 2.0f) }, { "vix", (47, 2.4f) }, { "meera", (-49, 2.4f) }, { "ghost", (27, 3.2f) }, { "major", (-26, 3.0f) } };
         public static void Arrive(Game game, Enemy boss, bool major)
         {
             var s = Make(game); s.boss = boss; s.ease = false; var eye = game.Cam.transform.position; var f = s.Ahead(eye); foreach (var (id, ang, r0) in Behind)
@@ -66,7 +66,7 @@ namespace TorchTag
         void Update()
         {
             float dt = Time.deltaTime; if (dt <= 0 || !g) return; if (gone > 0) { gone -= dt; if (gone <= 0) { for (int i = men.Count - 1; i >= 0; i--) if (men[i].holder) { if (men[i].f) Destroy(men[i].f.gameObject); men.RemoveAt(i); } } }
-            var cam = g.Cam.transform; var sun = g.sun; Vector3 key = sun ? -sun.transform.forward : new Vector3(-.4f, .8f, -.4f); float k = Mathf.Clamp(Shader.GetGlobalFloat("_RWLight"), .5f, 1.1f); if (k < .51f) k = .8f; float w = g.WarmK; var kc = Color.Lerp(new Color(1f, .95f, .88f), new Color(1.15f, .72f, .42f), w) * k;
+            var cam = g.Cam.transform; var sun = g.sun; Vector3 key = sun ? -sun.transform.forward : new Vector3(-.4f, .8f, -.4f); float k = Mathf.Clamp(Shader.GetGlobalFloat("_RWLight"), .5f, 1.1f); if (k < .51f) k = .8f; k *= 1 - .55f * RoomShade.Night; float w = g.WarmK; var kc = Color.Lerp(new Color(1f, .95f, .88f), new Color(1.15f, .72f, .42f), w) * k;
             foreach (var m in men)
             {
                 if (!m.f) continue; m.talk -= dt; bool live = boss != null && boss.alive && !boss.Kneeling && !ease && !m.holder;
@@ -103,12 +103,12 @@ namespace TorchTag
             }
         }
         Transform Sheet(Material m, float s) { var q = GameObject.CreatePrimitive(PrimitiveType.Quad); Destroy(q.GetComponent<Collider>()); q.transform.SetParent(transform, false); q.transform.localScale = Vector3.one * s; var r = q.GetComponent<MeshRenderer>(); r.sharedMaterial = m; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; return q.transform; }
-        public static void End() { if (!I) return; Destroy(I.light); Destroy(I.spot); Destroy(I.gameObject); I = null; }
+        public static bool Any => I; public static void End() { if (!I) return; Destroy(I.light); Destroy(I.spot); Destroy(I.gameObject); I = null; }
         void Update()
         {
             float dt = Time.deltaTime; t += dt; var cq = g.Cam.transform.rotation; float y0 = g.floor.Y; int left = 0; for (int i = 0; i < all.Count; i++)
             {
-                var o = all[i]; if (o.k >= 1) continue; left++; if (t < o.at) continue; if (o.k < 0) { o.k = 0; o.t.gameObject.SetActive(true); o.foot.gameObject.SetActive(true); }
+                var o = all[i]; if (o.k >= 1) continue; left++; if (t < o.at) continue; if (o.k > 0) RoomShade.Lamp(o.t.position, new Color(1f, .70f, .30f), i == 0 ? .9f : .62f * Mathf.Clamp01(1.2f - Mathf.Abs(o.k - .4f) * 2)); if (o.k < 0) { o.k = 0; o.t.gameObject.SetActive(true); o.foot.gameObject.SetActive(true); }
                 // the first one is small and slow, and stops in front of you for a moment
                 float sp = i == 0 ? (o.k < .42f ? .15f : t < 4.6f ? .006f : .17f) : .17f; o.k += dt * sp; float k = o.k; Vector3 p = k < .5f ? Curve(o.a, o.m, o.m2, k * 2) : Vector3.Lerp(o.m2, o.b, (k - .5f) * 2); float run = t * (i == 0 ? 7 : 9.5f) + o.step * 6; p.y = y0 + (i == 0 ? .78f : o.high) + Mathf.Abs(Mathf.Sin(run * .5f)) * .055f; p += Vector3.Cross(Vector3.up, (o.m2 - o.a).normalized) * Mathf.Sin(run * .31f) * .05f; o.t.position = p; o.t.rotation = cq; float a = Mathf.Clamp01(k * 9) * Mathf.Clamp01((1 - k) * 5); o.t.localScale = Vector3.one * (.24f + .03f * Mathf.Sin(t * 6 + i)) * a; o.foot.position = new Vector3(p.x, y0 + .014f, p.z); o.foot.localScale = Vector3.one * .95f * a;
                 float was = o.step; o.step += dt * (sp < .01f ? 0 : i == 0 ? .42f : .55f); if (Mathf.Floor(was * 5) != Mathf.Floor(o.step * 5) && sp > .01f && (i == 0 || i % 3 == 1)) Sfx.I.PlayAt("bare" + (1 + (int)(o.step * 5) % 3), o.foot.position, i == 0 ? .9f : .5f, Random.Range(.95f, 1.1f)); if (Random.value < dt * 5) Fx.I.Sparks(p, Vector3.up, 1, new Color(1f, .78f, .4f), .5f, .02f); if (!o.passed && k > .5f) { o.passed = true; if (i % 2 == 0) Sfx.I.PlayAt("soul", p, .5f, .9f + i * .025f); if (i % 4 == 0) TT.Vibrate(12); } if (o.k >= 1) { o.t.gameObject.SetActive(false); o.foot.gameObject.SetActive(false); }
@@ -121,12 +121,13 @@ namespace TorchTag
     // the voice without a body, when it asks a question in the player's room: a ring of light that moves with its words
     public class Vedha3D : MonoBehaviour
     {
-        static Vedha3D I; Game g; Transform[] ring = new Transform[3]; Material[] mat = new Material[3]; Vector3 at; float t, loud; bool leave;
+        static Vedha3D I; public static bool On => I; public static Vector3 At => I.at; Game g; Transform[] ring = new Transform[3]; Material[] mat = new Material[3]; Vector3 at; float t, loud; bool leave;
         public static void Make(Game game) { End(); I = new GameObject("vedha").AddComponent<Vedha3D>(); I.g = game; var c = game.Cam.transform; var f = c.forward; f.y = 0; f = f.sqrMagnitude < .01f ? Vector3.forward : f.normalized; if (Door7.I) { var d = Door7.I.Mid - c.position; d.y = 0; if (Vector3.Angle(d, f) < 60) f = d.normalized; } float r = 1.7f; if (Door7.I) r = Mathf.Min(r, (Door7.I.Mid - c.position).magnitude - .5f); I.at = c.position + f * Mathf.Max(1.1f, r) + Vector3.up * .05f; for (int i = 0; i < 3; i++) { var q = GameObject.CreatePrimitive(PrimitiveType.Quad); Destroy(q.GetComponent<Collider>()); q.transform.SetParent(I.transform, false); var m = I.mat[i] = new Material(game.matAdd) { mainTexture = i == 2 ? TT.Glow : TT.Ring }; var mr = q.GetComponent<MeshRenderer>(); mr.sharedMaterial = m; mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; I.ring[i] = q.transform; } if (Sfx.I) Sfx.I.PlayAt("vedha_on", I.at, 1, .9f); }
         public static void End() { if (I) { foreach (var m in I.mat) Destroy(m); Destroy(I.gameObject); I = null; } }
         void Update()
         {
             t += Time.deltaTime; loud = Mathf.Lerp(loud, Voice.I ? Voice.I.Loud : 0, Mathf.Min(1, Time.deltaTime * 14)); float o = Mathf.Clamp01(t / .7f); o = o * o * (3 - 2 * o); var q = Quaternion.LookRotation(at - g.Cam.transform.position); var p = at + Vector3.up * Mathf.Sin(t * 1.1f) * .018f; var c = Color.Lerp(new Color(.52f, .84f, 1f), new Color(1f, .30f, .16f), Mathf.Clamp01((t - 1) / 4));
+            RoomShade.Lamp(p, c, (.45f + loud * .9f) * o);
             for (int i = 0; i < 3; i++) { ring[i].SetPositionAndRotation(p, q * Quaternion.Euler(0, 0, t * (i == 0 ? 24 : -40))); float s = i == 2 ? .62f : i == 1 ? .34f + loud * .16f : .30f; ring[i].localScale = new Vector3(s, s * Mathf.Lerp(.03f, 1, o), 1); mat[i].SetColor("_TintColor", new Color(c.r, c.g, c.b, (i == 2 ? .10f + loud * .22f : i == 1 ? .18f + loud * .6f : .62f + loud * .3f) * o)); }
         }
     }
@@ -134,7 +135,7 @@ namespace TorchTag
     // one small green leaf, through a crack in the player's own floor
     public class Leaf : MonoBehaviour
     {
-        static Leaf I; float t; Transform stem; readonly List<Transform> leaf = new List<Transform>(); Material green, crack, glow; Transform crackT, glowT; static Texture2D line;
+        static Leaf I; public static bool On => I; public static Vector3 At => I.transform.position; float t; Transform stem; readonly List<Transform> leaf = new List<Transform>(); Material green, crack, glow; Transform crackT, glowT; static Texture2D line;
         public static void End() { if (I) { foreach (var m in new[] { I.green, I.crack, I.glow }) if (m) Destroy(m); Destroy(I.gameObject); I = null; } }
         public static void Grow(Game g)
         {

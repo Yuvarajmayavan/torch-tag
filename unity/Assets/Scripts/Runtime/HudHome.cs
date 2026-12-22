@@ -96,7 +96,7 @@ namespace TorchTag
         static Transform Lefter(Transform p) { var r = new GameObject("left", typeof(RectTransform)).GetComponent<RectTransform>(); r.SetParent(p, false); r.anchorMin = r.anchorMax = Mid; r.sizeDelta = Vector2.zero; r.anchoredPosition = new Vector2(-322, 0); return r; }
         void BuildStory()
         {
-            storyMap = Panel("story", new Color(.025f, .015f, .05f, .84f)); var c = Mid; var t = storyMap.transform;
+            storyMap = Panel("story", new Color(.02f, .012f, .03f, 1)); var c = Mid; var t = storyMap.transform; { var bg = Raw(t, Resources.Load<Texture2D>("Cards/map"), Mid, new Vector2(-250, 0), new Vector2(2592 * 1.16f, 1080 * 1.16f)); bg.color = new Color(1, 1, 1, .62f); Side(t, false, 1500, .92f); Side(t, true, 900, .55f); Band(t, false, 300, .8f); Band(t, true, 260, .75f); }
             Btn(t, "BACK", new Vector2(0, 1), new Vector2(150, -78), new Vector2(230, 84), () => Show("menu")).fontSize = 28; Label(t, "THE SEVENTH DOOR", 58, Color.white, new Vector2(0, 1), new Vector2(700, -62), new Vector2(800, 72), TextAnchor.MiddleLeft); Label(t, "ONE DEEPAVALI NIGHT IN CHENNAI. SEVEN DOORS. YOURS IS THE LAST.", 22, Sun, new Vector2(0, 1), new Vector2(750, -108), new Vector2(900, 32), TextAnchor.MiddleLeft, true);
             Pic(t, Icon(Ico.Star), Sun, new Vector2(1, 1), new Vector2(-250, -78), 52); stStars = Label(t, "", 40, Color.white, new Vector2(1, 1), new Vector2(-130, -78), new Vector2(170, 60), TextAnchor.MiddleLeft);
             // three chapters, four missions each

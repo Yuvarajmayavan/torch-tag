@@ -1,6 +1,6 @@
 name: Check the story (no APK)
 
-# Plays every mission and film of the campaign in Unity, in five parts at the same time, and keeps pictures of the moments that
+# Plays every mission and film of the campaign in Unity, in seven parts at the same time, and keeps pictures of the moments that
 # matter. Runs on the story-check branch only.
 on:
   push:
@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [films, a, b, c, d]
+        part: [films1, films2, films3, a, b, c, d]
     steps:
       - name: Free disk space
         uses: jlumbroso/free-disk-space@main
@@ -73,7 +73,7 @@ jobs:
           allowDirtyBuild: true
 
       - uses: actions/cache/save@v4
-        if: always() && matrix.part == 'films' && steps.run.outputs.go == 'yes'
+        if: always() && matrix.part == 'films1' && steps.run.outputs.go == 'yes'
         with:
           path: unity/Library
           key: Library-Android-${{ hashFiles('unity/Packages/**') }}-${{ github.run_id }}

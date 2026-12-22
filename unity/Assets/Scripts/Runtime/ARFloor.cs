@@ -286,7 +286,7 @@ namespace TorchTag
             if (le.ambientSphericalHarmonics.HasValue)
             {
                 RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Skybox;
-                RenderSettings.ambientProbe = le.ambientSphericalHarmonics.Value;
+                RenderSettings.ambientProbe = RoomShade.Night > 0 ? le.ambientSphericalHarmonics.Value * (1 - .60f * RoomShade.Night) : le.ambientSphericalHarmonics.Value;
                 hdr = true;
             }
             if (!cfgTried) { cfgTried = true; TryFastCamera(); }
@@ -321,7 +321,7 @@ namespace TorchTag
             float dt = Time.unscaledDeltaTime;
             if (sun)
             {
-                sun.intensity = Mathf.Lerp(sun.intensity, 1.05f * lightK, dt * 2);
+                float dark = 1 - .60f * RoomShade.Night; sun.intensity = Mathf.Lerp(sun.intensity, 1.05f * lightK * dark, dt * (RoomShade.Night > 0 ? 6 : 2));
                 if (hdr)
                 {
                     sun.transform.rotation = Quaternion.Slerp(sun.transform.rotation, Quaternion.LookRotation(lightDir), dt * 3);
@@ -331,8 +331,7 @@ namespace TorchTag
             ambK = Mathf.Lerp(ambK, lightK, dt * 2); if (Fx.I) Fx.I.RoomLight(ambK);
             if (!hdr)
             {
-                RenderSettings.ambientIntensity = .9f * ambK;
-                RenderSettings.ambientLight = new Color(.55f, .58f, .62f) * ambK;
+                float dark = 1 - .60f * RoomShade.Night; RenderSettings.ambientIntensity = .9f * ambK * dark; RenderSettings.ambientLight = new Color(.55f, .58f, .62f) * (ambK * dark);
             }
             if (shadowPlane && cam)
             {

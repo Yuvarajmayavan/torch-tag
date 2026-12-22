@@ -64,7 +64,7 @@ def boss():
         if i%4==1 or i>=16 and i%2==1: beat(D,b,a+1,urumi(1.5*b*2,86,188,1),.62,-.1)
         if i in(7,15,23,31): put(D,(a+2)*b,pan(cym(2*b),0),1)
         if i in(0,8,16,24): put(D,a*b,pan(drive(boom(2.4,150,38,.7),2),0),.9); put(D,a*b,pan(hp(nz(2),2200)*env(int(2*SR),.001,.5)*.14,.3),1)
-    y=hall(x*1.0,1.8,.30)[:len(L)]+hall(D,.9,.22)[:len(L)]*.62; return loop(master(y,.19,1.7),bars*4*b)
+    y=hall(x*1.0,1.8,.30)[:len(L)]+hall(D,.9,.22)[:len(L)]*.62; return loop(master(y,.145,1.7),bars*4*b)
 @piece
 def film_dark():
     B=Band(60); L=52; B.play(48,86,-.3,[(i*8,8.3,c,58) for i,c in enumerate((['D2','A2'],['D2','A2','Eb3'],['D2','Bb2'],['C#2','A2'],['D2','A2'],['D2','G2','Bb2']))]).play(43,96,.1,[(i*4,4.2,'D1' if i%4<3 else 'C#1',60) for i in range(13)]).play(91,66,0,[(i*8,8.6,c,56) for i,c in enumerate((['D4','A4'],['Eb4','A4'],['D4','Bb4'],['C#4','G4'],['D4','F#4'],['D4','A4']))])
