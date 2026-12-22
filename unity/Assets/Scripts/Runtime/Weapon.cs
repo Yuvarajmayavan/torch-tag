@@ -412,8 +412,8 @@ namespace TorchTag
                 var l = go.AddComponent<Light>(); l.type = LightType.Point; l.range = 3 * far; l.color = c; l.intensity = k;
                 l.cullingMask = 1 << ViewLayer; l.renderMode = LightRenderMode.ForcePixel; l.shadows = LightShadows.None;
             }
-            L(new Vector3(-.6f, .5f, .1f), new Color(1f, .9f, .8f), 1.6f);
-            L(new Vector3(.7f, .25f, 1.4f), new Color(.45f, .8f, 1f), 2.2f);
+            L(new Vector3(-.6f, .5f, .1f), new Color(1f, .9f, .8f), 1.15f);
+            L(new Vector3(.7f, .25f, 1.4f), new Color(.45f, .8f, 1f), 1.6f);
         }
 
         public static bool OverUI(int finger)
