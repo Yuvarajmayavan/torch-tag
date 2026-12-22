@@ -20,7 +20,7 @@ namespace TorchTag
         IEnumerator Start()
         {
             g = FindObjectOfType<Game>(); PlayerPrefs.DeleteAll(); PlayerPrefs.SetInt("tt-profile", 1); PlayerPrefs.SetInt("rw-intro", 1); rt = new RenderTexture(1800, 810, 24) { antiAliasing = 4 };
-            for (int i = 0; i < 400 && g.CheckState != "Menu"; i++) yield return null; Say("start: " + g.CheckState + ", warm-up " + (Warm.Done ? Warm.Took.ToString("0.0") + " s" : "not done") + ", still there: " + Left());
+            for (int i = 0; i < 3000 && (g.CheckState != "Menu" || !Warm.Done); i++) yield return null; yield return null; Say("start: " + g.CheckState + ", warm-up " + (Warm.Done ? Warm.Took.ToString("0.0") + " s" : "not done") + ", still there: " + Left());
             var cv = g.Hud.CheckCanvas; ui = new GameObject("uiCam").AddComponent<Camera>(); ui.enabled = false; ui.targetTexture = rt; ui.orthographic = true; ui.clearFlags = CameraClearFlags.Depth; ui.cullingMask = 1 << 5; ui.nearClipPlane = .1f; ui.farClipPlane = 50; ui.transform.position = Vector3.down * 500; cv.renderMode = RenderMode.ScreenSpaceCamera; cv.worldCamera = ui; cv.planeDistance = 10;
             Room(); yield return Wait(20); Shot("play_menu");
             var tr = g.cam.transform; tr.position = new Vector3(0, 1.5f, 0);
@@ -59,12 +59,13 @@ namespace TorchTag
         double lastAt; float usual = .1f, slowSum; int slowN, slowPic; bool skip = true;
         // where the time of a picture goes: a list of (moment, what just ended)
         static readonly List<(double t, string n)> marks = new List<(double, string)>(); static string was = "", seen = "";
-        public static void Mark(string n) => marks.Add((Time.realtimeSinceStartupAsDouble, n));
-        [DefaultExecutionOrder(-32000)] class First : MonoBehaviour { void Update() { Mark("graphics"); was = Parts(); marks.Clear(); Mark("start"); I.Slow(); mem = GC.GetTotalMemory(false); } void LateUpdate() { Mark("updates"); } }
+        public static void Mark(string n) { marks.Add((Time.realtimeSinceStartupAsDouble, n)); long m = GC.GetTotalMemory(false), d = m - memWas; if (d > 0 && fighting) memBy[n] = memBy.TryGetValue(n, out long q) ? q + d : d; memWas = GC.GetTotalMemory(false); }
+        static readonly Dictionary<string, long> memBy = new Dictionary<string, long>(); static long memWas; static bool fighting;
+        [DefaultExecutionOrder(-32000)] class First : MonoBehaviour { void Update() { Mark("graphics"); was = Parts(); marks.Clear(); Mark("start"); I.Slow(); fighting = I.g && (I.g.CheckState == "Play" || I.g.CheckState == "Mp"); mem = memWas = GC.GetTotalMemory(false); } void LateUpdate() { Mark("updates"); } }
         [DefaultExecutionOrder(32000)] class Last : MonoBehaviour { void LateUpdate() { long d = GC.GetTotalMemory(false) - mem; if (d >= 0 && I.g && (I.g.CheckState == "Play" || I.g.CheckState == "Mp")) { memN++; memSum += d; if (d > 60000) memBig++; } Mark("late updates"); if (I.g && Time.frameCount % 2 == 0) seen = Seen(I.g.cam); } }
         // memory the scripts throw away in a fight (it has to be cleaned up again), and how often the letters are painted anew
         static long mem, memSum; static int memN, memBig, fontAll, fontFight; static string fontSay = "";
-        void Waste() { Say("memory used by scripts in a fight: " + (memSum / Mathf.Max(1, memN)) + " bytes a picture, big ones " + memBig + " of " + memN + "; letters painted anew " + fontFight + " times in fights, " + fontAll + " in all" + fontSay); }
+        void Waste() { Say("memory used by scripts in a fight: " + (memSum / Mathf.Max(1, memN)) + " bytes a picture, big ones " + memBig + " of " + memN + "; letters painted anew " + fontFight + " times in fights, " + fontAll + " in all" + fontSay); var l = new List<KeyValuePair<string, long>>(memBy); l.Sort((x, y) => y.Value.CompareTo(x.Value)); var sb = new System.Text.StringBuilder("memory by part, bytes a picture: "); for (int i = 0; i < Mathf.Min(16, l.Count); i++) sb.Append(l[i].Key).Append(' ').Append(l[i].Value / Mathf.Max(1, memN)).Append(", "); Say(sb.ToString()); }
         static string Parts() { var sb = new System.Text.StringBuilder(); for (int i = 1; i < marks.Count; i++) { double d = marks[i].t - marks[i - 1].t; if (d > .08) sb.Append(marks[i].n).Append(' ').Append(d.ToString("0.0")).Append(" s, "); } return sb.ToString(); }
         static string Seen(Camera c) { var pl = GeometryUtility.CalculateFrustumPlanes(c); var n = new SortedDictionary<string, int>(); foreach (var r in FindObjectsOfType<Renderer>()) { if (!r.enabled || !r.sharedMaterial || !GeometryUtility.TestPlanesAABB(pl, r.bounds)) continue; var ps = r.GetComponent<ParticleSystem>(); if (ps && ps.particleCount == 0) continue; string k = r.name + (ps ? "(" + ps.particleCount + ")" : "") + ":" + r.sharedMaterial.shader.name; n[k] = n.TryGetValue(k, out int q) ? q + 1 : 1; } var sb = new System.Text.StringBuilder(); foreach (var e in n) sb.Append(e.Key).Append(e.Value > 1 ? " x" + e.Value : "").Append(", "); return sb.ToString(); }
         // a mark after every part of the engine's round

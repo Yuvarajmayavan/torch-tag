@@ -26,7 +26,7 @@ namespace TorchTag
                 var b = GameObject.CreatePrimitive(t); var c = b.GetComponent<Collider>(); if (c) UnityEngine.Object.Destroy(c); b.layer = layer; b.transform.SetParent(root, false); b.transform.localPosition = p; b.transform.localScale = Vector3.one * s; var r = b.GetComponent<MeshRenderer>(); r.sharedMaterial = m; r.receiveShadows = shade; r.shadowCastingMode = shade ? ShadowCastingMode.On : ShadowCastingMode.Off; now.Add(b); return b.transform;
             }
             Material New(string shader, Texture tx) { var s = Shader.Find(shader); if (!s) return null; var m = new Material(s) { mainTexture = tx }; made.Add(m); return m; }
-            void Clear() { foreach (var o in now) if (o) UnityEngine.Object.Destroy(o); now.Clear(); if (robot != null) { robot.Destroy(); robot = null; } }
+            void Clear() { if (Voice.I) Voice.I.OnceEnd(); foreach (var o in now) if (o) UnityEngine.Object.Destroy(o); now.Clear(); if (robot != null) { robot.Destroy(); robot = null; } }
             // once with the light of a shot, once without
             void Draw() { if (!eye) return; bool sun = g.sun && g.sun.enabled; if (g.sun) g.sun.enabled = true; if (lamp) lamp.enabled = true; eye.Render(); if (lamp) lamp.enabled = false; eye.Render(); if (g.sun) g.sun.enabled = sun; }
 
@@ -52,6 +52,8 @@ namespace TorchTag
             Job("mission", () => { var a = Gate.Make(g, At + Vector3.left, 100); a.transform.localScale = Vector3.one; now.Add(a.gameObject); var b = Core.Make(g, At + Vector3.right); now.Add(b.gameObject); var c = Circle.Make(g, At); now.Add(c.gameObject); var d = EnergyDrink.Make(g, At + Vector3.up * 1.5f); now.Add(d.gameObject); });
             Job("people", () => { var h = New("RoomWars/Holo", Texture2D.whiteTexture); if (h) { h.SetFloat("_Show", 1); Bit(PrimitiveType.Cube, h, new Vector3(-.5f, 1, 0), .5f, 0, false); } var o = New("RoomWars/Outline", Texture2D.whiteTexture); if (o) Bit(PrimitiveType.Quad, o, new Vector3(.5f, 1, 0), .5f, 0, false); });
 
+            Job("letters", () => { if (g.Hud) g.Hud.WarmText(); });
+            Job("voice", () => { if (Voice.I) Voice.I.Once(); });
             Job("person finder", () => { if (Settings.CameraLock && g.People && g.People.Eyes) g.People.Eyes.Ready(); });
 
             for (int i = 0; i < jobs.Count; i++)

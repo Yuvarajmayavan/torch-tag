@@ -94,6 +94,15 @@ namespace TorchTag
         public void Call(string kind, float gap = 12) { if (Story.Talking || !Voice.I) return; var l = Voice.I.Call(kind, gap); if (l != null) Radio(l, Voice.I.Source.clip.length + .3f); }
         // everyone who may speak in this fight, made ready one by one while the floor is scanned
         readonly Queue<int> warm = new Queue<int>(); public void Warm(IEnumerable<int> who) { warm.Clear(); foreach (int w in who) if (w < 4 && !warm.Contains(w)) warm.Enqueue(w); if (!head && Application.isPlaying) head = new GameObject("radioHead").AddComponent<RadioHead>(); }
+        // every letter a fight can show is painted before it starts. Letters live in one picture; when it is full in the middle of a
+        // fight, all of them are painted anew and the game stands still for a moment
+        readonly TextGenerator letters = new TextGenerator(); const string Every = "0123456789 ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz.,:;!?'-+/%()&\u00b7\u00d7", Loud = "0123456789 ABCDEFGHIJKLMNOPQRSTUVWXYZ.,:!?'-+/%\u00b7", Count = "0123456789-!";
+        public void WarmText()
+        {
+            var sheet = canvas.GetComponentInParent<Canvas>(); if (!sheet) return; var seen = new HashSet<string>(); void Paint(Text t, int size, string what) { if (!t || !t.font || !seen.Add(t.font.name + size + t.fontStyle + what.Length)) return; var s = t.GetGenerationSettings(new Vector2(20000, 2000)); s.fontSize = size; s.scaleFactor = sheet.scaleFactor; s.horizontalOverflow = HorizontalWrapMode.Overflow; s.verticalOverflow = VerticalWrapMode.Overflow; s.generateOutOfBounds = true; s.resizeTextForBestFit = false; s.richText = false; letters.Populate(what, s); letters.Invalidate(); }
+            foreach (var t in play.GetComponentsInChildren<Text>(true)) Paint(t, t.fontSize, t.fontSize > 44 ? Loud : Every);
+            foreach (int k in new[] { 62, 38, 46 }) Paint(hpText, k, Count); Paint(radioName, 17, Loud);
+        }
         void TickWarm() { if (warm.Count > 0 && head && Time.frameCount % 4 == 0) head.Ready(warm.Dequeue()); }
         RawImage radioLive; RadioHead head;
         public void Radio(Line l, float len)

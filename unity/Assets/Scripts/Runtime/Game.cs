@@ -219,7 +219,7 @@ namespace TorchTag
 
         void BeginPlay()
         {
-            floor.EndScan(); Weapon.Stow(false);
+            floor.EndScan(); Weapon.Stow(false); Hud.WarmText();
             state = State.Play;
             Hud.Show("play");
             Sfx.I.Music("combat"); People.Clear();
@@ -263,7 +263,7 @@ namespace TorchTag
             state = State.Mp; mpPaused = false; Report.Begin(Mp.IsCoop ? "squad against robots" : "players, " + Mp.players.Count);
             Weapon.SetPreview(false); Weapon.Take(0, true); Weapon.RefillAll(); Weapon.ClearInput();
             Hp = HpMax;
-            Hud.SetMpMode(true);
+            Hud.SetMpMode(true); Hud.WarmText();
             Hud.Show("play");
             Sfx.I.Music("combat");
         }
