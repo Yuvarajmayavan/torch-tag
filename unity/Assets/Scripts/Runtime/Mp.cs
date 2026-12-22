@@ -93,7 +93,9 @@ namespace TorchTag
             set { var n = (value ?? "").Trim().ToUpperInvariant(); if (n.Length > 12) n = n.Substring(0, 12); if (n.Length > 0) PlayerPrefs.SetString("tt-name", n); }
         }
         public static Color TeamColor(byte t) => t == 0 ? Blue : RedT;
-        public Color ColorOf(byte id) { Player p; if (!players.TryGetValue(id, out p)) return Color.white; return mode == 1 ? TeamColor(p.team) : new Color(1f, .55f, .2f); }
+        public Color ColorOf(byte id) { Player p; if (!players.TryGetValue(id, out p)) return Color.white; return mode == 1 ? TeamColor(p.team) : mode == 2 ? Crew[id % Crew.Length] : new Color(1f, .55f, .2f); }
+        // squad against robots: everybody has a colour of their own (gold is left out: it means "together")
+        static readonly Color[] Crew = { new Color(.32f, .80f, 1f), new Color(.45f, 1f, .48f), new Color(1f, .48f, .76f), new Color(.76f, .58f, 1f), new Color(.30f, 1f, .86f), new Color(1f, .58f, .32f), new Color(.93f, 1f, .42f), new Color(1f, .42f, .42f) };
         public string NameOf(byte id) { if (id == Coop.RobotId) return "ROBOT"; if (id == Coop.CoreId) return "CORE"; Player p; return players.TryGetValue(id, out p) ? p.name : "?"; }
 
         /* ---------- addresses (Android: read on the main thread through Java, cached for the network threads) ---------- */

@@ -43,7 +43,7 @@ namespace TorchTag
                 Frame4(t, e, co ? on : 0, cam, size, off, game, dt);
                 float h = e.Health; t.k = t.k < h ? h : Mathf.Lerp(t.k, h, Mathf.Min(1, dt * 5)); t.fill.fillAmount = h; t.late.fillAmount = t.k; t.fill.color = e.shield ? new Color(.35f, .75f, 1f) : h > .5f ? new Color(1f, .42f, .3f) : new Color(1f, .25f, .22f); t.edge.color = aimed ? new Color(1, 1, 1, .8f) : new Color(0, 0, 0, .62f); if (!text) continue;
                 t.name.text = e.T.id.ToUpperInvariant() + (e.shield ? "  ·  SHIELD" : ""); int hits = co ? game.Coop.Hitters(e) : 0; t.focus.text = hits > 1 ? "FOCUS x" + hits + "  ·  +25% DAMAGE" : ""; sbW.Length = 0;
-                if (co) foreach (var p in game.Mp.players.Values) if (p.aim == e.netId && p.aim != 0 && p.alive) { if (sbW.Length > 0) sbW.Append("   "); sbW.Append("<color=#").Append(ColorUtility.ToHtmlStringRGB(game.Mp.ColorOf(p.id))).Append(">\u25BC ").Append(p.id == game.Mp.myId ? "YOU" : p.name).Append("</color>"); } t.who.text = sbW.ToString();
+                if (co) foreach (var p in game.Mp.players.Values) if (p.aim == e.netId && p.aim != 0 && p.alive) { if (sbW.Length > 0) sbW.Append("   "); sbW.Append("<color=#").Append(p.id == game.Mp.myId ? "ffffff" : ColorUtility.ToHtmlStringRGB(game.Mp.ColorOf(p.id))).Append(">\u25BC ").Append(p.id == game.Mp.myId ? "YOU" : p.name).Append("</color>"); } t.who.text = sbW.ToString();
             }
             for (; n < botTags.Length; n++) if (botTags[n].r.gameObject.activeSelf) { botTags[n].r.gameObject.SetActive(false); botTags[n].box.gameObject.SetActive(false); botTags[n].e = null; botTags[n].onWas = 0; botTags[n].boxA = 0; }
             Shapes(dt, game, cam, size, off);
