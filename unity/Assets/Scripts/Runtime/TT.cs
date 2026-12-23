@@ -61,12 +61,13 @@ namespace TorchTag
         public static readonly System.Type[] Shapes = { typeof(CapsuleCollider), typeof(SphereCollider), typeof(BoxCollider), typeof(MeshCollider) };
         // a line in the log is a line, nobody has to find out where it came from: that takes a weak phone a millisecond or two
         public static void QuietLog() { if (Application.isEditor || Shapes.Length < 4) return; Application.SetStackTraceLogType(LogType.Log, StackTraceLogType.None); Application.SetStackTraceLogType(LogType.Warning, StackTraceLogType.None); }
-        // random numbers in a cube, for the grain and the camouflage of guns (Gun.shader)
+        // random numbers in a cube, for the grain and the camouflage of guns (Gun.shader). Never the filter for slanted pictures: it is of no use
+        // here and takes many looks a dot (on the computer that builds the app one picture took 20 minutes with it)
         static Texture3D noise; public static void Noise()
         {
             if (!noise)
             {
-                const int N = 32; noise = new Texture3D(N, N, N, TextureFormat.R8, false) { name = "noise", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear }; var b = new byte[N * N * N]; var r = new System.Random(20261223); r.NextBytes(b); noise.SetPixelData(b, 0); noise.Apply(false);
+                const int N = 32; noise = new Texture3D(N, N, N, TextureFormat.R8, false) { name = "noise", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear, anisoLevel = 0 }; var b = new byte[N * N * N]; var r = new System.Random(20261223); r.NextBytes(b); noise.SetPixelData(b, 0); noise.Apply(false);
             }
             Shader.SetGlobalTexture("_RWNoise", noise);
         }

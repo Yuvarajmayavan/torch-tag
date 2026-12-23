@@ -43,7 +43,9 @@ namespace TorchTag.EditorTools
             try
             {
                 Setup();
+                var slant = QualitySettings.anisotropicFiltering; QualitySettings.anisotropicFiltering = AnisotropicFiltering.Disable;          // (this computer has no graphics chip)
                 StudioCheck.Run();                 // Gun Studio guns must load and fit before anything is released
+                QualitySettings.anisotropicFiltering = slant;
                 EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
                 string path = Arg("-customBuildPath");
                 if (string.IsNullOrEmpty(path)) path = "Builds/Android/TorchTag.apk";

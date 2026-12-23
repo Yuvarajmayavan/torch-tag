@@ -27,6 +27,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - uses: actions/cache/restore@v4
+        id: library
         with:
           path: unity/Library
           key: Library-Android-${{ hashFiles('unity/Assets/**', 'unity/Packages/**', 'unity/ProjectSettings/**') }}
@@ -67,9 +68,10 @@ jobs:
           versioning: None
           allowDirtyBuild: true
 
-      # kept even when the check finds problems, so the next try doesn't import everything again
+      # Kept only when there was nothing to start from, or when asked for: GitHub stores 10 GB for the whole repo and throws the
+      # longest unused things out first, and the app's signing key lies in the same store
       - uses: actions/cache/save@v4
-        if: always()
+        if: always() && (steps.library.outputs.cache-matched-key == '' || contains(github.event.head_commit.message, '[keep]'))
         with:
           path: unity/Library
           key: Library-Android-${{ hashFiles('unity/Packages/**') }}-${{ github.run_id }}
