@@ -1,4 +1,4 @@
-// SEVEN DOORS, the rules of the match. Two teams of four on one street. A shot enemy drops a key. Three keys open the shining door:
+// SEVEN DOORS, the rules of the match. Two teams of four on one street. A shot enemy drops a key. Seven keys open the shining door:
 // one point, and a new rule for a minute. The seventh door needs the golden key and gives three points.
 // Plain C# (no scene, no physics): the phone that leads the match runs it, and the computer check plays whole matches in seconds.
 using System;
@@ -179,6 +179,8 @@ namespace TorchTag
             if (at == DoorN - 2 && Mathf.Abs(score[0] - score[1]) > 3) End(score[0] > score[1] ? 0 : 1);
         }
         public SdRule FirstRule = SdRule.Dead;
+        // for the check on a pretended phone
+        public void Force(SdRule r) { EndRule(); rule = r; ruleT = RuleTime; asked[0] = asked[1] = false; askAt = 40; Say(SdEv.Rule, (int)r); }
         void EndRule() { if (rule == SdRule.None) return; foreach (var m in men) if (m.lying) Rise(m); var r = rule; rule = SdRule.None; ruleT = 0; Say(SdEv.RuleEnd, (int)r); }
         void Shine()
         {

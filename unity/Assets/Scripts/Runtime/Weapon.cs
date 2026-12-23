@@ -819,15 +819,18 @@ namespace TorchTag
         static readonly int HeatId = Shader.PropertyToID("_Heat");
         void Pose(Gun gun, float dt)
         {
-            // spring recoil
-            kickVel += (-kickPos * 260 - kickVel * 22) * dt; kickPos += kickVel * dt;
-            kickRotVel += (-kickRot * 240 - kickRotVel * 20) * dt; kickRot += kickRotVel * dt;
+            // spring recoil, in short steps: one long one (after a hitch) would throw the gun out of the hands
+            for (float rest = Mathf.Min(dt, .25f); rest > 0; rest -= .0167f)
+            {
+                float h = Mathf.Min(rest, .0167f); kickVel += (-kickPos * 260 - kickVel * 22) * h; kickPos += kickVel * h; kickRotVel += (-kickRot * 240 - kickRotVel * 20) * h; kickRot += kickRotVel * h;
+            }
             // sway: the gun lags behind quick turns of the phone
             var cr = cam.transform.rotation; var dq = Quaternion.Inverse(lastCamRot) * cr; lastCamRot = cr;
             dq.ToAngleAxis(out float ang, out Vector3 ax); if (ang > 180) ang -= 360;
             Vector3 w = ax * ang; if (float.IsNaN(w.x)) w = Vector3.zero;
             Vector2 target = new Vector2(-w.y, w.x) * (1 - Aim * .8f) * .45f;
-            swayVel += ((target - sway) * 120 - swayVel * 14) * dt; sway += swayVel * dt;
+            for (float rest = Mathf.Min(dt, .25f); rest > 0; rest -= .0167f) { float h = Mathf.Min(rest, .0167f); swayVel += ((target - sway) * 120 - swayVel * 14) * h; sway += swayVel * h; }
+            if (float.IsNaN(kickPos.x + kickRot.x + sway.x)) { kickPos = kickVel = kickRot = kickRotVel = Vector3.zero; sway = swayVel = Vector2.zero; }
             sway = Vector2.ClampMagnitude(sway, 6);
 
             // movement bob (from camera motion)

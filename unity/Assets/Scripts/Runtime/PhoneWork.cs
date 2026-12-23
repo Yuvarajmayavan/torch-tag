@@ -30,7 +30,7 @@ namespace TorchTag
         public static string Late => wasMain <= 0 ? "" : ", main thread " + Mathf.RoundToInt(wasMain) + (wasTop > 3 ? " (" + wasName + " " + Mathf.RoundToInt(wasTop) + ")" : "") + ", drawing " + Mathf.RoundToInt(wasDraw);
         void Update()
         {
-            from = Time.realtimeSinceStartupAsDouble; wasMain = nowMain; wasDraw = nowDraw; wasTop = top; wasName = topName; nowMain = nowDraw = top = 0; markAt = from; bool on = g && g.Fighting; if (on != fight) { fight = on; drawn = -1; if (on) { Busiest(); Open(); } else Close(); }
+            from = Time.realtimeSinceStartupAsDouble; wasMain = nowMain; wasDraw = nowDraw; wasTop = top; wasName = topName; nowMain = nowDraw = top = 0; markAt = from; bool on = g && (g.Fighting || g.Doors && g.Doors.Live); if (on != fight) { fight = on; drawn = -1; if (on) { Busiest(); Open(); } else Close(); }
             if (on && Time.unscaledTime - heatAt > 6) { heatAt = Time.unscaledTime; heat = Heat(); heatMost = Mathf.Max(heatMost, heat); }
         }
         // the helpers of the graphics driver carry the drawing thread's name too, and do nothing (five of them in Android 14 on an ARM computer:

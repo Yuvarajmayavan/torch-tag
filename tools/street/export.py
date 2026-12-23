@@ -39,12 +39,37 @@ def pictures():
     for f,b,s in(('street_t',C,1024),('street_r',R,512)):
         with open(OUT+'/'+f+'.bytes','wb') as o: o.write(struct.pack('<4i',s,len(NAMES),6,int(math.log2(s))+1)); o.write(b.getvalue())
         say(f,os.path.getsize(OUT+'/'+f+'.bytes')//1024,'KB')
+# Round things (tanks, pots, pillars, cars) are made of small flat faces, each with its own few dots of light: where faces meet in one
+# rounded corner they get the same light there, so no steps can be seen between them
+def round_things(L,D):
+    Q=np.dstack([L.astype(np.float32),D.astype(np.float32)]); fs=[k for k in range(len(sel)) if np.ptp(np.array(F[sel[k]][1],float),0).max()>.02]; cp=[];cn=[];cu=[];own=[]
+    for k in fs: f=F[sel[k]]; cp+=[tuple(q) for q in f[0]]; N=np.array(f[1],float); N/=np.maximum(1e-9,np.linalg.norm(N,axis=1))[:,None]; cn.append(N); cu.append(UV[st[k]:st[k+1]]); own+=[k]*len(f[0])
+    cp=np.array(cp,float); cn=np.concatenate(cn); cu=np.concatenate(cu).astype(float); x0=np.floor(cu).astype(int); fr=cu-x0; x1=np.minimum(x0+1,SIZE-1); near=np.abs(fr)<1e-3; x1=np.where(near,x0,x1)
+    def at(ix,iy): return Q[iy,ix]
+    V=at(x0[:,0],x0[:,1])*((1-fr[:,:1])*(1-fr[:,1:]))+at(x1[:,0],x0[:,1])*(fr[:,:1]*(1-fr[:,1:]))+at(x0[:,0],x1[:,1])*((1-fr[:,:1])*fr[:,1:])+at(x1[:,0],x1[:,1])*(fr[:,:1]*fr[:,1:])
+    key=np.column_stack([np.round(cp*500),np.round(cn*8)]).astype(np.int64); _,inv=np.unique(key,axis=0,return_inverse=True); inv=inv.ravel(); c=np.bincount(inv); M=np.stack([np.bincount(inv,V[:,j])/c for j in range(7)],1)[inv]; dV=M-V; o=0; n0=0
+    for k in fs:
+        u=UV[st[k]:st[k+1]].astype(float); n=len(u); d=dV[o:o+n]; o+=n
+        if np.abs(d).max()<1: continue
+        lo=np.floor(u.min(0)+1e-3).astype(int); hi=np.ceil(u.max(0)-1e-3).astype(int); X,Y=np.meshgrid(np.arange(lo[0],hi[0]+1),np.arange(lo[1],hi[1]+1)); p=np.column_stack([X.ravel(),Y.ravel()]).astype(float)
+        if n==4 and np.ptp(u,0).min()>.5:
+            a=np.full(len(p),.5); b=np.full(len(p),.5)
+            for _ in range(5):
+                W=np.stack([(1-a)*(1-b),a*(1-b),a*b,(1-a)*b],1); r=W@u-p; da=(u[1]-u[0])*(1-b)[:,None]+(u[2]-u[3])*b[:,None]; db=(u[3]-u[0])*(1-a)[:,None]+(u[2]-u[1])*a[:,None]; det=da[:,0]*db[:,1]-da[:,1]*db[:,0]; det=np.where(np.abs(det)<1e-6,1e-6,det); a=np.clip(a-(r[:,0]*db[:,1]-r[:,1]*db[:,0])/det,0,1); b=np.clip(b-(da[:,0]*r[:,1]-da[:,1]*r[:,0])/det,0,1)
+            W=np.stack([(1-a)*(1-b),a*(1-b),a*b,(1-a)*b],1)
+        elif n==3 and np.ptp(u,0).min()>.5: T=np.column_stack([u,np.ones(3)]); W=np.clip(np.column_stack([p,np.ones(len(p))])@np.linalg.pinv(T),0,1); W/=W.sum(1)[:,None]
+        else: W=1/(((p[:,None]-u[None])**2).sum(-1)+1e-3); W/=W.sum(1)[:,None]
+        Q[Y.ravel(),X.ravel()]+=W@d; n0+=1
+    say('round faces',len(fs),'changed',n0); Q=np.clip(np.round(Q),0,255).astype(np.uint8); return Q[...,:3],Q[...,3:]
+# right beside a lamp the light keeps its colour and does not burn out to white
+def soft(L,knee=1.0,k=.50):
+    l=(L.astype(np.float32)/255)**2*6; m=l.max(2); g=np.where(m>knee,knee*(np.maximum(m,1e-6)/knee)**k/np.maximum(m,1e-6),1); return np.clip(np.round(np.sqrt(l*g[...,None]/6)*255),0,255).astype(np.uint8)
 def light():
     k=cv2.imread(ST+'decals.png',-1); d,m=astc(flip(rgba(k)),6); open(OUT+'/street_k.bytes','wb').write(struct.pack('<4i',1024,1,6,m)+d)
     L=np.fromfile(ST+'lm.raw',np.uint8).reshape(SIZE,SIZE,3); D=np.fromfile(ST+'ld.raw',np.uint8).reshape(SIZE,SIZE,4)
     own=np.full((SIZE,SIZE),-1,np.int32)
     for k in range(len(sel)): cv2.fillConvexPoly(own,np.round(UV[st[k]:st[k+1]]*256).astype(np.int32),k,cv2.LINE_8,8)
-    own.tofile(ST+'own.raw'); import subprocess; say(subprocess.run([ST+'dots',str(SIZE),ST+'lm.raw',ST+'own.raw',ST+'lm2.raw'],capture_output=True,text=True).stdout.strip()); L=np.fromfile(ST+'lm2.raw',np.uint8).reshape(SIZE,SIZE,3)
+    own.tofile(ST+'own.raw'); import subprocess; say(subprocess.run([ST+'dots',str(SIZE),ST+'lm.raw',ST+'own.raw',ST+'lm2.raw'],capture_output=True,text=True).stdout.strip()); say(subprocess.run([ST+'calm',str(SIZE),ST+'lm2.raw',ST+'ld.raw',ST+'own.raw',ST+'lm3.raw',ST+'ld3.raw'],capture_output=True,text=True).stdout.strip()); L=np.fromfile(ST+'lm3.raw',np.uint8).reshape(SIZE,SIZE,3); D=np.fromfile(ST+'ld3.raw',np.uint8).reshape(SIZE,SIZE,4); L,D=round_things(L,D); L=soft(L)
     d,_=astc(np.dstack([L,np.full(L.shape[:2],255,np.uint8)]),5,mips=False); open(OUT+'/street_l.bytes','wb').write(struct.pack('<4i',SIZE,1,5,1)+d); say('light map',len(d)//1024,'KB')
     d,_=astc(D,6,mips=False); open(OUT+'/street_d.bytes','wb').write(struct.pack('<4i',SIZE,1,6,1)+d); say('directions',len(d)//1024,'KB')
     s=cv2.imread(ST+'sky.jpg'); d,m=astc(flip(rgba(s)),6,mips=False); open(OUT+'/street_s.bytes','wb').write(struct.pack('<4i',s.shape[1],s.shape[0],6,1)+d); say('sky',len(d)//1024,'KB')
@@ -62,6 +87,16 @@ def pieces(A):
                 if len(q)>2: out+=pieces(np.array(q))
             return out
     return [A]
+# lit windows are not white boards: curtains with folds in the near ones, a cross of dark wood in the far ones, each with its own light.
+# gives the places along and up the pane and, for each of them, a colour and how much it glows (0..1)
+def pane(i,ti):
+    x,y,z=ctr[i]; t=np.array(ti,float); R=np.random.default_rng(int(abs(x)*977+abs(y)*131+abs(z)*53)); far=F[i][7]=='ends'; big=area[i]>4; w=math.sqrt(area[i])
+    if big:         # the wall behind the shelves of the tailor's shop
+        s=np.linspace(0,1,9); v=np.array([0,.12,.30,.46,.50,.62,.80,.93,1.]); S,V=np.meshgrid(s,v); g=.085+.10*np.exp(-((V-.93)/.16)**2)+.07*np.exp(-((V-.44)/.14)**2); g*=.80+.20*np.cos((S-.5)*2.4); return s,v,np.broadcast_to(np.array((1.,.90,.72)),S.shape+(3,)).copy(),g
+    if far:
+        s=np.array([0,.465,.475,.525,.535,1.]); v=np.array([0,.30,.62,.63,.67,.68,1.]); S,V=np.meshgrid(s,v); k=R.uniform(.35,1.); g=(.07+.16*np.exp(-((V-.80)/.42)**2))*k; g*=1-.35*np.abs(S-R.uniform(.2,.8)); dark=((S>.47)&(S<.53))|((V>.625)&(V<.675)); g=np.where(dark,.004,g); t=t*np.array([1,R.uniform(.88,1.04),R.uniform(.75,1.05)]); c=np.broadcast_to(np.clip(t,0,1),S.shape+(3,)).copy(); c[dark]=(.12,.08,.06); return s,v,c,g
+    low=1. if t.max()>.5 else .42; t=t if low==1. else t/t.max(); n=max(4,round(w/.21)); s=np.linspace(0,1,n*6+1); v=np.array([0,.25,.55,.80,1.]); S,V=np.meshgrid(s,v); a,b=R.uniform(0,6.28,2); f=.5+.5*np.cos(6.283*n*S+a+.9*np.sin(6.283*2.3*S+b)); g=(.035+.105*f**1.3)*(.50+.62*np.exp(-((V-.74)/.36)**2)); g*=(1-.35*np.abs(S-.5)*2)*low
+    c=t*np.array([1,.98,.90]); c=c[None,None]*(.80+.20*f[...,None]**.7); return s,v,np.clip(c,0,1),g
 def shapes():
     VT=np.dtype([('p','<f4',3),('n','i1',4),('t','i1',4),('c','u1',4),('u','<u2',4),('l','<u2',2)]); groups={}
     for k,i in enumerate(sel):
@@ -78,6 +113,21 @@ def shapes():
         chunks=[]; vs=[]; ix=[]; nv=0
         for k in ks:
             P,N,U,l,ti,e,_,_=F[sel[k]]
+            if e and len(P)==4 and area[sel[k]]>.9 and abs(np.array(N,float)[0][1])<.1:
+                s1,v1,C,G=pane(sel[k],ti); q4=np.column_stack([np.array(P,float),np.array(N,float),np.array(U,float),(UV[st[k]:st[k+1]]+.5)/SIZE]); nx,ny=len(s1),len(v1); S1,V1=np.meshgrid(s1,v1); W4=np.stack([(1-S1)*(1-V1),S1*(1-V1),S1*V1,(1-S1)*V1],-1).reshape(-1,4)
+                if abs(q4[1,1]-q4[0,1])>.05: W4=np.stack([(1-S1)*(1-V1),(1-S1)*V1,S1*V1,S1*(1-V1)],-1).reshape(-1,4)          # this one begins upwards
+                if q4[0,1]>q4[2,1]: C=C[::-1]; G=G[::-1]
+                A=W4@q4; n=len(A); u=A[:,6:8]; u=u-np.floor(u.min(0)); nn=A[0,3:6]/np.linalg.norm(A[0,3:6]); T=q4[1,:3]-q4[0,:3]; T/=np.linalg.norm(T); nq=[]
+                if nv+n>64000: chunks.append((np.concatenate(vs),np.array(ix,np.uint16))); vs=[];ix=[];nv=0
+                v=np.zeros(n,VT); v['p']=A[:,:3]-piv; v['n']=[*np.round(nn*127),0]; v['t']=[*np.round(T*127),127]; v['c'][:,:3]=np.round(C.reshape(-1,3)*127.5); v['c'][:,3]=np.round(np.clip(G.reshape(-1),0,1)*255); v['u']=np.column_stack([np.round(u*4096),np.full(n,RE[l]*257),np.full(n,int(.2*65535))]); v['l']=np.round(A[:,8:10]*65535); vs.append(v)
+                up=np.cross(q4[1,:3]-q4[0,:3],q4[2,:3]-q4[0,:3]); flat=[]
+                for yy in range(ny-1):
+                    for xx in range(nx-1): c0=yy*nx+xx; flat+=[(c0,c0+1,c0+nx+1),(c0,c0+nx+1,c0+nx)]
+                p3=A[:,:3]
+                for tr in flat:
+                    if np.dot(np.cross(p3[tr[1]]-p3[tr[0]],p3[tr[2]]-p3[tr[0]]),up)<0: tr=tr[::-1]
+                    ix+=[nv+q for q in tr]
+                nv+=n; continue
             for A in pieces(np.column_stack([np.array(P,float),np.array(N,float),np.array(U,float),(UV[st[k]:st[k+1]]+.5)/SIZE])):
                 n=len(A); u=A[:,6:8]; u=u-np.floor(u.min(0)); wide=max(wide,u.max()); p=A[:,:3]; nn=A[:,3:6]; e1=p[1]-p[0]; e2=p[2]-p[0]; d1=u[1]-u[0]; d2=u[2]-u[0]; r=d1[0]*d2[1]-d2[0]*d1[1]
                 if abs(r)>1e-12: T=(e1*d2[1]-e2*d1[1])/r; B=(e2*d1[0]-e1*d2[0])/r

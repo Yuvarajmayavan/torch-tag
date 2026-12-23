@@ -89,7 +89,7 @@ namespace TorchTag
         public void Hurt(Vector3? from = null) { dmgT = 1; if (from.HasValue) { hurtN = (hurtN + 1) % 4; hurtFrom[hurtN] = from.Value; hurtT[hurtN] = 1; } }
         public void SetScore(int s, int combo) { scoreText.text = TT.Commas(s); if (combo > 1) { comboText.text = "x" + combo; comboT = 1; } }
         public void SetWave(int w, bool training) { waveText.text = training ? "TRAINING" : w > 0 ? "WAVE " + w : ""; goalFill.fillAmount = 0; }
-        public void Kill(bool weak) { killT = 1; killIco.sprite = Icon(weak ? Ico.Boss : Ico.Bot); }
+        public void Kill(bool weak) { killT = 1; killIco.sprite = DoorsOn ? SdIcon(17) : Icon(weak ? Ico.Boss : Ico.Bot); }
         public void Popup(string n, string what) { var p = pops[popN = (popN + 1) % pops.Length]; p.a.text = n; p.b.text = what; p.t = .001f; p.r.gameObject.SetActive(true); }
         public void PersonHit(string t, Zone z, bool soft) { personText.text = t; personSub.text = soft ? "" : "REAL PERSON"; personCol = soft ? new Color(.4f, .8f, 1f) : z == Zone.Weak ? Sun : Red; personT = 1; }
         // somebody talks to you: the voice, the words and their live face. Returns how long it takes

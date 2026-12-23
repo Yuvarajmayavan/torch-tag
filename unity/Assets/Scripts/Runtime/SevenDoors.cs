@@ -14,7 +14,7 @@ namespace TorchTag
         class KeyGo { public int id; public Transform t, h; public Material m; public bool gold, fake; public float born; public Vector3 p; } readonly List<KeyGo> keyGo = new List<KeyGo>(); readonly Transform[] teaGo = new Transform[3]; Vector3 deadLook; float deadT; float faceT, lastUp, downT; readonly System.Random rnd = new System.Random();
 
         /* ---------- start and end ---------- */
-        public void Begin(Game game) { g = game; cam = g.cam; pad = new SdPad(); startT = Time.unscaledTime; StartCoroutine(Run()); }
+        public void Begin(Game game) { now = this; g = game; cam = g.cam; pad = new SdPad(); startT = Time.unscaledTime; StartCoroutine(Run()); }
         static readonly string[] Tips = { "The seventh door is worth three points. Nobody has lost before it opens.", "Two keys or more: everybody sees you on the map. Bring them to the door.", "A dead man with a key next to him. Is he really dead?", "Tea makes you healthy again. There are three glasses in the street.", "Push the stick far up to run. Press CROUCH while running to slide.", "You can move, resize and fade every button: PAUSE, then CONTROLS.", "In the Shh! minute put the phone's volume down and breathe quietly.", "Vedha never lies. But the other team hears her answer too." };
         IEnumerator Run()
         {
@@ -42,7 +42,7 @@ namespace TorchTag
         }
         public void Leave(bool forGood = true)
         {
-            if (left) return; left = true; Live = false; StopAllCoroutines(); Time.timeScale = 1; var W = g.Weapon; Fx.Walk = false; Fx.I.Marks.Clear(); W.Direct = false; W.Arena = null; W.RunK = W.FallK = 0; W.wantAim = W.wantFire = false; if (clear0 != 0) Eye(false); if (g.viewCam) g.viewCam.enabled = true; ear?.Stop(); if (body != null) foreach (var b in body) b?.Kill(); foreach (var k in keyGo) Drop(k); keyGo.Clear(); if (root) Destroy(root.gameObject); if (air) Destroy(air); SdSmooth.End(); if (Input.gyro.enabled) Input.gyro.enabled = false; if (forGood) { FighterData.ForgetPlain(); SdBody.Forget(); } g.Hud.DoorsMode(false); if (forGood && SdStreet.I) Destroy(SdStreet.I.gameObject); Destroy(this);
+            if (left) return; if (M != null) told = Telling(); left = true; Live = false; StopAllCoroutines(); Time.timeScale = 1; var W = g.Weapon; Fx.Walk = false; Fx.I.Marks.Clear(); W.Direct = false; W.Arena = null; W.RunK = W.FallK = 0; W.wantAim = W.wantFire = false; if (clear0 != 0) Eye(false); if (g.viewCam) g.viewCam.enabled = true; ear?.Stop(); if (body != null) foreach (var b in body) b?.Kill(); foreach (var k in keyGo) Drop(k); keyGo.Clear(); if (root) Destroy(root.gameObject); if (air) Destroy(air); SdSmooth.End(); if (Input.gyro.enabled) Input.gyro.enabled = false; if (forGood) { FighterData.ForgetPlain(); SdBody.Forget(); } g.Hud.DoorsMode(false); if (forGood && SdStreet.I) Destroy(SdStreet.I.gameObject); Destroy(this);
         }
         void Drop(KeyGo k) { if (k.t) Destroy(k.t.gameObject); if (k.m) Destroy(k.m); }
 
@@ -50,6 +50,10 @@ namespace TorchTag
         public void Back() { if (over || !Live) return; if (editing) g.Hud.EditDone(); else Pause(!paused); }
         public void Edit(bool on) { editing = on; pad.Reload(); }
         public void AskNow(int k) { M.Ask(0, k); }
+        // for the test report: the match that is going on, or the last one
+        static SevenDoors now; static string told = "Street: not played"; public static string Told { get { if (now && now.M != null) told = now.Telling(); return told; } }
+        string Telling() => "Street: " + SdSmooth.Info + ". Match " + M.score[0] + ":" + M.score[1] + " after " + Mathf.RoundToInt(M.clock) + " s, door " + (M.at + 1) + ". Shots " + M.shots + ", hits " + M.hits + ", down " + Me.kills + ", fell " + Me.deaths + ", keys brought " + Me.carried + ". Enemies " + (SdKeys.Level == 0 ? "easy" : SdKeys.Level == 1 ? "normal" : "hard") + ", aim help " + (Settings.AimAssist ? "on" : "off") + ", gyro " + (SdKeys.GyroMode == 0 ? "off" : SdKeys.GyroMode == 1 ? "while aiming" : "always") + ", fire by itself " + (SdKeys.Auto ? "on" : "off") + ", microphone " + EarInfo;
+        public bool Paused => paused; public bool EarOn => ear != null && ear.Hears; public string EarInfo => ear == null ? "none" : ear.Info;
 
         /* ---------- one step ---------- */
         public void Tick(float dt)
@@ -133,7 +137,7 @@ namespace TorchTag
         float ruleIn = -1; SdRule ruleNext; void Say(string s) { if (Voice.I) Voice.I.Say(4, s); }
         void Opened(SdEvent e)
         {
-            var d = M.W.doors[e.a - 1]; S.Open(e.a, e.c); Fx.I.Marks.ClearDoor(d.p, d.o, d.w, d.h); S.Shine(null); S.Flash(d.p + d.o + Vector3.up * 1.4f, SdStreet.Team(e.c) * 3, 12); Sfx.I.PlayAt("door_open", e.p, 1); Sfx.I.Play(e.c == 0 ? "waveclear" : "warp", .8f, e.c == 0 ? 1 : .8f); bool mine = e.b == 0; if (e.a != 7) { g.Hud.Banner(e.c == 0 ? mine ? "YOU OPENED THE DOOR" : "OUR DOOR" : "THEY OPENED IT", (e.c == 0 ? "BLUE" : "RED") + "  +" + (int)e.f, 1.9f); } if (mine) Missions.Add("doors"); if (e.a != 7) SdTalk.Say(e.c == 0 ? "door" : "theirs", !mine && e.c == 0 ? M.men[e.b] : SdTalk.Near(M, Me), 0); Fx.I.Sparks(d.p + d.o * .4f + Vector3.up * 1.5f, d.o, 40, Color.Lerp(SdStreet.Team(e.c), Color.white, .3f), 5, .06f); shakeT = (d.p - Me.p).magnitude < 12 ? .35f : 0; shakeK = 1;
+            var d = M.W.doors[e.a - 1]; g.Hud.Hint("", 0); S.Open(e.a, e.c); Fx.I.Marks.ClearDoor(d.p, d.o, d.w, d.h); S.Shine(null); S.Flash(d.p + d.o + Vector3.up * 1.4f, SdStreet.Team(e.c) * 3, 12); Sfx.I.PlayAt("door_open", e.p, 1); Sfx.I.Play(e.c == 0 ? "waveclear" : "warp", .8f, e.c == 0 ? 1 : .8f); bool mine = e.b == 0; if (e.a != 7) { g.Hud.Banner(e.c == 0 ? mine ? "YOU OPENED THE DOOR" : "OUR DOOR" : "THEY OPENED IT", (e.c == 0 ? "BLUE" : "RED") + "  +" + (int)e.f, 1.9f); } if (mine) Missions.Add("doors"); if (e.a != 7) SdTalk.Say(e.c == 0 ? "door" : "theirs", !mine && e.c == 0 ? M.men[e.b] : SdTalk.Near(M, Me), 0); Fx.I.Sparks(d.p + d.o * .4f + Vector3.up * 1.5f, d.o, 40, Color.Lerp(SdStreet.Team(e.c), Color.white, .3f), 5, .06f); shakeT = (d.p - Me.p).magnitude < 12 ? .35f : 0; shakeK = 1;
         }
         // shots of the others: sound from their place, the line of the bullet, the mark on the wall
         void Theirs(SdEvent e)
@@ -207,7 +211,7 @@ namespace TorchTag
     // the Shh! rule: how loud it is around the phone. Only a number is taken from the microphone, nothing is kept and nothing is sent
     public class SdEar
     {
-        AudioClip clip; int pos; bool on; float quiet = .004f, k, t; readonly float[] buf = new float[2048], outB = new float[256]; float mine; public bool Hears => on && clip;
+        AudioClip clip; int pos; bool on; float quiet = .004f, k, t; readonly float[] buf = new float[2048], outB = new float[256]; float mine; public bool Hears => on && clip; public string Info => !May ? "not allowed" : !Hears ? "off" : "on, loudness " + k.ToString("0.00") + ", quiet is " + quiet.ToString("0.0000");
         // the reason is told first (Hud.AskMic), then Android asks, once
         public bool MustAsk
         {
@@ -256,9 +260,9 @@ namespace TorchTag
     {
         static int Step { get => PlayerPrefs.GetInt("sd-step", -1); set => PlayerPrefs.SetInt("sd-step", value); } static float t, slow; static int n, w0, h0; static bool on; static readonly float[] Size = { 1, .84f, .72f, .62f, .54f }; static float quiet;
         public static void Begin() { on = !Application.isEditor; if (!on) return; if (h0 == 0) { w0 = Mathf.Max(Display.main.systemWidth, Display.main.systemHeight); h0 = Mathf.Min(Display.main.systemWidth, Display.main.systemHeight); } int first = Mathf.Clamp(AutoSmooth.Guess(SystemInfo.graphicsDeviceName) - 2, 0, 2); if (Step < 0) Step = first; else if (Step > first && PlayerPrefs.GetInt("sd-day", 0) != System.DateTime.Now.DayOfYear) Step--; PlayerPrefs.SetInt("sd-day", System.DateTime.Now.DayOfYear); Pace.Set(); Apply(); quiet = 5; slow = 0; t = 0; n = 0; }
-        static void Apply() { int s = Mathf.Clamp(Step + (Settings.Quality == 2 ? -1 : 0), 0, 4); float k = Size[s]; Screen.SetResolution(Mathf.RoundToInt(w0 * k), Mathf.RoundToInt(h0 * k), true); QualitySettings.antiAliasing = s >= 3 ? 0 : 2; SdStreet.Plain = s >= 4; QualitySettings.shadows = ShadowQuality.Disable; }
+        static void Apply() { int s = Mathf.Clamp(Step + (Settings.Quality == 2 ? -1 : 0), 0, 4); float k = Size[s]; w1 = Mathf.RoundToInt(w0 * k); h1 = Mathf.RoundToInt(h0 * k); Screen.SetResolution(w1, h1, true); QualitySettings.antiAliasing = s >= 3 ? 0 : 2; SdStreet.Plain = s >= 4; QualitySettings.shadows = ShadowQuality.Disable; }
         public static void Tick(float dt) { if (!on || dt > .3f) return; if (quiet > 0) { quiet -= dt; return; } t += dt; n++; if (t < 1) return; float f = n / t; t = 0; n = 0; slow = f < Pace.Want * .88f ? slow + 1 : Mathf.Max(0, slow - .34f); if (slow < 4 || Step >= 4) return; Step++; slow = 0; quiet = 4; PlayerPrefs.Save(); Apply(); Debug.Log("Room Wars: lighter street, step " + Step + " (" + f.ToString("0") + " fps)"); }
         public static void End() { if (!on) return; on = false; Settings.Apply(); if (AutoSmooth.I) AutoSmooth.I.Refresh(); }
-        public static string Info => "street step " + Step;
+        public static string Info => "street step " + Step + " (" + w1 + "x" + h1 + ")"; static int w1, h1;
     }
 }

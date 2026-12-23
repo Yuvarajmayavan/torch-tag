@@ -26,11 +26,13 @@ namespace TorchTag
         static TextAsset File(string n) { var t = Resources.Load<TextAsset>("Street/" + n); if (!t) throw new Exception("no " + n); return t; }
         T Keep<T>(T o) where T : UnityEngine.Object { own.Add(o); return o; }
 
+        // phones with little memory take the pictures in half size (a computer that pretends to be a phone too: it has to unpack them itself)
+        static bool Small => SystemInfo.systemMemorySize < 3000 || SystemInfo.graphicsDeviceName.Contains("SwiftShader");
         // a stack of pictures or a single one, already in the graphics chip's own format
         Texture2DArray Stack(string n)
         {
-            var ta = File(n); var d = ta.GetData<byte>(); int At(int i) => d[i * 4] | d[i * 4 + 1] << 8 | d[i * 4 + 2] << 16 | d[i * 4 + 3] << 24; int size = At(0), count = At(1), b = At(2), mips = At(3); var t = Keep(new Texture2DArray(size, size, count, b == 6 ? TextureFormat.ASTC_6x6 : b == 5 ? TextureFormat.ASTC_5x5 : TextureFormat.ASTC_8x8, mips, true) { name = n, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear }); int o = 16;
-            for (int k = 0; k < count; k++) for (int m = 0, w = size; m < mips; m++) { int c = (w + b - 1) / b; c *= c * 16; t.SetPixelData(d, m, k, o); o += c; w = Mathf.Max(1, w / 2); } t.Apply(false, true); Resources.UnloadAsset(ta); return t;
+            var ta = File(n); var d = ta.GetData<byte>(); int At(int i) => d[i * 4] | d[i * 4 + 1] << 8 | d[i * 4 + 2] << 16 | d[i * 4 + 3] << 24; int size = At(0), count = At(1), b = At(2), mips = At(3), skip = Small ? 1 : 0; var t = Keep(new Texture2DArray(size >> skip, size >> skip, count, b == 6 ? TextureFormat.ASTC_6x6 : b == 5 ? TextureFormat.ASTC_5x5 : TextureFormat.ASTC_8x8, mips - skip, true) { name = n, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear }); int o = 16;
+            for (int k = 0; k < count; k++) for (int m = 0, w = size; m < mips; m++) { int c = (w + b - 1) / b; c *= c * 16; if (m >= skip) t.SetPixelData(d, m - skip, k, o); o += c; w = Mathf.Max(1, w / 2); } t.Apply(false, true); Resources.UnloadAsset(ta); return t;
         }
         Texture2D One(string n, TextureWrapMode wrap, bool mip)
         {
@@ -40,11 +42,12 @@ namespace TorchTag
         IEnumerator Load(Game g)
         {
             // one piece per picture, so the loading screen goes on moving
+            IEnumerator Rest() { int n = 0; do yield return null; while (Time.unscaledDeltaTime > .25f && ++n < 6); }
             Exception bad = null; void Try(Action a) { if (bad != null) return; try { a(); } catch (Exception e) { bad = e; } }
             Try(() => { W = SdWorld.Read(File("world").bytes); var bt = File("bullets"); W.Shell = SdShell.Read(bt.bytes); Resources.UnloadAsset(bt); }); Part = .04f; yield return null; Try(() => W.Map()); Part = .1f; yield return null;
             Material M(string n) { var sh = Shader.Find("RoomWars/" + n); if (!sh) throw new Exception("no shader " + n); return Keep(new Material(sh)); }
             Try(() => { street = M("SdStreet"); sky = M("SdSky"); glow = M("SdGlow"); decal = M("SdDecal"); gold = M("SdGold"); Tea = M("SdGold"); Tea.SetColor("_Color", new Color(.62f, .30f, .10f)); Tea.SetColor("_Dark", new Color(.20f, .07f, .02f)); });
-            Try(() => tiles = Stack("street_t")); Part = .4f; yield return null; if (!Plain) Try(() => relief = Stack("street_r")); Part = .5f; yield return null; Try(() => lit = One("street_l", TextureWrapMode.Clamp, false)); Part = .62f; yield return null; Try(() => ways = One("street_d", TextureWrapMode.Clamp, false)); Part = .72f; yield return null; Try(() => { skyT = One("street_s", TextureWrapMode.Clamp, false); skyT.wrapModeU = TextureWrapMode.Repeat; sheet = One("street_k", TextureWrapMode.Clamp, true); }); Part = .78f; yield return null;
+            Try(() => tiles = Stack("street_t")); Part = .4f; yield return Rest(); if (!Plain) Try(() => relief = Stack("street_r")); Part = .5f; yield return Rest(); Try(() => lit = One("street_l", TextureWrapMode.Clamp, false)); Part = .62f; yield return Rest(); Try(() => ways = One("street_d", TextureWrapMode.Clamp, false)); Part = .72f; yield return Rest(); Try(() => { skyT = One("street_s", TextureWrapMode.Clamp, false); skyT.wrapModeU = TextureWrapMode.Repeat; sheet = One("street_k", TextureWrapMode.Clamp, true); }); Part = .78f; yield return null;
             Try(() => { street.SetTexture("_Tiles", tiles); if (relief) street.SetTexture("_Relief", relief); street.SetTexture("_Lit", lit); street.SetTexture("_Ways", ways); if (Plain) street.EnableKeyword("SD_PLAIN"); sky.mainTexture = skyT; decal.mainTexture = sheet; Shapes(); }); Part = .92f; yield return null;
             Try(() => { Air(); Dome(); Doors(g); Things(); fire = new GameObject("fireworks").AddComponent<Fireworks>(); fire.transform.SetParent(transform, false); fire.transform.position = new Vector3(0, 0, 0); fire.Init(g, 0, new Vector3(30, 44, 10), new Vector3(150, 16, 150), 3.1f, true); fire.Eye = g.cam.transform; fire.On = true; fire.Every = 2.1f; fire.Volume = .55f; });
             if (bad != null) { Broken = bad.Message; Debug.LogError("Room Wars: street: " + bad); } Part = 1; Ready = bad == null;

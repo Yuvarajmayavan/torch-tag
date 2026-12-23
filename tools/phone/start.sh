@@ -11,13 +11,28 @@ $A shell wm size 720x1520; $A shell wm density 280
 # nothing may lie over the game: an app without the focus is not started by Unity
 $A shell settings put secure immersive_mode_confirmations confirmed; $A shell settings put global hide_error_dialogs 1
 $A shell svc power stayon true; $A shell input keyevent 82; sleep 20; $A shell input keyevent 3; sleep 5; $A logcat -c
-# SEVEN DOORS with real fingers: the app says when. The screen lies on its side: 1520 wide, 720 high
-fingers() {
-  timeout 1500 adb logcat -s Unity:V | grep -am1 "FINGERS NOW" || return; I="timeout 60 adb shell input"
-  $I swipe 220 500 220 370 5000; $I swipe 850 330 1150 330 900; $I tap 1427 327; $I swipe 1300 500 1300 498 2500; $I tap 1427 327; $I swipe 1150 300 800 340 900; $I tap 1447 460; $I swipe 220 500 260 380 5000; $I tap 1420 587; $I swipe 1300 500 1300 498 1500; $I swipe 220 500 200 370 4000
+# SEVEN DOORS with real hands: the app says what is to be done ("HAND ..."). The screen lies on its side: 1520 wide, 720 high.
+# The turn sensor and gravity are set in the pretended phone (it is held with its long side level: gravity along x)
+hands() {
+  i() { timeout 60 adb shell input "$@" < /dev/null; }; s() { timeout 20 adb emu sensor set "$@" < /dev/null; }
+  timeout 1800 adb logcat -s Unity:V | grep -a --line-buffered "check: HAND" | while read -r l; do case "$l" in
+    *"HAND fight"*) s acceleration 9.81:0:0; i swipe 220 500 220 370 5000; i swipe 850 330 1150 330 900; i tap 1427 327; i swipe 1300 500 1300 498 2500; i tap 1427 327; i swipe 1150 300 800 340 900; i tap 1447 460; i swipe 220 500 260 380 5000; i tap 1420 587; i swipe 1300 500 1300 498 1500; i swipe 220 500 200 370 4000 ;;
+    *"HAND turn"*) s acceleration 9.81:0:0; s gyroscope -1:0:0 ;;
+    *"HAND tilt"*) s gyroscope 0:-1:0 ;;
+    *"HAND still"*) s gyroscope 0:0:0 ;;
+    *"HAND face down"*) s acceleration 0:0:-9.81 ;;
+    *"HAND face up"*) s acceleration 9.81:0:0 ;;
+    *"HAND pause"*) i tap 1469 48 ;;
+    *"HAND controls"*) i tap 220 589 ;;
+    *"HAND drag"*) i swipe 1300 500 1100 300 2500 ;;
+    *"HAND done"*) i tap 1167 41 ;;
+    *"HAND resume"*) i tap 220 267 ;;
+    *"HAND new fire"*) i swipe 1100 300 1100 302 4000 ;;
+  esac; done
 }
+timeout 60 adb shell pm grant "$PKG" android.permission.RECORD_AUDIO
 $A shell am start -n "$PKG/com.unity3d.player.UnityPlayerActivity" -e rw check
-fingers > /dev/null 2>&1 &
+hands > /dev/null 2>&1 &
 T0=$(date +%s); n=0; end=""
 while [ $(( $(date +%s) - T0 )) -lt "$SECS" ]; do
   sleep 15; n=$((n+1)); [ $((n % 2)) = 1 ] && timeout 40 adb exec-out screencap -p > phone/$(printf %02d $n).png

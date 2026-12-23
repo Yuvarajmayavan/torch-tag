@@ -41,8 +41,8 @@ f=np.clip((1-q)*1.9-(noise(W,7)*.9+noise(W,24)*.35)+.25,0,1); o=np.zeros((W,W,4)
 c=np.zeros((W,W),np.float32)
 def crack(x,y,a,l,w):
     P=[(x,y)]
-    while l>0: a+=R.normal(0,.42); s=R.uniform(8,22); x+=math.cos(a)*s; y+=math.sin(a)*s; P.append((x,y)); l-=s; (R.random()<.10 and w>2) and crack(x,y,a+R.choice([-1,1])*R.uniform(.5,1.2),l*.55,w-1)
+    while l>0: a+=R.normal(0,.26); s=R.uniform(8,22); x+=math.cos(a)*s; y+=math.sin(a)*s; P.append((x,y)); l-=s; (R.random()<.10 and w>1) and crack(x,y,a+R.choice([-1,1])*R.uniform(.5,1.2),l*.55,w-1)
     cv2.polylines(c,[np.round(np.array(P)*16).astype(np.int32)],False,1.0,w,cv2.LINE_AA,4)
-for i in range(6): crack(W/2,W/2,i*1.05+R.uniform(-.3,.3),W*.46,4)
-c=np.maximum(c,cv2.GaussianBlur(c,(0,0),5)*.9)*np.clip((1-q)*3,0,1); o=np.zeros((W,W,4),np.float32); o[...,:3]=np.float32([.05,.045,.04]); o[...,3]=np.clip(c,0,1)*.85; out[1024:1024+W,2*W:3*W]=o
+for i in range(6): crack(W/2,W/2,i*1.05+R.uniform(-.3,.3),W*.46,3)
+c=np.maximum(c,cv2.GaussianBlur(c,(0,0),5)*.9)*np.clip((1-q)*3,0,1); o=np.zeros((W,W,4),np.float32); o[...,:3]=np.float32([.05,.045,.04]); o[...,3]=np.clip(c,0,1)*.55; out[1024:1024+W,2*W:3*W]=o
 out=cv2.resize(out,(1024,1024),interpolation=cv2.INTER_AREA); rgb=out[...,:3].copy(); al=out[...,3]; m=(al>.02).astype(np.float32); b=cv2.GaussianBlur(rgb*m[...,None],(0,0),4); k=cv2.GaussianBlur(m,(0,0),4); rgb=np.where(m[...,None]>0,rgb,b/np.maximum(.01,k)[...,None]); out=np.dstack([np.clip(rgb,0,1)[...,::-1],al]); cv2.imwrite(sys.argv[1],(out*255).round().astype(np.uint8))

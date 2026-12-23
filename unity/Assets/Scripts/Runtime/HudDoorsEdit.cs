@@ -60,6 +60,7 @@ namespace TorchTag
             BuildDoors(); BuildEdit(); edBack = back; edKeys = SdKeys.Load(SdKeys.Layout); edSel = edKeys[1]; if (g.Doors) g.Doors.Edit(true); if (pause) pause.SetActive(false); sdEdit.SetActive(true); sdEdit.transform.SetAsLastSibling(); Page(1); Select(1);
         }
         public void EditDone() { if (!sdEdit || !sdEdit.activeSelf) return; SdKeys.Save(SdKeys.Layout, edKeys); PlayerPrefs.Save(); sdEdit.SetActive(false); if (g.Doors) { g.Doors.Edit(false); pause.SetActive(true); pause.transform.SetAsLastSibling(); } edBack?.Invoke(); }
+        public bool Editing => sdEdit && sdEdit.activeSelf;
         void Page(int n) { edPage1.SetActive(n == 1); edPage2.SetActive(n == 2); edTab1.color = n == 1 ? new Color(.86f, .42f, .12f, .92f) : Ink; edTab2.color = n == 2 ? new Color(.86f, .42f, .12f, .92f) : Ink; foreach (var a in edLive) a(); }
         void Select(int i) { foreach (var p in edKeys) if ((int)p.id == i) edSel = p; foreach (var a in edLive) a(); ShowKeys(); for (int k = 0; k < 3; k++) edLay[k].color = k == SdKeys.Layout ? new Color(.86f, .42f, .12f, .92f) : Ink; }
         Vector2 EdAt(SdKeyPlace p) { var s = canvas.rect.size; float w = s.x - SdSide * 2; return new Vector2(p.x >= 0 ? p.x : w + p.x, p.y >= 0 ? p.y : s.y + p.y); }
