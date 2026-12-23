@@ -128,8 +128,8 @@ namespace TorchTag
         {
             bool six = false, within = false, dawn = false, home = false; foreach (var s in shots) { six |= s.set == "six"; within |= s.set == "within"; dawn |= s.set == "dawn"; home |= s.set == "garage"; }
             if (six || within) { holeM = Door7.HoleMat(); hole = Door7.Sheet2("hole", rig, holeM, within ? new Vector3(-9, -3, 0) : new Vector3(-1.25f, 0, 0), within ? new Vector3(9, 9, 0) : new Vector3(1.25f, 2.9f, 0)); TT.SetLayer(hole, Weapon.ViewLayer); hole.transform.localPosition = within ? Vector3.zero : new Vector3(.35f, 0, 3.30f); hole.SetActive(false); }
-            if (home) { sky = new GameObject("fireworks").AddComponent<Fireworks>(); sky.transform.SetParent(rig, false); sky.Init(g, Weapon.ViewLayer, new Vector3(1, 6.1f, 44), new Vector3(24, 1.9f, 6), .43f, true); sky.Fat = 1.6f; sky.Every = .95f; sky.On = true; }
-            if (dawn) { sky = new GameObject("fireworks").AddComponent<Fireworks>(); sky.transform.SetParent(rig, false); sky.Init(g, Weapon.ViewLayer, new Vector3(4, 14, 46), new Vector3(34, 5, 6), 1.5f, true); }
+            if (home) { sky = new GameObject("fireworks").AddComponent<Fireworks>(); sky.transform.SetParent(rig, false); sky.Init(g, Weapon.ViewLayer, new Vector3(1, 6.1f, 44), new Vector3(24, 1.9f, 6), .52f, true); sky.Behind("garage", new Vector3(0, 1.22f, -4.2f), new Vector3(0, 1.02f, 0)); sky.Fat = 1.35f; sky.Every = .95f; sky.On = true; }
+            if (dawn) { sky = new GameObject("fireworks").AddComponent<Fireworks>(); sky.transform.SetParent(rig, false); sky.Init(g, Weapon.ViewLayer, new Vector3(4, 14, 46), new Vector3(34, 5, 6), 1.5f, true); sky.Behind("dawn", new Vector3(0, 1.22f, -4.2f), new Vector3(0, 1.44f, 0)); }
         }
         void Placed(string n) { if (sky) sky.gameObject.SetActive(n == "garage" || n == "dawn"); if (hole) hole.SetActive(n == "six" || n == "within"); if (door) door.gameObject.SetActive(n == "black"); }
         void TitleDoor() { door = Door7.Make(rig, Weapon.ViewLayer, g.matAdd, false); if (!door) return; door.transform.localPosition = new Vector3(0, 0, 1.2f); door.There(); door.Dark(.45f); door.Snap(0, Door7.Ember, 1.6f); }
@@ -163,7 +163,7 @@ namespace TorchTag
 
         void Extra(float dt, Color ka, Color kb)
         {
-            if (door) door.Tick(dt); if (sky && sky.gameObject.activeInHierarchy) sky.Tick(dt); MistTick(dt); PhotoTick(dt); if (photoM) { float pl = Mathf.Clamp(.56f + .28f * ka.maxColorComponent + .21f * kb.maxColorComponent, 0, 1.05f); photoM.color = new Color(pl, pl * .94f, pl * .85f); photoB.color = photoM.color * .62f; }
+            if (door) door.Tick(dt); if (sky && sky.gameObject.activeInHierarchy) { sky.Blur = now.soft; sky.Tick(dt); } MistTick(dt); PhotoTick(dt); if (photoM) { float pl = Mathf.Clamp(.56f + .28f * ka.maxColorComponent + .21f * kb.maxColorComponent, 0, 1.05f); photoM.color = new Color(pl, pl * .94f, pl * .85f); photoB.color = photoM.color * .62f; }
             if (holeM) { bool w = place == "within"; holeK = Mathf.MoveTowards(holeK, 1, dt); var gc = w ? new Color(1, .60f, .24f) : new Color(kb.r, kb.g, kb.b) * .92f; float m = Mathf.Max(.001f, gc.maxColorComponent); holeM.SetColor("_Glow", new Color(gc.r / m, gc.g / m, gc.b / m)); holeM.SetColor("_Deep", new Color(gc.r / m * .08f, gc.g / m * .045f, gc.b / m * .05f)); holeM.SetFloat("_Level", w ? Mathf.Clamp01(t * .45f) * 1.05f : m * 1.35f); holeM.SetFloat("_White", w ? 0 : Mathf.Clamp01((m - 1.05f) * .9f) * (kb.g > .3f ? 1 : .15f)); holeM.SetFloat("_Souls", w ? 0 : 1); holeM.SetFloat("_Leaf", leafK); }
             if (eyes) { eyesT += dt; float o = Mathf.Clamp01((eyesT - 4.0f) / .5f); if (Mathf.Repeat(eyesT, 2.6f) > 2.45f) o *= .1f; eyes.localScale = new Vector3(1, Mathf.Max(.02f, o), 1); eyesM.SetColor("_TintColor", TT.Lamp(new Color(1, .74f, .36f), o, 1.4f)); }
         }
