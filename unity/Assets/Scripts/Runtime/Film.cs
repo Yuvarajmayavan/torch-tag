@@ -94,7 +94,7 @@ namespace TorchTag
         }
         GameObject floor; UnityEngine.Rendering.AmbientMode ambWas; Color ambC; float ambK;
         // skin is not as orange as the lamp: the eye corrects it
-        static Color Skin(Color k) { float m = k.maxColorComponent; return k.g > .3f * m ? Color.Lerp(k, new Color(m, m * .84f, m * .70f), .36f) : k; }
+        static Color Skin(Color k) { float m = k.maxColorComponent; return k.g > .3f * m ? Color.Lerp(k, new Color(m, m * .84f, m * .70f), .56f) * .95f : k; }
         void Use(string n, bool show)
         {
             if (n != "black" && n != "within" && !sets.ContainsKey(n)) { var p = SetPiece.Make(n, rig); sets[n] = p; if (p != null) { TT.SetLayer(p.go, Weapon.ViewLayer); p.go.SetActive(false); if (!p.old) p.m.SetFloat("_FlatZ", Lits.TryGetValue(n, out var q) ? q.flatZ : 8); } }

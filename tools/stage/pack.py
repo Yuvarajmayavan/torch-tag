@@ -15,13 +15,16 @@ def rays(b,cx,cy,k):            # light that hangs in the air in front of the op
     return b+cv2.resize(cv2.GaussianBlur(acc/n,(0,0),3),(w,h))*k
 def main(n,d,ea=1,eb=1):
     C='ViewLayer.Combined'; Z='ViewLayer.Depth.Z'; fa=load(f'{d}/{n}_a.exr'); fb=load(f'{d}/{n}_b.exr'); a=fa[C][...,:3].astype(np.float32)*ea; b=fb[C][...,:3].astype(np.float32)*eb; z=fa[Z].astype(np.float32); H,W=z.shape
-    if n=='six': b=rays(b,.533,.46,.55)
+    if n=='six': b=rays(b,.533,.46,.55); z=pane(z)
     a=bloom(a); b=bloom(b); J=[cv2.IMWRITE_JPEG_QUALITY,93,cv2.IMWRITE_JPEG_CHROMA_QUALITY,95]
     def save(im,name,w): h=round(w*H/W); q=cv2.resize(im,(w,h),interpolation=cv2.INTER_AREA) if w!=W else im; cv2.imwrite(R+name,(enc(q)*255+.5).astype(np.uint8)[...,::-1],J)
     for k,im in (('a',a),('b',b)):
         half=cv2.resize(im,(W//2,H//2),interpolation=cv2.INTER_AREA); save(im,f'{n}_{k}.jpg',W); save(lens(half,.0060),f'{n}_{k}1.jpg',800); save(lens(half,.0200),f'{n}_{k}2.jpg',400)
     gw,gh=336,144; q=depth(z,gw,gh)
     e,l,f=CAM[n]; open(R+n+'_d.bytes','wb').write(struct.pack('<HHHff6f',0xFFFF,gw,gh,math.tan(math.radians(f/2)),W/H,*e,*l)+q.tobytes()); print(n,W,H,'depth',q.min()/1000,q.max()/1000,'mean',a.mean(),b.mean(),{f:os.path.getsize(R+f)//1024 for f in sorted(os.listdir(R)) if f.startswith(n+'_')}); return a,b
+def pane(z):                    # the barred window of the old house: what is outside lies on the wall's own plane, so the bars stay straight
+    H,W=z.shape; k=W/1600; yy,xx=np.mgrid[0:H,0:W].astype(np.float32); on=((xx<300*k)&(yy>400*k)&(yy<600*k))|((xx>262*k)&(xx<300*k)&(yy<200*k)); c,*_=np.linalg.lstsq(np.stack([np.ones(on.sum()),xx[on],yy[on]],1),1/z[on],rcond=None); f=c[0]+c[1]*xx+c[2]*yy; print('wall fits to',np.abs(1/f[on]-z[on]).max())
+    m=np.zeros((H,W),np.uint8); cv2.fillPoly(m,[(np.array([[0,0],[36,0],[236,72],[242,346],[0,374]])*k).astype(np.int32)],1); return np.where(m>0,1/f,z).astype(np.float32)
 def depth(z,gw,gh):              # a picture cannot tear: where the near ends in front of the far, the far bends towards it instead of ripping
     H,W=z.shape; zz=np.minimum(z,60); d=np.zeros((gh,gw),np.float32)
     for j in range(gh):

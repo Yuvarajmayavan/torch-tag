@@ -145,16 +145,16 @@ Shader "RoomWars/Gun"
                 float sp = pow(saturate(dot(n, h)), lerp(8, 160, gloss)) * lerp(.15, 1.2, gloss);
                 float fres = pow(1 - saturate(dot(n, v)), 4);
                 float3 r = reflect(-v, n);
-                float3 env = studio(r) * lerp(1, _RWEnv.rgb, _RWEnv.a);
+                float3 place = lerp(1, _RWEnv.rgb, _RWEnv.a), env = studio(r) * place;          // in a film or at night the gun mirrors the light of that place
                 // baked shade: joints and corners are dark, open edges catch the light
                 float ao = i.uv.z; env *= ao * ao * 1.15; base *= .35 + .75 * ao;
                 if (_Heat > .02) emis += float3(1, .22, .03) * _Heat * 1.8 * smoothstep(_HeatZ - .2, _HeatZ - .02, i.op.z);
                 float3 diff = base * (1 - metal * .85);
                 float3 specCol = lerp(float3(.06,.06,.06), base, metal);
-                float3 col = diff * (_LightColor0.rgb * ndl + i.sh * 1.1 + .06);
+                float3 col = diff * (_LightColor0.rgb * ndl + i.sh * 1.1 + .06 * place);
                 col += _LightColor0.rgb * sp * specCol * 1.6 * ao;
                 col += env * lerp(specCol, 1, fres) * lerp(.18, 1, gloss) * (metal * .8 + .25);
-                col += fres * float3(.5,.6,.7) * .25;
+                col += fres * float3(.5,.6,.7) * .25 * place;
                 col += _Flash.rgb * (ndl * .3 + .7) * base * 2;
                 col += emis;
                 return fixed4(col, 1);

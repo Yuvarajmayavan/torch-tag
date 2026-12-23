@@ -109,7 +109,7 @@ namespace TorchTag
         public bool Settled { get { Want(out var p, out _, out _, out _, out _); return (cp - p).sqrMagnitude < .06f; } }
         public void Show(bool on)
         {
-            if (On == on && gameObject.activeSelf == on) return; On = on; Shader.SetGlobalFloat("_RWSoft", on ? 1 : 0); if (on) Hours(); gameObject.SetActive(on); if (g.sun) g.sun.enabled = !on; if (on) { QualitySettings.shadows = ShadowQuality.All; QualitySettings.shadowResolution = ShadowResolution.High; QualitySettings.shadowDistance = 9; QualitySettings.skinWeights = SkinWeights.FourBones; if (dust) dust.Play(); foreach (var s in spots) if (s.f) s.f.Refresh(); } else if (g.floor) g.floor.ShadowsAgain();
+            if (On == on && gameObject.activeSelf == on) return; On = on; Shader.SetGlobalFloat("_RWSoft", on ? 1 : 0); if (!on) Shader.SetGlobalColor("_RWEnv", new Color(1, 1, 1, 0)); if (on) Hours(); gameObject.SetActive(on); if (g.sun) g.sun.enabled = !on; if (on) { QualitySettings.shadows = ShadowQuality.All; QualitySettings.shadowResolution = ShadowResolution.High; QualitySettings.shadowDistance = 9; QualitySettings.skinWeights = SkinWeights.FourBones; if (dust) dust.Play(); foreach (var s in spots) if (s.f) s.f.Refresh(); } else if (g.floor) g.floor.ShadowsAgain();
         }
 
         public void Tick(float dt)
@@ -124,6 +124,7 @@ namespace TorchTag
                 // the lights are fixed to the room, not to the phone
                 Lamps(s.f, rig.rotation);
             }
+            { var c = Glow; Shader.SetGlobalColor("_RWEnv", late && people ? new Color(.70f + c.r * .25f, .61f + c.g * .25f, .56f + c.b * .25f, 1) : new Color(1, 1, 1, 0)); }          // at night the guns shine less, and flash with the rockets
             if (moodT > 0) { moodT -= dt; if (moodT <= 0) foreach (var s in spots) if (s.f) s.f.Mood = .12f; }
             if (sky) sky.Tick(dt); Place(false); if (back) { back.SetFloat("_Warm", .5f + .5f * Mathf.Sin(now * .5f)); back.SetFloat("_T", now); back.SetFloat("_Neon", Neon(dt)); } if (glare) { glare.rotation = cam.transform.rotation; glareM.SetColor("_TintColor", new Color(.5f, .24f, .10f, (.20f + .035f * Mathf.Sin(now * .9f)) * (1 - dim * 1.3f))); }
         }
