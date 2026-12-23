@@ -1,0 +1,35 @@
+name: Start the app in Android on an ARM computer
+
+# Android itself in a container, on a computer with the same kind of processor as a phone. Runs on the arm-check branch only.
+on:
+  push:
+    branches: [arm-check]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  start:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: TorchTag-apk-41
+          run-id: 51393104408
+          github-token: ${{ github.token }}
+      - name: Android in a container
+        run: bash tools/phone/arm.sh
+      - name: The app in it
+        run: bash tools/phone/threads.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: arm-phone
+          path: phone
+          if-no-files-found: warn
+      - name: Android's own words, if it did not come up
+        if: failure()
+        run: docker logs redroid 2>&1 | tail -30; sudo dmesg | tail -20
