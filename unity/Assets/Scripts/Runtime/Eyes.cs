@@ -42,13 +42,13 @@ namespace TorchTag
     }
 
     // one person in one picture. u/v are slopes from the picture's middle ray: u = right, v = up
-    public struct SeenBox { public float u0, u1, v0, v1, score; public bool cutTop, cutBottom, cutSide; public int player, kind; public int guess; public float sure, stranger, range; public Vector3 top, low; public bool dressed; }     // kind: COCO class, 0 = person. guess, sure, stranger: Match.cs. top, low: colours of the clothes
+    public struct SeenBox { public float u0, u1, v0, v1, score; public bool cutTop, cutBottom, cutSide; public int player, kind; public int guess; public float sure, stranger, range; public Vector3 top, low; public bool dressed, lone; }     // lone: the only person there, about where the only other player should be. kind: COCO class, 0 = person. guess, sure, stranger: Match.cs. top, low: colours of the clothes
     // the exact shape of one person: a 128 x 128 picture of "is this the body", placed by u, v
     public class BodyMask
     {
         public const int N = 128; public readonly byte[] m = new byte[N * N];
         public float au, bu, av, bv;                       // column = au * u + bu, row (from the top) = av * v + bv
-        public Vector2 head; public float headR, hipV, shoulderV, shoulderW; public bool sureHead, sureHips; public int box = -1; public float sure;       // sure: 0..1, that this is a person at all
+        public Vector2 head; public float headR, hipV, shoulderV, shoulderW; public bool sureHead, sureHips, sureMid; public float mid; public int box = -1; public float sure;       // sure: 0..1, that this is a person at all
         // inside = 1 .. 0 outside, tested over a small spot
         public float At(float u, float v, float spot = 0)
         {
@@ -63,7 +63,9 @@ namespace TorchTag
             return sureHips && v < hipV ? Zone.Legs : Zone.Body;
         }
     }
-    public class Seen { public double t; public Vector3 pos; public Quaternion rot; public readonly SeenBox[] box = new SeenBox[8]; public int n; public readonly SeenBox[] thing = new SeenBox[8]; public int things; public readonly BodyMask shape = new BodyMask(); public int denied = -1; }    // denied: the outline model looked at this box and said: that is no person
+    public class Seen { public double t; public Vector3 pos; public Quaternion rot; public readonly SeenBox[] box = new SeenBox[8]; public int n; public readonly SeenBox[] thing = new SeenBox[8]; public int things; public readonly BodyMask shape = new BodyMask(); public int denied = -1; public bool whole; public float left, right;
+        // the middle of the body, left to right: between shoulders and hips if they are seen (an arm with a gun moves the middle of the box)
+        public float Middle(int k) => k == shape.box && shape.sureMid ? shape.mid : (box[k].u0 + box[k].u1) * .5f; }    // denied: the outline model looked at this box and said: that is no person. whole: the finder looked at all of it. left, right: its edges (u)
 
     public class Eyes : MonoBehaviour
     {
@@ -77,6 +79,7 @@ namespace TorchTag
         public bool Hot;                                       // shots are being fired at people: look as often as it goes
         // where somebody should be standing in the picture of moment t (the middle of the body), if anybody knows
         public delegate bool Where(double t, out Vector3 at); public Where Place;
+        public int Confirmed { get; private set; }             // pictures in which the outline model has recognised a person, since the app was started
         public bool Expected { get; private set; }             // the last picture should have had that somebody in it
         public float MsAlone { get; private set; } public float MsSearch { get; private set; }       // a look that only follows, a look that searches
 
@@ -267,7 +270,7 @@ namespace TorchTag
                 {
                     var data = conv.GetData<byte>(); bool ok = data.Length == bn * bn * 3; if (ok) NativeArray<byte>.Copy(data, 0, pic, 0, data.Length);
                     conv.Dispose(); converting = false;
-                    if (ok && Crowd) { int sum = 0, c = 0; for (int i = 0; i < pic.Length - 3; i += 3001) { sum += pic[i] + pic[i + 1] + pic[i + 2]; c += 3; } bright = Mathf.Lerp(bright, sum / (float)Mathf.Max(1, c), .3f); }
+                    if (ok) { int sum = 0, c = 0; for (int i = 0; i < pic.Length - 3; i += 3001) { sum += pic[i] + pic[i + 1] + pic[i + 2]; c += 3; } bright = Mathf.Lerp(bright, sum / (float)Mathf.Max(1, c), .3f); }
                     if (ok) { step = 2; go.Set(); } else step = 0;
                 }
                 else if ((st != XRCpuImage.AsyncConversionStatus.Pending && st != XRCpuImage.AsyncConversionStatus.Processing) || Time.unscaledTime - startAt > 1) { conv.Dispose(); converting = false; step = 0; }
@@ -320,7 +323,7 @@ namespace TorchTag
         void Read()
         {
             Ms = Ms <= 0 ? ms : Mathf.Lerp(Ms, ms, .2f); if (searched) MsSearch = MsSearch <= 0 ? ms : Mathf.Lerp(MsSearch, ms, .1f); else MsAlone = MsAlone <= 0 ? ms : Mathf.Lerp(MsAlone, ms, .1f); Report.Look(hasShape, Expected);
-            var s = ring[rw]; rw = (rw + 1) % ring.Length; s.t = picT; s.pos = picP; s.rot = picQ; s.n = s.things = 0; s.shape.box = s.denied = -1;
+            var s = ring[rw]; rw = (rw + 1) % ring.Length; s.t = picT; s.pos = picP; s.rot = picQ; s.n = s.things = 0; s.shape.box = s.denied = -1; s.whole = searched; s.left = (x0 - cx) / fx; s.right = (x0 + sq - cx) / fx;
             for (int i = 0; i < 20; i++)           // best score first
             {
                 if (scores[i] < MinScore || scores[i] > 1.01f) continue;
@@ -338,7 +341,7 @@ namespace TorchTag
                 if (i == shapeOf && dup >= 0) { if (hasShape) s.shape.box = dup; else if (asked) s.denied = dup; }
             }
             if (searched) foundAt = Time.unscaledTime;
-            if (s.shape.box >= 0) { Shape(s.shape); s.shape.sure = sure[0]; Remember(); } else { fGood = false; }
+            if (s.shape.box >= 0) { Shape(s.shape); s.shape.sure = sure[0]; Confirmed++; Remember(); } else { fGood = false; }
             if (Crowd) for (int i = 0; i < s.n; i++) Dress(ref s.box[i], s.shape.box == i ? s.shape : null);
             OnSeen?.Invoke(s);
         }
@@ -356,7 +359,7 @@ namespace TorchTag
                 }
             if (n < 14) return false; r = r / n + 10; gr = gr / n + 10; bl = bl / n + 10; col = new Vector3(Mathf.Log(r / gr), Mathf.Log(bl / gr), Mathf.Log((r + gr + bl) / 3 / Mathf.Max(20, bright + 10))); return true;
         }
-        float bright = 100;
+        float bright = 100; public float Bright => bright;             // 0 black .. 255
         // the outline model also says where the whole body's middle is and how big its circle: that is where to look next
         void Remember()
         {
@@ -378,7 +381,7 @@ namespace TorchTag
             float V(int i) { float v = lm[i * 5 + 3]; return 1 / (1 + Mathf.Exp(-Mathf.Clamp(v, -20, 20))); }
             var hd = Vector2.zero; float hw = 0; for (int i = 0; i <= 10; i++) { float w = V(i) + .05f; hd += P(i) * w; hw += w; } hd /= hw;
             Vector2 sl = P(11), sr = P(12), hl = P(23), hr = P(24); var neck = (sl + sr) * .5f;
-            o.shoulderV = neck.y; o.shoulderW = (sl - sr).magnitude; o.hipV = (hl.y + hr.y) * .5f; o.sureHips = V(23) > .5f && V(24) > .5f; o.sureHead = V(0) > .4f || V(7) > .4f || V(8) > .4f;
+            o.shoulderV = neck.y; o.shoulderW = (sl - sr).magnitude; o.hipV = (hl.y + hr.y) * .5f; o.sureHips = V(23) > .5f && V(24) > .5f; o.sureMid = o.sureHips && V(11) > .5f && V(12) > .5f; o.mid = (sl.x + sr.x + hl.x + hr.x) * .25f; o.sureHead = V(0) > .4f || V(7) > .4f || V(8) > .4f;
             var up = hd - neck; o.head = hd + up.normalized * up.magnitude * .12f; o.headR = Mathf.Clamp(up.magnitude * .52f, .012f, .3f);
         }
         static bool Same(SeenBox a, SeenBox b)
@@ -388,6 +391,17 @@ namespace TorchTag
             return i > .7f * Mathf.Min(aa, bb) || i > .45f * (aa + bb - i);
         }
 
+#if UNITY_EDITOR
+        // for the build's own check: the next picture, filled in by hand
+        public void CheckPut(double t, Vector3 p, Quaternion q, Action<Seen> fill) { Wanted = true; Broken = false; var s = ring[rw]; rw = (rw + 1) % ring.Length; s.t = t; s.pos = p; s.rot = q; s.n = s.things = 0; s.shape.box = s.denied = -1; s.whole = true; s.left = -.5f; s.right = .5f; fill(s); if (s.shape.box >= 0) Confirmed++; OnSeen?.Invoke(s); }
+#endif
+        // the phone's map was corrected: everything remembered is moved along
+        public void MapMoved(Vector3 from, Vector3 to, Quaternion turn)
+        {
+            foreach (var s in ring) { s.pos = turn * (s.pos - from) + to; s.rot = turn * s.rot; } picP = turn * (picP - from) + to; picQ = turn * picQ; fDir = turn * fDir; fVel = turn * fVel;
+        }
+        // the pictures of the last moments before t
+        public void Before(double t, double max, Action<Seen> what) { foreach (var s in ring) if (s.t < t && t - s.t < max) what(s); }
         // the picture nearest to moment t (null if none within 'max' seconds), and the newest one's time
         public Seen Near(double t, double max) { Seen b = null; foreach (var s in ring) { double d = Math.Abs(s.t - t); if (d < max) { max = d; b = s; } } return b; }
         public double Newest => ring[(rw + ring.Length - 1) % ring.Length].t;

@@ -63,6 +63,10 @@ namespace TorchTag
 #endif
         }
 
+#if UNITY_EDITOR
+        // for the build's own check: a picture of this moment, taken from here
+        public void CheckSet(double t, Vector3 p, Quaternion q) { T = t; IsNew = Exact = true; past[pw] = new P { t = t, p = p, q = q }; pw = (pw + 1) % past.Length; }
+#endif
         // where the camera was when the picture of moment t was taken
         public bool PoseAt(double t, out Vector3 p, out Quaternion q)
         {

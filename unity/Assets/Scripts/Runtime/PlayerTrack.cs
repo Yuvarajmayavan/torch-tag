@@ -18,8 +18,13 @@ namespace TorchTag
         public int Count => n;
         public double Newest => n > 0 ? b[n - 1].t : -1e9;
         public Vector3 Vel { get; private set; }
-        public int Jumps { get; private set; }
+        // ARCore corrects its map now and then, and from one picture to the next the phone is somewhere else, though nobody moved. How
+        // often, and the last time: where it should have been, where it says it is, and by how much the map turned (radians)
+        public int Jumps { get; private set; } public Vector3 JumpFrom { get; private set; } public Vector3 JumpTo { get; private set; } public float JumpTurn { get; private set; } public Quaternion JumpLooked { get; private set; }
+        public bool JumpKnown { get; private set; }            // false: there was a gap before it, and nobody can say how much of it was walking
         public void Clear() { n = 0; Vel = Vector3.zero; }
+        static float Yaw(Quaternion q) { var f = Body.Flat(q); return Mathf.Atan2(f.x, f.z); }
+        static float Around(float a) { while (a > Mathf.PI) a -= 2 * Mathf.PI; while (a < -Mathf.PI) a += 2 * Mathf.PI; return a; }
 
         // newest last; late or repeated packets are ignored. Returns false if ignored
         public bool Push(double t, Vector3 p, Quaternion q, float fy)
@@ -29,12 +34,25 @@ namespace TorchTag
                 double dt = t - b[n - 1].t;
                 if (dt < .001) { if (dt < -5) n = 0; else return false; }       // (-5 s: the clock was set again)
                 else if (dt > 1) n = 0;
-                else if ((p - b[n - 1].p).magnitude > .12f + 8 * (float)dt) { n = 0; Jumps++; }    // ARCore corrected itself: start again from there
+                else if (n > 2 && dt < .25)
+                {
+                    // a hand can swing a phone fast, but not from one picture to the next (50 m/s2 are 3 cm in 33 ms)
+                    var l = b[n - 1]; float d = (float)dt, was = Around(Yaw(l.q) - Yaw(b[n - 3].q)) * (float)(dt / Math.Max(.01, l.t - b[n - 3].t)); var should = l.p + Vel * d; var off = p - should; float turn = Around(Yaw(q) - Yaw(l.q) - was);
+                    if (off.magnitude > .055f + 25 * d * d || off.magnitude > .03f && Mathf.Abs(turn) > .07f + 40 * d * d) { JumpFrom = should; JumpTo = p; JumpLooked = l.q; JumpTurn = Mathf.Abs(turn) > .035f ? turn : 0; JumpKnown = true; Jumps++; Move(); }
+                }
+                else if ((p - b[n - 1].p).magnitude > .12f + 8 * (float)dt) { JumpFrom = JumpTo = p; JumpTurn = 0; JumpLooked = q; JumpKnown = false; n = 0; Jumps++; }
             }
             if (n == N) { Array.Copy(b, 1, b, 0, N - 1); n--; }
             b[n++] = new S { t = t, p = p, q = q, fy = fy };
             Fit();
             return true;
+        }
+
+        // the way so far, told in the corrected map: the speed stays known
+        void Move()
+        {
+            float c = Mathf.Cos(JumpTurn), s = Mathf.Sin(JumpTurn); var y = new Quaternion(0, Mathf.Sin(JumpTurn * .5f), 0, Mathf.Cos(JumpTurn * .5f));
+            for (int i = 0; i < n; i++) { var v = b[i].p - JumpFrom; b[i].p = new Vector3(v.x * c + v.z * s, v.y, -v.x * s + v.z * c) + JumpTo; b[i].q = y * b[i].q; }
         }
 
         // speed over the last tenth of a second (straight-line fit, so one shaky pose doesn't throw it off)
@@ -117,6 +135,34 @@ namespace TorchTag
         }
     }
 
+    // What this phone's own camera says about one player (0.9.38). The other phone's word alone puts him beside where he really
+    // stands, because the two maps drift apart; a circle was drawn on that empty spot, and a shot at it took his energy. Now a place
+    // counts only when the camera has backed it up: it has seen him there not long ago, and neither phone has lost its map since.
+    public class Sight
+    {
+        const double Early = .8, Carry = 5;                    // so long the network may carry him on after a picture that had him: even the best finder misses somebody for a second or three (behind a chair, too near, too dark), and those shots are real hits
+        public double SeenAt { get; private set; } = -99;      // the moment of the last picture that had him (host time)
+        Vector3 off; int gone; double goneFrom; bool doubt, real;       // off: how far beside the network's word he stood there, along the floor. gone: pictures since then that should have had him. real: a picture had him (and the match has not only just begun)
+        // after a scan: the maps lie on each other. Before a match: nobody seen yet, and what was in doubt stays so
+        public void Clear() { Forget(); doubt = false; }
+        public void Forget() { SeenAt = -99; off = Vector3.zero; gone = 0; real = false; }
+        // the fight begins: until the camera has had its chance, his phone's word is good
+        public void Begin(double t) { if (real && t - SeenAt < 3) return; Forget(); SeenAt = t; }
+        // one of the two maps has slipped, and nobody knows how far: nothing counts until the camera has him again
+        public void Doubt() { doubt = true; }
+        public void Saw(double t, Vector3 beside) { off = !real || doubt || Math.Abs(t - SeenAt) > 1.5 ? beside : Vector3.Lerp(off, beside, .6f); SeenAt = t; gone = 0; doubt = false; real = true; }
+        public void Missing(double t) { if (gone++ == 0) goneFrom = t; }
+        // missing in at least so many pictures that should have had him, over at least so many seconds
+        public bool Gone(double t, int pictures, double seconds) => gone >= pictures && t - goneFrom > seconds;
+        // may the network's word (moved by Shift) stand for him at this moment?
+        public bool Sure(double t) => !doubt && t - SeenAt > -Early && t - SeenAt < Carry;
+        // may a circle be drawn at his feet? Only right after a picture that had him
+        public bool Draw(double t) => real && !doubt && Math.Abs(t - SeenAt) < .6;
+        // what is left to correct: all of it right after a picture, nothing two seconds later
+        public Vector3 Shift(double t) { double a = Math.Abs(t - SeenAt); return off * (a < .5 ? 1 : Mathf.Clamp01((float)(1 - (a - .5) / 1.5))); }
+        public float Beside => off.magnitude;
+    }
+
     // Two phones line up once, and then each one's map creeps a little. Every time the camera sees the person, the sideways
     // gap between where they are seen and where the network says they are is measured, and a small Kalman filter turns those
     // gaps into: a turn, a shift, how far behind the phone this person stands, and how late the two phones' pictures are
@@ -125,7 +171,7 @@ namespace TorchTag
     {
         const int D = 5; readonly double[] x = new double[D];                 // turn (rad), shift x, shift z, extra distance behind the phone, lag (s)
         readonly double[,] P = new double[D, D]; readonly double[] K = new double[D], H = new double[D]; readonly double[,] np = new double[D, D];
-        static readonly double[] Prior = { .07, .16, .16, .10, .030 }, Drift = { .004, .025, .025, .01, .0015 }, Fresh = { .055, .12, .12, .10, .030 };    // one sigma; drift per sqrt(second); right after the scan (LineUp is good to a few centimetres)
+        static readonly double[] Prior = { .07, .16, .16, .10, .030 }, Drift = { .004, .025, .025, .01, .0015 }, Fresh = { .055, .12, .12, .10, .030 };    // one sigma; drift per sqrt(second); right after the scan (LineUp is good to a few centimetres; the lag is the phones' own and stays)
         double last = -1, restless = 1; int refused; float dy;        // restless: how much bigger the gaps are than they should be (1 = as expected)
         public int Count { get; private set; }
         public double LastAt { get; private set; } = -99;
@@ -136,11 +182,25 @@ namespace TorchTag
         public string Info => Count + " looks, pictures " + (x[4] >= 0 ? "+" : "") + Mathf.RoundToInt((float)x[4] * 1000) + " ms, map turned " + Math.Round(x[0] * 57.3, 1) + " deg, moved " + Mathf.RoundToInt(Mathf.Sqrt((float)(x[1] * x[1] + x[2] * x[2])) * 100) + " cm, stands " + Mathf.RoundToInt(Behind * 100) + " cm behind the phone, restless " + Math.Round(restless, 1);
 
         public AlignFilter() { Reset(); }
-        public void Reset() { for (int i = 0; i < D; i++) x[i] = 0; dy = 0; Count = 0; LastAt = -99; restless = 1; Loosen(); for (int i = 0; i < D; i++) P[i, i] = Fresh[i] * Fresh[i]; }
+        public void Reset() { for (int i = 0; i < D - 1; i++) x[i] = 0; dy = 0; Count = 0; LastAt = -99; restless = 1; Loosen(); for (int i = 0; i < D; i++) P[i, i] = Fresh[i] * Fresh[i]; }
         // believe the camera again, even if it puts the player metres away from where the network has them
         public void Widen() { double l = P[4, 4]; for (int i = 0; i < D; i++) for (int j = 0; j < D; j++) P[i, j] = i == j ? (i == 0 ? .16 : i < 3 ? 2.2 : i == 3 ? .02 : l) : 0; refused = 0; wide = 3; } int wide;
         // their map jumped: the place has to be learned again, the clocks have not changed
         public void Loosen() { double l = P[4, 4]; for (int i = 0; i < D; i++) for (int j = 0; j < D; j++) P[i, j] = i == j ? (i == 4 && l > 0 ? l : Prior[i] * Prior[i]) : 0; refused = 0; }
+
+        // their map jumped (PlayerTrack.Jump...), but they did not: what was learned is moved along, so they stay where they are.
+        // The places are given in this phone's space
+        public void Jumped(Vector3 from, Vector3 to, Quaternion looked, float turn)
+        {
+            var was = Apply(from, looked, -9).head; double a = x[0]; x[0] = a - turn; var f = Body.Flat(looked); var g = Turn(f, turn);
+            var now = Turn(to - g * (Body.Back + (float)x[3]), x[0]); x[1] = was.x - now.x; x[2] = was.z - now.z; Unsure();
+        }
+        // my own map jumped: everybody else is now somewhere else in it. from, to: where my phone should have been, and is
+        public void MapMoved(Vector3 from, Vector3 to, float turn)
+        {
+            var v = Turn(new Vector3((float)x[1] - from.x, 0, (float)x[2] - from.z), turn); x[0] += turn; x[1] = v.x + to.x; x[2] = v.z + to.z; Unsure();
+        }
+        void Unsure() { P[0, 0] += .0004; P[1, 1] += .003; P[2, 2] += .003; }
 
         static Vector3 Turn(Vector3 v, double a) { float c = (float)Math.Cos(a), s = (float)Math.Sin(a); return new Vector3(v.x * c + v.z * s, v.y, -v.x * s + v.z * c); }
 
@@ -156,12 +216,13 @@ namespace TorchTag
         // sideways gap (m, + = the network puts them to the right of where they are seen) and how sure we were
         public float Gap(Vector3 phone, Quaternion q, Vector3 vel, Vector3 eye, Vector3 seenDir, out float sigma)
         {
-            double r = Measure(phone, q, vel, eye, seenDir, out float dist);
+            double r = Measure(phone, q, vel, eye, seenDir, false, out float dist);
             sigma = (float)Math.Sqrt(Var() + Noise(dist, 0)); return (float)r;
         }
-        double Measure(Vector3 phone, Quaternion q, Vector3 vel, Vector3 eye, Vector3 seenDir, out float dist)
+        // how far their place lies beside the line from the eye to where they are seen (or along: how far away it is), and in H how that depends on what is learned
+        double Measure(Vector3 phone, Quaternion q, Vector3 vel, Vector3 eye, Vector3 seenDir, bool along, out float dist)
         {
-            var f = Body.Flat(q); var o = seenDir; o.y = 0; o = o.normalized; var n = new Vector3(o.z, 0, -o.x);
+            var f = Body.Flat(q); var o = seenDir; o.y = 0; o = o.normalized; var n = along ? o : new Vector3(o.z, 0, -o.x);
             var v = Turn(phone - f * (Body.Back + (float)x[3]), x[0]);
             var h = v + new Vector3((float)x[1], 0, (float)x[2]); var d = h - eye; d.y = 0; dist = d.magnitude;
             var ft = Turn(f, x[0]); var vt = Turn(vel, x[0]);
@@ -170,6 +231,14 @@ namespace TorchTag
         }
         double Var() { double s = 0; for (int i = 0; i < D; i++) for (int j = 0; j < D; j++) s += H[i] * P[i, j] * H[j]; return s; }
         static double Noise(float dist, float speed) { double s = .045 + .008 * dist + .02 * speed; return s * s; }
+        void Learn(double r, double S)
+        {
+            for (int i = 0; i < D; i++) { double s = 0; for (int j = 0; j < D; j++) s += P[i, j] * H[j]; K[i] = s / S; }
+            for (int i = 0; i < D; i++) x[i] -= K[i] * r;
+            x[3] = Math.Max(-.12, Math.Min(.35, x[3])); x[4] = Math.Max(-.08, Math.Min(.08, x[4]));
+            for (int i = 0; i < D; i++) for (int j = 0; j < D; j++) { double s = 0; for (int k = 0; k < D; k++) s += ((i == k ? 1 : 0) - K[i] * H[k]) * P[k, j]; np[i, j] = s; }
+            for (int i = 0; i < D; i++) for (int j = 0; j < D; j++) P[i, j] = (np[i, j] + np[j, i]) * .5;
+        }
 
         // the camera saw this person at time t in direction seenDir from eye; phone: their pose at t + Lag, vel: how they moved.
         // False = didn't fit (someone else?)
@@ -177,18 +246,17 @@ namespace TorchTag
         {
             if (last >= 0) { double el = Math.Min(20, Math.Max(0, t - last)); for (int i = 0; i < D; i++) P[i, i] = Math.Max(P[i, i], Math.Min(P[i, i] + Drift[i] * Drift[i] * el * (i < 3 ? restless : 1), Prior[i] * Prior[i] * 1.5)); }      // only ever adds: taking away from the diagonal alone would break the matrix
             last = t;
-            double r = Measure(phone, q, vel, eye, seenDir, out float dist);
+            double r = Measure(phone, q, vel, eye, seenDir, false, out float dist);
             if (dist < .7f) return false;
             double S = Var() + Noise(dist, vel.magnitude), lim = wide > 0 ? 6 : Math.Min(1.2, Math.Max(.22, 3 * Math.Sqrt(S))); if (wide > 0) wide--;
             LastGap = (float)r; restless += (Math.Min(40, 1 + 12 * Math.Max(0, r * r / S - 1.3)) - restless) * .08;
             if (Math.Abs(r) > lim) { if (++refused > 20) Loosen(); return false; }
-            refused = 0;
-            for (int i = 0; i < D; i++) { double s = 0; for (int j = 0; j < D; j++) s += P[i, j] * H[j]; K[i] = s / S; }
-            for (int i = 0; i < D; i++) x[i] -= K[i] * r;
-            x[3] = Math.Max(-.12, Math.Min(.35, x[3])); x[4] = Math.Max(-.08, Math.Min(.08, x[4]));
-            for (int i = 0; i < D; i++) for (int j = 0; j < D; j++) { double s = 0; for (int k = 0; k < D; k++) s += ((i == k ? 1 : 0) - K[i] * H[k]) * P[k, j]; np[i, j] = s; }
-            for (int i = 0; i < D; i++) for (int j = 0; j < D; j++) P[i, j] = (np[i, j] + np[j, i]) * .5;
-            Count++; LastAt = t; return true;
+            refused = 0; Learn(r, S); Count++; LastAt = t; return true;
+        }
+        // after See: how far away they stand along the floor (their feet on it, or how tall they look). rough: how wrong that may be (.1 = 10 %)
+        public void SeeFar(Vector3 phone, Quaternion q, Vector3 vel, Vector3 eye, Vector3 seenDir, float range, float rough)
+        {
+            if (range < .5f) return; double r = Measure(phone, q, vel, eye, seenDir, true, out _) - range, s = .06 + rough * range, S = Var() + s * s; if (r * r > 12 * S) r = Math.Sign(r) * Math.Sqrt(12 * S); Learn(r, S);
         }
         // the top of the person in the picture is at this height where they stand (metres, this phone's space)
         public void SeeTop(float topY, float headYNow) { float e = topY - (headYNow + .12f); if (Mathf.Abs(e) < .45f) dy = Mathf.Clamp(dy + e * .12f, -.35f, .35f); }

@@ -32,7 +32,7 @@ namespace TorchTag
             for (int m = 0; m < Story.All.Length && !quick; m++) { cheat = false; yield return Mission(m); if (Story.Stars(m) == 0) { cheat = true; yield return Mission(m); } if (Story.Stars(m) == 0) { Say("MISSION " + (m + 1) + " NOT WON"); ok = false; } }
             Say("story finished: " + Story.Finished + ", stars " + Story.Total + ", level " + Progress.Level);
             if (!quick) yield return Survival();
-            yield return Squad();
+            yield return Squad(); { Say(g.Mp.CheckDuel(out bool fine)); if (!fine) ok = false; }
             Waste(); Say("warm-up: " + (Warm.Done ? "done" : "NOT DONE") + (Warm.Bad.Length > 0 ? ", FAILED: " + Warm.Bad : "")); if (!Warm.Done || Warm.Bad.Length > 0) ok = false;
             Say("pictures much slower than usual: " + slowN + ", together " + slowSum.ToString("0") + " s, usual " + usual.ToString("0.000") + " s"); foreach (var e in errs) { Say("ERROR x" + e.Value + " " + e.Key); if (e.Key.Contains("TorchTag.") || e.Key.StartsWith("Exception")) ok = false; }
             File.WriteAllLines(Path.Combine(dir, "playtest.txt"), report.ToArray()); Time.captureDeltaTime = 0; done?.Invoke(ok);

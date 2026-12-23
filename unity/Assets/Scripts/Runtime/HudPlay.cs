@@ -116,7 +116,7 @@ namespace TorchTag
         }
 
         CanvasGroup lostBox; Text lostText; string lostWas; float lostK;
-        void TickLost(float dt) { string h = RoomKeep.Hint; if (h != null && h != lostWas) lostText.text = lostWas = h; lostK = Mathf.MoveTowards(lostK, h != null ? 1 : 0, dt * 4); bool on = lostK > .01f; if (lostBox.gameObject.activeSelf != on) lostBox.gameObject.SetActive(on); if (on) lostBox.alpha = lostK; }
+        void TickLost(float dt) { string h = RoomKeep.Hint ?? (g.Mp && g.Mp.Active && g.Mp.Dark ? "TOO DARK TO SEE THE OTHERS  \u00b7  TURN ON A LIGHT" : null); if (h != null && h != lostWas) lostText.text = lostWas = h; lostK = Mathf.MoveTowards(lostK, h != null ? 1 : 0, dt * 4); bool on = lostK > .01f; if (lostBox.gameObject.activeSelf != on) lostBox.gameObject.SetActive(on); if (on) lostBox.alpha = lostK; }
 
         /* ---------- per frame ---------- */
         public void Tick(float dt, Game game)

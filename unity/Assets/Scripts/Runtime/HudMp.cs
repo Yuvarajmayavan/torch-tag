@@ -275,7 +275,8 @@ namespace TorchTag
             foreach (var rm in mp.remotes.Values)
             {
                 if (ti >= tags.Count) break;
-                if (!rm.valid) continue;
+                // a rival's name only where the camera has just seen him; a friend's always
+                if (!rm.valid || rm.ringA < .3f && mp.Rival(rm)) continue;
                 var sp = cam.WorldToViewportPoint(rm.HeadPos + Vector3.up * .32f);
                 if (sp.z <= 0 || sp.x < -.1f || sp.x > 1.1f || sp.y < -.1f || sp.y > 1.1f) continue;
                 Net.Player p; mp.players.TryGetValue(rm.id, out p);

@@ -1,0 +1,3 @@
+#!/bin/sh
+# needs mono (apt install mono-mcs mono-runtime libmono-system-core4.0-cil). "Old" and "Rel" are the tracking code of 0.9.36 and 0.9.37, out of git
+cd "$(dirname "$0")" && R=../../unity/Assets/Scripts/Runtime && git show 1ed3b63:unity/Assets/Scripts/Runtime/PlayerTrack.cs | sed 's/^namespace TorchTag/namespace Old/;s/^using System;/using System; using TorchTag;/' > /tmp/OldTrack.cs && git show 1daed4d:unity/Assets/Scripts/Runtime/PlayerTrack.cs | sed 's/^namespace TorchTag/namespace Rel/;s/^using System;/using System; using TorchTag;/' > /tmp/RelTrack.cs && mcs -langversion:latest -out:/tmp/circle.exe Shim.cs Circle.cs /tmp/OldTrack.cs /tmp/RelTrack.cs $R/PlayerTrack.cs $R/Match.cs && mono /tmp/circle.exe
