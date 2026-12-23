@@ -130,6 +130,13 @@ namespace TorchTag.EditorTools
             }
             else Debug.LogWarning("[TorchTag] keystore missing, debug signing");
 
+            // what the engine does for phones on its own: nothing that needs a second look at the whole picture
+            foreach (GraphicsTier t in new[] { GraphicsTier.Tier1, GraphicsTier.Tier2, GraphicsTier.Tier3 })
+            {
+                var ts = UnityEditor.Rendering.EditorGraphicsSettings.GetTierSettings(BuildTargetGroup.Android, t); Debug.Log("[TorchTag] phone " + t + " was: standard shader " + ts.standardShaderQuality + ", shadows from the whole picture " + ts.cascadedShadowMaps + ", hdr " + ts.hdr + ", way " + ts.renderingPath + ", mirrors in boxes " + ts.reflectionProbeBoxProjection + " mixed " + ts.reflectionProbeBlending + ", 32 bit shadows " + ts.prefer32BitShadowMaps + ", see-through shadows " + ts.semitransparentShadows + ", detail bumps " + ts.detailNormalMap);
+                ts.cascadedShadowMaps = false; ts.hdr = false; ts.reflectionProbeBoxProjection = false; ts.reflectionProbeBlending = false; ts.prefer32BitShadowMaps = false; ts.semitransparentShadows = false; ts.renderingPath = RenderingPath.Forward; UnityEditor.Rendering.EditorGraphicsSettings.SetTierSettings(BuildTargetGroup.Android, t, ts);
+            }
+
             QualitySettings.shadows = ShadowQuality.Disable;
             QualitySettings.antiAliasing = 0;
             QualitySettings.vSyncCount = 0;
@@ -343,16 +350,13 @@ namespace TorchTag.EditorTools
             origin.CameraFloorOffsetObject = offset;
             var planes = originGo.AddComponent<ARPlaneManager>(); planes.planePrefab = planePrefab;
             originGo.AddComponent<ARRaycastManager>();
-            // the room's own light reflected on the robots' metal (ARCore environment HDR)
             // multiplayer: friends line up by scanning the marker on the host's screen
             var tim = originGo.AddComponent<ARTrackedImageManager>();
             var lib = MarkerLibrary();
             if (lib) tim.referenceLibrary = lib;
             tim.requestedMaxNumberOfMovingImages = 1;
             tim.enabled = false;
-            var probes = originGo.AddComponent<AREnvironmentProbeManager>();
-            probes.automaticPlacementRequested = true;
-            probes.environmentTextureHDRRequested = true;
+            // (no mirror images of the room from ARCore any more, 0.9.39: a picture all around, made anew again and again, and only the robots' old paint showed it)
 
             // second camera that draws only the gun, on top, so it never sinks into robots or walls
             var viewGo = new GameObject("View Camera"); viewGo.transform.SetParent(camGo.transform, false);

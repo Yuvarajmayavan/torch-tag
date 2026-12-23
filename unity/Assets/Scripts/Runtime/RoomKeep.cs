@@ -13,9 +13,9 @@ namespace TorchTag
     [DefaultExecutionOrder(-25000)]                 // after ARCore's pose, before the picture clock and the game
     public class RoomKeep : MonoBehaviour
     {
-        static RoomKeep I; Game g; Transform cam; TrackedPoseDriver driver; readonly TurnSense sense = new TurnSense(); bool lost, sensor; float t, fine; NotTrackingReason why;
+        static RoomKeep I; Game g; Transform cam; TrackedPoseDriver driver; readonly TurnSense sense = new TurnSense(); bool lost, sensor, byView; float t, fine; NotTrackingReason why; Quaternion kept = Quaternion.identity; double keptT;       // byView: the faster reading of the sensor (SteadyView) carries the view
         public static bool Lost => I && I.lost; public static float For => I && I.lost ? I.t : 0;
-        public static bool Blind => I && I.lost && I.t > .4f && I.sense.Known < 0;        // nothing keeps the robots in place: they hold their fire
+        public static bool Blind => I && I.lost && I.t > .4f && I.sense.Known < 0 && !I.byView;        // nothing keeps the robots in place: they hold their fire
         public static string Sense => I ? I.sense.Info : "";
         public static void Make(Game game) { if (I) return; I = game.gameObject.AddComponent<RoomKeep>(); I.g = game; I.cam = game.Cam.transform; I.driver = game.Cam.GetComponent<TrackedPoseDriver>(); }
         void OnDestroy() { if (I == this) I = null; }
@@ -25,9 +25,9 @@ namespace TorchTag
             if (!cam) return; bool on = g.Fighting && g.floor.CamOn; if (sensor != on) { sensor = on; if (on) { Input.gyro.enabled = true; Input.gyro.updateInterval = 1 / 60f; } } if (!on) { if (lost) Found(); fine = 0; return; }
             double now = Net.NetClock.Now, shown = now - (FrameClock.I ? FrameClock.I.Age : .07f); if (SystemInfo.supportsGyroscope) sense.Feel(now, Input.gyro.attitude);
             bool ok = ARSession.state == ARSessionState.SessionTracking || Application.isEditor; float dt = Time.unscaledDeltaTime;
-            if (ok) { if (lost) Found(); fine += dt; sense.Works(shown, cam.localRotation); return; }
-            if (!lost) { if (fine < .5f) return; lost = true; t = 0; why = NotTrackingReason.None; if (driver && sense.Known >= 0) driver.enabled = false; Report.Note("room lost"); }
-            t += dt; var r = ARSession.notTrackingReason; if (r != NotTrackingReason.None && r != NotTrackingReason.Initializing) why = r; if (sense.Turn(shown, out var q)) cam.localRotation = q;
+            if (ok) { if (lost) Found(); fine += dt; sense.Works(shown, cam.localRotation); kept = cam.localRotation; keptT = shown; return; }
+            if (!lost) { if (fine < .5f) return; lost = true; t = 0; why = NotTrackingReason.None; byView = SteadyView.Knows; if (driver && (byView || sense.Known >= 0)) driver.enabled = false; Report.Note("room lost"); }
+            t += dt; var r = ARSession.notTrackingReason; if (r != NotTrackingReason.None && r != NotTrackingReason.Initializing) why = r; if (byView && SteadyView.Between(keptT, shown, out var d)) { kept = kept * d; keptT = shown; cam.localRotation = kept; } else if (sense.Turn(shown, out var q)) cam.localRotation = q;
         }
         void Found() { lost = false; if (driver) driver.enabled = true; Report.LostRoom(t, why.ToString()); fine = 0; }
 

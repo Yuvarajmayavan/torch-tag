@@ -1,0 +1,125 @@
+name: Build the app and let it test itself on pretended phones
+
+# A trial before a release: builds the app (signed for tests only) and lets it play by itself on Android's emulator and in Android on an
+# ARM computer. Runs on the studio-check branch, when the message says [phone].
+on:
+  push:
+    branches: [studio-check]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: contains(github.event.head_commit.message, '[phone]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    steps:
+      - name: Free disk space
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: false
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: false
+          docker-images: false
+          swap-storage: true
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: unity/Library
+          key: Library-Android-${{ hashFiles('unity/Assets/**', 'unity/Packages/**', 'unity/ProjectSettings/**') }}
+          restore-keys: |
+            Library-Android-
+      - name: Pack Gun Studio into the app
+        run: |
+          rm -rf /tmp/gs unity/Assets/StreamingAssets/gunstudio
+          git clone -q --depth 1 https://github.com/Yuvarajmayavan/gun-studio /tmp/gs
+          mkdir -p unity/Assets/StreamingAssets/gunstudio
+          (cd /tmp/gs && cp -r index.html style.css js fonts vendor "$GITHUB_WORKSPACE/unity/Assets/StreamingAssets/gunstudio/")
+          git -C /tmp/gs log -1 --format=%ct > unity/Assets/StreamingAssets/gunstudio/version.txt
+      - name: Build with Unity
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: unity
+          unityVersion: 2022.3.60f1
+          targetPlatform: Android
+          buildName: TorchTag
+          buildsPath: build
+          buildMethod: TorchTag.EditorTools.Builder.Build
+          versioning: Custom
+          version: 0.0.${{ github.run_number }}
+          androidVersionCode: ${{ github.run_number }}
+          allowDirtyBuild: true
+      - name: Find APK
+        run: f=$(sudo find build -name '*.apk' | head -1); [ -n "$f" ] && sudo cp "$f" app.apk && sudo chown $(id -u) app.apk && ls -la app.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trial-apk
+          path: app.apk
+          retention-days: 3
+
+  emulator:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: 34, gpu: swangle_indirect }
+          - { api: 34, gpu: guest }
+          - { api: 30, gpu: swangle_indirect }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: trial-apk
+      - name: Let the emulator use the processor directly
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm; sleep 1; ls -la /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_4
+          cores: 4
+          ram-size: 5120M
+          disk-size: 8G
+          force-avd-creation: true
+          emulator-options: -no-snapshot -no-window -gpu ${{ matrix.gpu }} -noaudio -no-boot-anim -camera-back emulated
+          disable-animations: true
+          script: bash tools/phone/start.sh app.apk com.yuvaraj.torchtag 1200
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phone-${{ matrix.api }}-${{ matrix.gpu }}
+          path: phone
+          if-no-files-found: warn
+
+  arm:
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: trial-apk
+      - name: Android in a container
+        run: bash tools/phone/arm.sh
+      - name: The app in it
+        run: bash tools/phone/start.sh app.apk com.yuvaraj.torchtag 900
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phone-arm
+          path: phone
+          if-no-files-found: warn

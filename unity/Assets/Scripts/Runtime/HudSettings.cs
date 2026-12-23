@@ -41,13 +41,14 @@ namespace TorchTag
 
             Label(settings.transform, "Something not right? Play one fight, then send its numbers (no pictures, no names).", 20, Dim, new Vector2(0, 0), new Vector2(230, 216), new Vector2(360, 100), TextAnchor.LowerCenter, true); Btn(settings.transform, "SEND TEST REPORT", new Vector2(0, 0), new Vector2(230, 116), new Vector2(360, 84), () => Report.Send(g)).fontSize = 24;
             var gp = setPages[0].transform;
-            Row(gp, 0, "QUALITY", "SMOOTH keeps 60 fps on most phones. ULTRA looks best.", new[] { "SMOOTH", "BALANCED", "ULTRA" }, () => Settings.Quality, v => Settings.Quality = v);
+            rowGap = 126; Row(gp, 0, "QUALITY", "SMOOTH keeps 60 fps on most phones. ULTRA looks best.", new[] { "SMOOTH", "BALANCED", "ULTRA" }, () => Settings.Quality, v => Settings.Quality = v);
             Row(gp, 1, "FRAME RATE", "60 is smoother, 30 saves battery.", new[] { "30 FPS", "60 FPS" }, () => Settings.Fps >= 60 ? 1 : 0, v => Settings.Fps = v == 1 ? 60 : 30);
-            Row(gp, 2, "REAL WORLD", "Sofas, doors and walls hide robots and stop shots.", new[] { "OFF", "ON" }, () => g.floor.RealWorld ? 1 : 0, v => g.floor.SetRealWorld(v == 1));
-            Row(gp, 3, "SHADOWS", "Robots cast shadows on your floor.", new[] { "OFF", "ON" }, () => g.floor.Shadows ? 1 : 0, v => g.floor.SetShadows(v == 1));
-            Row(gp, 4, "SHOW FPS", "A frame counter beside the pause button.", new[] { "OFF", "ON" }, () => Settings.ShowFps ? 1 : 0, v => { Settings.ShowFps = v == 1; });
+            Row(gp, 2, "SMOOTH VIEW", "The room keeps moving between two camera pictures. OFF if the picture looks strange.", new[] { "OFF", "ON" }, () => Settings.Steady ? 1 : 0, v => { Settings.Steady = v == 1; SteadyView.Switched(); });
+            Row(gp, 3, "REAL WORLD", "Sofas, doors and walls hide robots and stop shots.", new[] { "OFF", "ON" }, () => g.floor.RealWorld ? 1 : 0, v => g.floor.SetRealWorld(v == 1));
+            Row(gp, 4, "SHADOWS", "Robots cast shadows on your floor.", new[] { "OFF", "ON" }, () => g.floor.Shadows ? 1 : 0, v => g.floor.SetShadows(v == 1));
+            Row(gp, 5, "SHOW FPS", "A frame counter beside the pause button.", new[] { "OFF", "ON" }, () => Settings.ShowFps ? 1 : 0, v => { Settings.ShowFps = v == 1; });
 
-            var ap = setPages[1].transform;
+            rowGap = 150; var ap = setPages[1].transform;
             Row(ap, 0, "SOUND EFFECTS", "Guns, hits and robots.", Steps, () => Step(Settings.SoundVol), v => Settings.SoundVol = v / 4f);
             Row(ap, 1, "MUSIC", "Menu and battle music.", Steps, () => Step(Settings.MusicVol), v => Settings.MusicVol = v / 4f);
             Row(ap, 2, "VOICES", "Your crew on the radio.", Steps, () => Step(Settings.VoiceVol), v => Settings.VoiceVol = v / 4f);
@@ -62,9 +63,9 @@ namespace TorchTag
             settings.SetActive(false);
         }
 
-        void Row(Transform page, int i, string name, string help, string[] opts, Func<int> get, Action<int> set)
+        float rowGap = 150; void Row(Transform page, int i, string name, string help, string[] opts, Func<int> get, Action<int> set)
         {
-            float y = -60 - i * 150;
+            float y = -60 - i * rowGap;
             Label(page, name, 32, Color.white, new Vector2(0, 1), new Vector2(440, y + 24), new Vector2(880, 44), TextAnchor.MiddleLeft);
             Label(page, help, 22, Dim, new Vector2(0, 1), new Vector2(440, y - 34), new Vector2(880, 64), TextAnchor.UpperLeft, true);
             var ch = new Choice { bg = new Image[opts.Length], tx = new Text[opts.Length], get = get };

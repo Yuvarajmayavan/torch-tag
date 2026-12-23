@@ -15,7 +15,7 @@ namespace TorchTag
         public bool IsNew { get; private set; }     // a new camera picture this frame
         public bool Exact { get; private set; }
         ARCameraManager cam; Transform eye;
-        long ns, seenNs; double baseOff; int which = -1; float calAt = -99;
+        long ns, seenNs; double baseOff; int which = -1; float calAt = -99; public double Boot { get; private set; }       // the phone's clock since it was switched on, against the NetClock: the sensors use it
         struct P { public double t; public Vector3 p; public Quaternion q; }
         readonly P[] past = new P[24]; int pw;
 
@@ -54,7 +54,7 @@ namespace TorchTag
                 double boot, mono;
                 using (var sc = new AndroidJavaClass("android.os.SystemClock")) boot = sc.CallStatic<long>("elapsedRealtimeNanos") * 1e-9 - Net.NetClock.Now;
                 using (var sy = new AndroidJavaClass("java.lang.System")) mono = sy.CallStatic<long>("nanoTime") * 1e-9 - Net.NetClock.Now;
-                double ab = now - (stamp - boot), am = now - (stamp - mono);
+                Boot = boot; double ab = now - (stamp - boot), am = now - (stamp - mono);
                 bool okB = ab > -.005 && ab < .25, okM = am > -.005 && am < .25;
                 if (okB) { which = 0; baseOff = boot; } else if (okM) { which = 1; baseOff = mono; } else which = -1;
                 if (which < 0) Debug.Log("Room Wars: camera clock unknown (" + ab.ToString("0.000") + ", " + am.ToString("0.000") + ")");

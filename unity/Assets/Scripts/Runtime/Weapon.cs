@@ -57,7 +57,7 @@ namespace TorchTag
 
         public void Init(Game game, Camera mainCam, Transform viewRoot, GunModel[] models, Material flashMat, Material gloveMat)
         {
-            g = game; cam = mainCam; root = viewRoot; mpb = new MaterialPropertyBlock();
+            TT.Noise(); g = game; cam = mainCam; root = viewRoot; mpb = new MaterialPropertyBlock();
             lastCamRot = cam.transform.rotation;
             vfx = new GameObject("viewFx").AddComponent<ViewFx>(); vfx.Init(root, g.matGun, g.matParticle);
             var ft = Resources.Load<Texture2D>("rw_flash"); flashMatI = new Material(flashMat) { mainTexture = ft ? ft : TT.Star }; if (ft) FlashMeshes(); glove = gloveMat;
@@ -126,7 +126,7 @@ namespace TorchTag
             }
             var lgo = new GameObject("muzzleLight"); lgo.transform.SetParent(gun.holder, false); lgo.transform.localPosition = m.muzzle + Vector3.forward * .05f;
             gun.light = lgo.AddComponent<Light>(); gun.light.type = LightType.Point; gun.light.range = 3.5f; gun.light.color = new Color(1f, .72f, .42f);
-            gun.light.intensity = 0; gun.light.shadows = LightShadows.None; gun.light.renderMode = LightRenderMode.ForcePixel; gun.light.enabled = false;
+            gun.light.intensity = 0; gun.light.shadows = LightShadows.None; gun.light.renderMode = LightRenderMode.ForceVertex; gun.light.enabled = false;      // (per dot, every shot had the gun, the arms and every near robot drawn a second time. The gun has its own light for it: _Flash)
             bool pistol = s.cls == "pistol";
             gun.hip = pistol ? new Vector3(.13f, -.12f, .30f) : new Vector3(.15f, -.135f, .30f);
             gun.ads = pistol ? new Vector3(0, -.018f, .27f) : new Vector3(0, -.012f, .2f);

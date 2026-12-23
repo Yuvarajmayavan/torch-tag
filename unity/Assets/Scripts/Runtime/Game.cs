@@ -62,7 +62,7 @@ namespace TorchTag
 
         void Start()
         {
-            Screen.sleepTimeout = SleepTimeout.NeverSleep;
+            TT.QuietLog(); Screen.sleepTimeout = SleepTimeout.NeverSleep;
             Story.Fresh(); LiveContent.Boot(this);           // saved live update: balance, skins, poster (before anything is built)
             cam.allowMSAA = true; if (viewCam) viewCam.allowMSAA = true;
 
@@ -85,7 +85,7 @@ namespace TorchTag
             Loadout.Check(Weapon); Weapon.Take(0, true);
             LiveContent.I.LoadGuns(Weapon);
             fx.Floor = floor;
-            People = gameObject.AddComponent<People>(); People.Init(this); People.OnLate = Weapon.LateMan; RoomKeep.Make(this);
+            People = gameObject.AddComponent<People>(); People.Init(this); People.OnLate = Weapon.LateMan; RoomKeep.Make(this); SteadyView.Make(this); PhoneWork.Make(this); SelfTest.Arm(this);
             Mp = gameObject.AddComponent<Mp>();
             Mp.Init(this);
             Coop = new Coop(this);
@@ -119,7 +119,7 @@ namespace TorchTag
             yield return null;
             ToMenu(); if (Stage) Stage.Arrive();
             if (!Hud.HasProfile) Hud.ShowProfile(); else if (!Film.Seen) Film.First(this);
-            if (ARSession.state == ARSessionState.NeedsInstall) yield return ARSession.Install();
+            if (SelfTest.On) yield break; if (ARSession.state == ARSessionState.NeedsInstall) yield return ARSession.Install();
             if (ARSession.state == ARSessionState.Unsupported && !Application.isEditor)
                 Hud.Message("This phone does not support Google AR (ARCore). The game needs it to place robots in your room.");
         }
@@ -131,7 +131,7 @@ namespace TorchTag
             catch (Exception e) { Debug.LogError("Room Wars: stage failed: " + e); }
         }
         // home, loading and the multiplayer start page: the picture behind the gun, phone camera off
-        bool AtHome => state == State.Menu || state == State.Boot || (state == State.MpMenu && (Mp.phase == Mp.Phase.Browse || Mp.phase == Mp.Phase.Off));
+        public bool OnHome => state == State.Menu; bool AtHome => state == State.Menu || state == State.Boot || (state == State.MpMenu && (Mp.phase == Mp.Phase.Browse || Mp.phase == Mp.Phase.Off));
         // the lobby shows everybody on the stage too, but there the phone keeps looking around, so the lined-up places stay true.
         // A friend who still has to line up sees the camera instead
         AutoSmooth smooth;
@@ -140,7 +140,7 @@ namespace TorchTag
         {
             bool home = AtHome || state == State.Film;
             floor.SetCamera(!home); People.Playing = state == State.Play || state == State.Paused || (state == State.Mp && Mp.IsCoop);
-            ShowHome(OnStage, state == State.Film); TickWarm(); if (Stage) Stage.Tick(Time.unscaledDeltaTime); { bool fight = state == State.Play || state == State.Mp; if (smooth) smooth.Tick(fight); if (fight) Report.Frame(Time.unscaledDeltaTime); }
+            ShowHome(OnStage, state == State.Film); TickWarm(); if (Stage) Stage.Tick(Time.unscaledDeltaTime); { bool fight = state == State.Play || state == State.Mp; if (smooth) smooth.Tick(fight, floor.CamOn && state != State.Over); if (fight) Report.Frame(Time.unscaledDeltaTime); }
         }
         void ShowHome(bool stage, bool film = false)
         {
@@ -151,7 +151,7 @@ namespace TorchTag
         // a film takes the whole screen: no fight, no phone camera, no garage
         State before; public void FilmMode(bool on)
         {
-            if (on) { before = state == State.Film ? State.Menu : state; ClearArena(); state = State.Film; if (Weapon) { Weapon.ClearInput(); Weapon.SetPreview(false); } if (Stage) Stage.Show(false); if (sun) sun.enabled = false; QualitySettings.shadows = ShadowQuality.All; QualitySettings.shadowDistance = 14; ShowHome(false, true); }          // a film has its own lamps: the sun of the room would shine on the guns
+            if (on) { before = state == State.Film ? State.Menu : state; ClearArena(); state = State.Film; if (Weapon) { Weapon.ClearInput(); Weapon.SetPreview(false); } if (Stage) Stage.Show(false); if (sun) sun.enabled = false; QualitySettings.shadows = AutoSmooth.Home < 3 ? ShadowQuality.All : ShadowQuality.HardOnly; QualitySettings.shadowDistance = 14; ShowHome(false, true); }          // a film has its own lamps: the sun of the room would shine on the guns
             else { state = before == State.Play || before == State.Paused ? State.Over : before; if (sun) sun.enabled = !(Stage && Stage.On); if (floor) floor.ShadowsAgain(); }
         }
         // the light in the player's room turns orange when the night is over: a window's patch on the floor, warmer light on people and robots
@@ -212,11 +212,11 @@ namespace TorchTag
         public void HomeQuiet() { ToMenu(); }
         public void StartStory(int i)
         {
-            Story.Pick(i); if (ARSession.state != ARSessionState.Unsupported || Application.isEditor) { Story.Off(); if (i == 10) { if (Story.Answer("major") == 2) Squad.Prepare(this, "major"); else Squad.Prepare(this, "arjun", "ghost"); } if (i == 11) Squad.Prepare(this, "kabir", "arjun", "vix", "meera", "ghost", Story.Answer("major") == 2 ? "major" : "kabir"); } StartRun(false, true, true); Hud.Warm(Story.Cast(i));
+            Story.Pick(i); if (ARSession.state != ARSessionState.Unsupported || Application.isEditor || SelfTest.On) { Story.Off(); if (i == 10) { if (Story.Answer("major") == 2) Squad.Prepare(this, "major"); else Squad.Prepare(this, "arjun", "ghost"); } if (i == 11) Squad.Prepare(this, "kabir", "arjun", "vix", "meera", "ghost", Story.Answer("major") == 2 ? "major" : "kabir"); } StartRun(false, true, true); Hud.Warm(Story.Cast(i));
         }
         public void StartRun(bool training, bool story = false, bool keepSquad = false)
         {
-            if (ARSession.state == ARSessionState.Unsupported && !Application.isEditor) { Hud.Message("This phone does not support Google AR (ARCore)."); return; }
+            if (ARSession.state == ARSessionState.Unsupported && !Application.isEditor && !SelfTest.On) { Hud.Message("This phone does not support Google AR (ARCore)."); return; }
             Time.timeScale = 1;
             ClearArena(); if (!keepSquad) Story.Off(); if (story) Story.Arm(this);
             Training = training; Report.Begin(story ? "mission " + (Story.Index + 1) : training ? "training" : "solo");
@@ -378,7 +378,7 @@ namespace TorchTag
             switch (state)
             {
                 case State.Scan:
-                    Hud.Scan(floor.ScanProgress, floor.Hint);
+                    Hud.Scan(floor.ScanProgress, PhoneWork.Hint ?? floor.Hint);
                     if (floor.Ready) { Sfx.I.Play("confirm", .8f); BeginPlay(); }
                     break;
                 case State.Play: TickPlay(dt); break;

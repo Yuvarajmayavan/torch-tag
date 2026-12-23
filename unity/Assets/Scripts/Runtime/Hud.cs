@@ -110,7 +110,7 @@ namespace TorchTag
         void TickFps(float udt)
         {
             bool on = Settings.ShowFps && play.activeSelf && !pause.activeSelf; if (fpsBg.gameObject.activeSelf != on) fpsBg.gameObject.SetActive(on); if (!on) { fpsAcc = 0; fpsN = 0; return; } fpsAcc += udt; fpsN++; if (fpsAcc < .5f) return;
-            float f = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; fpsText.text = Mathf.RoundToInt(f) + " FPS"; fpsDot.color = f > Settings.Fps * .88f ? new Color(.35f, 1, .5f) : f > Settings.Fps * .6f ? Sun : Red; fpsNet.text = g.Mp && g.Mp.Active ? g.Mp.NetInfo : "";
+            float f = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; fpsText.text = Mathf.RoundToInt(f) + " FPS"; fpsDot.color = f > Pace.Want * .88f ? new Color(.35f, 1, .5f) : f > Pace.Want * .6f ? Sun : Red; fpsNet.text = g.Mp && g.Mp.Active ? g.Mp.NetInfo : "";
         }
 
         /* ---------- pause: go on, start over, leave, and the settings you want in the middle of a fight ---------- */

@@ -15,12 +15,12 @@ Shader "RoomWars/Rift"
             fixed4 _Color, _Hot; float _Open, _Hurt, _Spin;
             struct v2f { float4 pos : SV_POSITION; float2 p : TEXCOORD0; };
             v2f vert (float4 v : POSITION, float2 uv : TEXCOORD0) { v2f o; o.pos = UnityObjectToClipPos(v); o.p = uv * 2 - 1; return o; }
-            float h2(float2 p) { p = frac(p * float2(123.34, 456.21)); p += dot(p, p + 45.32); return frac(p.x * p.y); }
-            float n2(float2 p) { float2 i = floor(p), f = frac(p); f = f * f * (3 - 2 * f); return lerp(lerp(h2(i), h2(i + float2(1,0)), f.x), lerp(h2(i + float2(0,1)), h2(i + float2(1,1)), f.x), f.y); }
+            // ready-made random numbers (TT.Noise), mixed by the graphics chip itself
+            sampler3D _RWNoise; float n2(float2 p) { float2 f = frac(p); return tex3D(_RWNoise, (float3(floor(p) + f * f * (3 - 2 * f), 7) + .5) / 32).r; }
             float fbm(float2 p) { return n2(p) * .55 + n2(p * 2.1 + 7) * .3 + n2(p * 4.3 + 3) * .15; }
             fixed4 frag (v2f i) : SV_Target
             {
-                float r = length(i.p) / max(.02, _Open), t = _Time.y * _Spin; if (r > 1.25) return 0;
+                float r = length(i.p) / max(.02, _Open), t = _Time.y * _Spin; if (r > 1.25 || dot(i.p, i.p) >= 1) return 0;
                 float a = r * 4.2 - t * 1.6, s = sin(a), c = cos(a); float2 q = float2(i.p.x * c - i.p.y * s, i.p.x * s + i.p.y * c) / max(.02, _Open);
                 float f = fbm(q * 3.1 + float2(0, t * .4)), g = fbm(q * 7 - t * .6);
                 float rim = .84 + (f - .5) * .16, ring = exp(-pow((r - rim) / .045, 2)), halo = exp(-pow((r - rim) / (r > rim ? .095 : .16), 2)) * .55;

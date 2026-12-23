@@ -129,7 +129,51 @@ jobs:
           name: TorchTag-apk-${{ github.run_number }}
           path: TorchTag.apk
           retention-days: 14
+    outputs:
+      size: ${{ steps.apk.outputs.size }}
 
+  # this very APK is installed on a pretended phone and has to start, play a fight and a mission there (SelfTest.cs) before anybody gets it
+  phone:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: TorchTag-apk-${{ github.run_number }}
+      - name: Let the emulator use the processor directly
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm; sleep 1; ls -la /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_4
+          cores: 4
+          ram-size: 5120M
+          disk-size: 8G
+          force-avd-creation: true
+          emulator-options: -no-snapshot -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back emulated
+          disable-animations: true
+          script: bash tools/phone/start.sh TorchTag.apk com.yuvaraj.torchtag 1200
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phone-${{ github.run_number }}
+          path: phone
+          if-no-files-found: warn
+          retention-days: 14
+
+  publish:
+    needs: [build, phone]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: TorchTag-apk-${{ github.run_number }}
       - name: Publish APK as a release
         uses: softprops/action-gh-release@v2
         with:
@@ -137,7 +181,7 @@ jobs:
           name: Room Wars APK 0.9.${{ github.run_number }}
           target_commitish: ${{ github.sha }}
           body: |
-            Android test build of Room Wars (Unity + ARCore), ${{ steps.apk.outputs.size }} MB.
+            Android test build of Room Wars (Unity + ARCore), ${{ needs.build.outputs.size }} MB.
             Install: download TorchTag.apk on the phone, open it, allow installs from this source.
           files: TorchTag.apk
           make_latest: true

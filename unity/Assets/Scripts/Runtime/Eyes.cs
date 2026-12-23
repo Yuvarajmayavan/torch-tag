@@ -280,11 +280,18 @@ namespace TorchTag
             Take();
         }
 
+        // How long until the next look. Between two looks the network (or, alone, their last steps) carries people on: eight looks a second
+        // hit as well as fifteen (tools/tracktest), and take half as much from the phone. With nobody about, a few are enough to notice
+        // somebody. Never more than a third of one core, and less when the game is not smooth
+        float Pause()
+        {
+            float least = Hot ? .085f : Time.unscaledTime - somebodyAt < 1.5f ? .115f : Expected ? .13f : .28f; return Mathf.Clamp(Ms * .003f, least, .45f) * AutoSmooth.Ease;
+        }
+        float somebodyAt = -9;                                 // when a person was in the picture the last time
         void Take()
         {
             var fc = FrameClock.I; if (!fc || !fc.Exact || !fc.IsNew) return;
-            // about 15 a second, more while shots are fired at somebody; a slow phone gets fewer, so the game itself stays smooth
-            startAt = Time.unscaledTime; nextAt = startAt + Mathf.Clamp(Ms * (Hot ? .0015f : .0024f), Hot ? .045f : AutoSmooth.FewerLooks && Ms > 40 ? .09f : .06f, .5f);
+            startAt = Time.unscaledTime; nextAt = startAt + Pause();
             if (!cam.TryGetIntrinsics(out var k) || !cam.TryAcquireLatestCpuImage(out var img)) return;
             using (img)
             {
@@ -297,7 +304,7 @@ namespace TorchTag
                 fx = k.focalLength.x * r; fy = k.focalLength.y * r; cx = k.principalPoint.x * r; cy = k.principalPoint.y * r;
                 if (turned) { cx = w - cx; cy = h - cy; }
                 if (fx < 50 || fy < 50) return;
-                sq = h; x0 = (w - h) / 2; aimX = (cx - x0) / sq; aimY = cy / sq;
+                sq = h; x0 = (w - h) / 2; aimX = (cx - x0) / sq; aimY = cy / sq; if (SteadyView.Ahead(out var dir) && Spot(dir, out float ax, out float ay, out _)) { aimX = ax; aimY = ay; }      // where the crosshair points in this picture
                 // the finder looks at the whole picture twice a second, more often when several players walk about
                 bool due = startAt - foundAt >= (Crowd ? .16f : .55f); have = locked = Expected = false; float age = (float)(picT - fT), px, py;
                 // where the person should be in this picture: their last place, carried on, seen from where the phone is now
@@ -340,7 +347,7 @@ namespace TorchTag
                 if (dup < 0 && s.n < s.box.Length) { dup = s.n; s.box[s.n++] = x; }
                 if (i == shapeOf && dup >= 0) { if (hasShape) s.shape.box = dup; else if (asked) s.denied = dup; }
             }
-            if (searched) foundAt = Time.unscaledTime;
+            if (searched) foundAt = Time.unscaledTime; if (s.n > 0) somebodyAt = Time.unscaledTime;
             if (s.shape.box >= 0) { Shape(s.shape); s.shape.sure = sure[0]; Confirmed++; Remember(); } else { fGood = false; }
             if (Crowd) for (int i = 0; i < s.n; i++) Dress(ref s.box[i], s.shape.box == i ? s.shape : null);
             OnSeen?.Invoke(s);

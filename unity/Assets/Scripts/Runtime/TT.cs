@@ -56,11 +56,27 @@ namespace TorchTag
 
     public static class TT
     {
-        // the build check measures with this where the time goes; the app itself doesn't contain the calls
-        [System.Diagnostics.Conditional("UNITY_EDITOR")] public static void Step(string what)
+        // Unity leaves out of the app what no script names. Its ready-made shapes bring these along: without the capsule every energy drink
+        // wrote an error into the phone's log, with a search for where it came from, in the middle of the fight (until 0.9.38)
+        public static readonly System.Type[] Shapes = { typeof(CapsuleCollider), typeof(SphereCollider), typeof(BoxCollider), typeof(MeshCollider) };
+        // a line in the log is a line, nobody has to find out where it came from: that takes a weak phone a millisecond or two
+        public static void QuietLog() { if (Application.isEditor || Shapes.Length < 4) return; Application.SetStackTraceLogType(LogType.Log, StackTraceLogType.None); Application.SetStackTraceLogType(LogType.Warning, StackTraceLogType.None); }
+        // random numbers in a cube, for the grain and the camouflage of guns (Gun.shader)
+        static Texture3D noise; public static void Noise()
+        {
+            if (!noise)
+            {
+                const int N = 32; noise = new Texture3D(N, N, N, TextureFormat.R8, false) { name = "noise", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear }; var b = new byte[N * N * N]; var r = new System.Random(20261223); r.NextBytes(b); noise.SetPixelData(b, 0); noise.Apply(false);
+            }
+            Shader.SetGlobalTexture("_RWNoise", noise);
+        }
+        // what has just been done: the build check measures with this where the time goes, and on the phone the test report says what a late picture was busy with
+        public static void Step(string what)
         {
 #if UNITY_EDITOR
             if (Application.isPlaying) AutoPlay.Mark(what);
+#else
+            PhoneWork.Mark(what);
 #endif
         }
         public static readonly WeaponStats[] Weapons =

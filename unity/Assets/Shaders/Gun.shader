@@ -15,7 +15,7 @@ Shader "RoomWars/Gun"
         _Paint ("Paint this part", Float) = 1
         _Gloss ("Gloss", Range(0,1)) = .45
         _Metal ("Metal", Range(0,1)) = .2
-        _CamoScale ("Camo scale", Float) = 2.5
+        _CamoScale ("Camo scale (patches a metre)", Float) = 13
         _Flash ("Muzzle light", Color) = (0,0,0,0)
         _MainTex ("Texture (live-content guns)", 2D) = "white" {}
         _UseTex ("Use texture", Float) = 0
@@ -40,7 +40,7 @@ Shader "RoomWars/Gun"
             #include "Lighting.cginc"
             #include "AutoLight.cginc"
             fixed4 _Color, _C1, _C2, _C3, _Flash; float _Skin, _Paint, _Gloss, _Metal, _CamoScale, _UseTex, _Unit, _AO, _Heat, _HeatZ; fixed4 _Glow;
-            sampler2D _MainTex, _GlowTex; float4 _MainTex_ST; half4 _RWEnv;
+            sampler2D _MainTex, _GlowTex; float4 _MainTex_ST; half4 _RWEnv; sampler3D _RWNoise;
             struct v2f { float4 pos : SV_POSITION; float3 wn : TEXCOORD0; float3 wp : TEXCOORD1; float3 op : TEXCOORD2; float3 on : TEXCOORD3; float3 sh : TEXCOORD4; float3 uv : TEXCOORD5; };
             struct vin { float4 vertex : POSITION; float3 normal : NORMAL; float4 texcoord : TEXCOORD0; fixed4 color : COLOR; };
             v2f vert (vin v)
@@ -52,12 +52,9 @@ Shader "RoomWars/Gun"
                 return o;
             }
             float hash(float3 p) { p = frac(p * .3183099 + .1); p *= 17; return frac(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-            float noise(float3 x)
-            {
-                float3 i = floor(x), f = frac(x); f = f * f * (3 - 2 * f);
-                return lerp(lerp(lerp(hash(i), hash(i + float3(1,0,0)), f.x), lerp(hash(i + float3(0,1,0)), hash(i + float3(1,1,0)), f.x), f.y),
-                            lerp(lerp(hash(i + float3(0,0,1)), hash(i + float3(1,0,1)), f.x), lerp(hash(i + float3(0,1,1)), hash(i + float3(1,1,1)), f.x), f.y), f.z);
-            }
+            // 32 x 32 x 32 random numbers (TT.Noise), and the graphics chip mixes the eight around a place by itself. Until 0.9.38 every dot of a
+            // gun worked out up to 56 random numbers on its own: on a weak phone that was a big part of the whole picture's time
+            float noise(float3 x) { float3 f = frac(x); return tex3D(_RWNoise, (floor(x) + f * f * (3 - 2 * f) + .5) / 32).r; }
             float fbm(float3 p) { return noise(p) * .55 + noise(p * 2.1) * .3 + noise(p * 4.3) * .15; }
             // a photo studio: bright softboxes overhead and to the left, a dark floor, a cool horizon
             float3 studio(float3 r)
@@ -77,7 +74,7 @@ Shader "RoomWars/Gun"
                 {
                     float c = fbm(i.op * _CamoScale);
                     float c2 = fbm(i.op * _CamoScale * 1.7 + 11.3);
-                    base = c < .42 ? _C1.rgb : (c2 < .45 ? _C2.rgb : _C3.rgb);
+                    base = lerp(_C1.rgb, lerp(_C2.rgb, _C3.rgb, smoothstep(.438, .462, c2)), smoothstep(.408, .432, c));
                     gloss = .25; metal = 0;
                 }
                 else if (_Skin > 1.5 && _Skin < 2.5)
@@ -97,7 +94,7 @@ Shader "RoomWars/Gun"
                 else if (_Skin > 4.5 && _Skin < 5.5 && _Paint > .5)
                 {
                     // digital camo: square pixels in three colours, two sizes
-                    float3 p1 = floor(i.op * _CamoScale * 9), p2 = floor(i.op * _CamoScale * 4.5);
+                    float3 p1 = floor(i.op * _CamoScale * 6), p2 = floor(i.op * _CamoScale * 3);
                     float a1 = hash(p1 + 3.1), a2 = hash(p2 + 7.7);
                     base = a2 < .33 ? _C1.rgb : (a1 < .5 ? _C2.rgb : _C3.rgb);
                     gloss = .3; metal = 0;
@@ -143,7 +140,7 @@ Shader "RoomWars/Gun"
                 float ndl = saturate(dot(n, l));
                 float3 h = normalize(l + v);
                 float sp = pow(saturate(dot(n, h)), lerp(8, 160, gloss)) * lerp(.15, 1.2, gloss);
-                float fres = pow(1 - saturate(dot(n, v)), 4);
+                float fres = 1 - saturate(dot(n, v)); fres *= fres; fres *= fres;
                 float3 r = reflect(-v, n);
                 float3 place = lerp(1, _RWEnv.rgb, _RWEnv.a), env = studio(r) * place;          // in a film or at night the gun mirrors the light of that place
                 // baked shade: joints and corners are dark, open edges catch the light

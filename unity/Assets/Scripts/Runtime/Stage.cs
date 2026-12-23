@@ -107,9 +107,11 @@ namespace TorchTag
         }
         // the camera stands where this view wants it (no longer on its way)
         public bool Settled { get { Want(out var p, out _, out _, out _, out _); return (cp - p).sqrMagnitude < .06f; } }
+        // shadows as good as this phone can draw them smoothly
+        public void Lamps() { if (!On) return; int k = AutoSmooth.Home; QualitySettings.shadows = k < 2 ? ShadowQuality.All : k < 3 ? ShadowQuality.HardOnly : ShadowQuality.Disable; QualitySettings.shadowResolution = k < 2 ? ShadowResolution.High : ShadowResolution.Medium; QualitySettings.shadowDistance = 9; }
         public void Show(bool on)
         {
-            if (On == on && gameObject.activeSelf == on) return; On = on; Shader.SetGlobalFloat("_RWSoft", on ? 1 : 0); if (!on) Shader.SetGlobalColor("_RWEnv", new Color(1, 1, 1, 0)); if (on) Hours(); gameObject.SetActive(on); if (g.sun) g.sun.enabled = !on; if (on) { QualitySettings.shadows = ShadowQuality.All; QualitySettings.shadowResolution = ShadowResolution.High; QualitySettings.shadowDistance = 9; QualitySettings.skinWeights = SkinWeights.FourBones; if (dust) dust.Play(); foreach (var s in spots) if (s.f) s.f.Refresh(); } else if (g.floor) g.floor.ShadowsAgain();
+            if (On == on && gameObject.activeSelf == on) return; On = on; Shader.SetGlobalFloat("_RWSoft", on ? 1 : 0); if (!on) Shader.SetGlobalColor("_RWEnv", new Color(1, 1, 1, 0)); if (on) Hours(); gameObject.SetActive(on); if (g.sun) g.sun.enabled = !on; if (on) { Lamps(); QualitySettings.skinWeights = SkinWeights.FourBones; if (dust) dust.Play(); foreach (var s in spots) if (s.f) s.f.Refresh(); } else if (g.floor) g.floor.ShadowsAgain();
         }
 
         public void Tick(float dt)

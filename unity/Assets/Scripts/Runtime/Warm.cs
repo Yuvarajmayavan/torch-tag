@@ -19,7 +19,7 @@ namespace TorchTag
         public static IEnumerator Run(Game g)
         {
             Done = false; Part = 0; Bad = ""; float t0 = Time.realtimeSinceStartup; bool sound = Sfx.I && Sfx.I.soundOn; if (Sfx.I) Sfx.I.soundOn = false;
-            var root = new GameObject("warm").transform; root.position = At; RenderTexture rt = null; Camera eye = null; Light lamp = null; var now = new List<GameObject>(); Enemy robot = null; var made = new List<Material>();
+            var root = new GameObject("warm").transform; root.position = At; RenderTexture rt = null; Camera eye = null; Light lamp = null, shot = null; var now = new List<GameObject>(); Enemy robot = null; var made = new List<Material>();
             void Try(string what, Action a) { try { a(); } catch (Exception e) { Bad += what + " "; Debug.LogWarning("Room Wars: warm-up " + what + ": " + e); } }
             Transform Bit(PrimitiveType t, Material m, Vector3 p, float s, int layer, bool shade)
             {
@@ -28,13 +28,15 @@ namespace TorchTag
             Material New(string shader, Texture tx) { var s = Shader.Find(shader); if (!s) return null; var m = new Material(s) { mainTexture = tx }; made.Add(m); return m; }
             void Clear() { if (Voice.I) Voice.I.OnceEnd(); foreach (var o in now) if (o) UnityEngine.Object.Destroy(o); now.Clear(); if (robot != null) { robot.Destroy(); robot = null; } }
             // once with the light of a shot, once without
-            void Draw() { if (!eye) return; bool sun = g.sun && g.sun.enabled; if (g.sun) g.sun.enabled = true; if (lamp) lamp.enabled = true; eye.Render(); if (lamp) lamp.enabled = false; eye.Render(); if (g.sun) g.sun.enabled = sun; }
+            void Draw() { if (!eye) return; bool sun = g.sun && g.sun.enabled; if (g.sun) g.sun.enabled = true; if (lamp) lamp.enabled = shot.enabled = true; eye.Render(); if (lamp) lamp.enabled = shot.enabled = false; eye.Render(); if (g.sun) g.sun.enabled = sun; }
 
             Try("camera", () =>
             {
                 rt = new RenderTexture(128, 128, 24) { antiAliasing = QualitySettings.antiAliasing > 1 ? QualitySettings.antiAliasing : 1, name = "warm" }; eye = new GameObject("eye").AddComponent<Camera>(); eye.CopyFrom(g.cam); eye.enabled = false; eye.targetTexture = rt; eye.cullingMask = ~0; eye.clearFlags = CameraClearFlags.SolidColor; eye.backgroundColor = Color.gray; eye.ResetProjectionMatrix(); eye.fieldOfView = 60; eye.nearClipPlane = .05f; eye.farClipPlane = 14;
                 eye.transform.SetParent(root, false); eye.transform.localPosition = new Vector3(0, 1.3f, -4); eye.transform.localRotation = Quaternion.Euler(5, 0, 0);
                 lamp = new GameObject("lamp").AddComponent<Light>(); lamp.transform.SetParent(root, false); lamp.transform.localPosition = new Vector3(0, 1.4f, -1.2f); lamp.type = LightType.Point; lamp.range = 6; lamp.intensity = 1; lamp.shadows = LightShadows.None; lamp.renderMode = LightRenderMode.ForcePixel; lamp.cullingMask = 1 << Weapon.ViewLayer; lamp.enabled = false;
+                // the light of a shot is a light of another kind (Weapon.cs): it falls on robots, arms and things too
+                shot = new GameObject("shot").AddComponent<Light>(); shot.transform.SetParent(root, false); shot.transform.localPosition = new Vector3(.2f, 1.2f, -1.4f); shot.type = LightType.Point; shot.range = 6; shot.intensity = 1; shot.shadows = LightShadows.None; shot.renderMode = LightRenderMode.ForceVertex; shot.enabled = false;
             });
             var jobs = new List<KeyValuePair<string, Action>>(); void Job(string n, Action a) => jobs.Add(new KeyValuePair<string, Action>(n, a));
             // the gun, the hands, the glass of a sight, shadows on the floor

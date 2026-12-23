@@ -23,7 +23,7 @@ namespace TorchTag
             static Color Gamma(Color c) => new Color(Mathf.LinearToGammaSpace(c.r), Mathf.LinearToGammaSpace(c.g), Mathf.LinearToGammaSpace(c.b), 1);
             UnityEngine.Material Make(Color linear, Texture2D tex, float metal, float rough)
             {
-                var m = proto ? new UnityEngine.Material(proto) : new UnityEngine.Material(Shader.Find("RoomWars/Gun"));
+                TT.Noise(); var m = proto ? new UnityEngine.Material(proto) : new UnityEngine.Material(Shader.Find("RoomWars/Gun"));
                 m.color = Gamma(linear);
                 if (tex) { m.mainTexture = tex; m.SetFloat("_UseTex", 1); }
                 m.SetFloat("_Metal", Mathf.Clamp(metal, 0, 1) * .8f);

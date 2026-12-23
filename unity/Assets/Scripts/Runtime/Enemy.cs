@@ -45,8 +45,17 @@ namespace TorchTag
 #if UNITY_EDITOR
         // the middle of the biggest piece of its body
         public Vector3 CheckMid { get { float best = 0; var at = Middle; foreach (var b in boxes) { if (!b.t) continue; var k = b.t.lossyScale; float v = Mathf.Abs(b.h.x * k.x * b.h.y * k.y * b.h.z * k.z); if (v > best) { best = v; at = b.t.TransformPoint(b.c); } } return at; } }
+        public static Material CheckPaint(Material m, bool old) { if (!old) return Paint(m); foreach (var p in paints) if (p.Value == m) return p.Key; return m; }
         public Vector3 AimPoint { get { foreach (var b in balls) if (b.zone == Zone.Weak) return b.t.position; return Middle; } }
 #endif
+
+        // the model's own textures in our own, much lighter paint (RWRobot.shader)
+        static readonly Dictionary<Material, Material> paints = new Dictionary<Material, Material>(); static Shader paint;
+        static Material Paint(Material m)
+        {
+            if (!m || !m.HasProperty("baseColorTexture") || m.shader == paint) return m; if (paints.TryGetValue(m, out var x) && x) return x; if (!paint) paint = Shader.Find("RoomWars/Robot"); if (!paint || !paint.isSupported) return m;
+            x = new Material(paint) { name = m.name + " light" }; foreach (var n in new[] { "baseColorTexture", "normalTexture", "metallicRoughnessTexture" }) if (m.HasProperty(n) && m.GetTexture(n)) x.SetTexture(n, m.GetTexture(n)); if (m.HasProperty("baseColorFactor")) x.SetColor("baseColorFactor", m.GetColor("baseColorFactor")); x.SetTextureScale("baseColorTexture", m.GetTextureScale("baseColorTexture")); x.SetTextureOffset("baseColorTexture", m.GetTextureOffset("baseColorTexture")); paints[m] = x; return x;
+        }
 
         public Enemy(RobotType t, GameObject prefab, AnimationClip[] clips, Vector3 pos, float yaw, int wave, Game g)
         {
@@ -63,7 +72,7 @@ namespace TorchTag
             var bl = new List<Transform>();
             foreach (var s in skins) { s.updateWhenOffscreen = false; if (s.bones != null) foreach (var b in s.bones) if (b && !bl.Contains(b)) bl.Add(b); }
             bones = bl.Count > 0 ? bl.ToArray() : new[] { model };
-            foreach (var r in rends) { r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; r.receiveShadows = false; }   // real shadows on the floor
+            foreach (var r in rends) { r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; r.receiveShadows = false; r.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off; r.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off; r.sharedMaterial = Paint(r.sharedMaterial); }   // real shadows on the floor
 
             // hit spheres (model space, glTF x mirrored for Unity)
             foreach (var h in t.hits)
