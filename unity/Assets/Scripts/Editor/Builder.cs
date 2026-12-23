@@ -50,7 +50,8 @@ namespace TorchTag.EditorTools
                 if (!path.EndsWith(".apk")) path = Path.Combine(path, "TorchTag.apk");
                 Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));
                 var opts = new BuildPlayerOptions { scenes = new[] { ScenePath }, locationPathName = path, target = BuildTarget.Android, targetGroup = BuildTargetGroup.Android, options = BuildOptions.None };
-                var rep = BuildPipeline.BuildPlayer(opts);
+                if (PhoneShaders.Check() > 0) throw new Exception("a shader does not work on the phone"); PhoneShaders.Listen(true);
+                var rep = BuildPipeline.BuildPlayer(opts); PhoneShaders.Listen(false); if (PhoneShaders.Said.Count > 0) throw new Exception("the phone's compiler refused: " + string.Join("; ", PhoneShaders.Said));
                 Debug.Log($"[TorchTag] build {rep.summary.result}, {rep.summary.totalSize / (1024 * 1024)} MB, {rep.summary.totalErrors} errors -> {path}");
                 if (rep.summary.result != BuildResult.Succeeded) code = 1;
             }
@@ -62,7 +63,7 @@ namespace TorchTag.EditorTools
         public static void Check()
         {
             int code = 0;
-            Plain = true; QualitySettings.anisotropicFiltering = AnisotropicFiltering.Disable; try { Setup(); ShaderUtil.allowAsyncCompilation = false; if (!File.Exists("speed.txt") && !File.Exists("story.txt")) StudioCheck.Run(); } catch (Exception e) { Debug.LogError("[TorchTag] check failed: " + e); code = 1; }
+            Plain = true; QualitySettings.anisotropicFiltering = AnisotropicFiltering.Disable; try { Setup(); ShaderUtil.allowAsyncCompilation = false; if (PhoneShaders.Check() > 0) code = 1; if (!File.Exists("speed.txt") && !File.Exists("story.txt")) StudioCheck.Run(); } catch (Exception e) { Debug.LogError("[TorchTag] check failed: " + e); code = 1; }
             PlayTest.Begin(ScenePath, code);                 // then a robot player plays the whole game; it ends the editor
         }
 
