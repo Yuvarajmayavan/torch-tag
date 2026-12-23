@@ -618,7 +618,7 @@ namespace TorchTag
 
         void Shoot(Gun gun)
         {
-            Report.Note("shot");
+            Report.Note("shot"); shotN++;
             var s = gun.s;
             gun.ammo--; cool = s.rate; Missions.Add("shots"); Report.Fired(); bloom = Mathf.Min(1, bloom + (s.auto ? .12f : .35f));
             Sfx.I.Gun(s.Snd, s.quiet);
@@ -659,6 +659,11 @@ namespace TorchTag
             if (gun.ammo == 0) { if (boltT < 0 && pumpT < 0) Reload(); }
         }
 
+#if UNITY_EDITOR
+        public void CheckAim() => FindAim();
+        public void CheckShot(bool wild = false) { G.ammo = 20; if (wild) { bloom = 1; Spread = G.s.spread + .02f; } Shoot(G); }
+#endif
+
         void FlashOn(Gun gun)
         {
             flashT = .05f; flashRoll = Random.Range(0, 360f); var s = gun.s; flashSize = (s.quiet ? .035f : s.cls == "shotgun" ? .2f : s.cls == "sniper" ? .21f : s.cls == "pistol" ? .1f : .13f) * Random.Range(.85f, 1.2f);
@@ -689,38 +694,58 @@ namespace TorchTag
             Sfx.I.Play("hm_hit", .55f, Random.Range(.95f, 1.05f));
         }
 
+        // the nearest robot this shot meets
+        bool Robot(Ray ray, float slack, float more, out Enemy e, out float ed, out Zone ez) { e = null; ed = 1e9f; ez = Zone.Body; foreach (var x in g.Enemies) if (x.RayHit(ray, slack, more, out float d, out var z) && d < ed) { ed = d; e = x; ez = z; } return e != null; }
+
+        // Is a robot hidden behind a real wall? Nobody goes on shooting at a robot he can't see: if the phone says "wall" shot after
+        // shot, the phone is wrong, and the wall is not believed for a while
+        int shotN, wallN, wallShot = -1; float wallAt = -9, wallOff = -9;
+        bool Wall(Ray ray, float d)
+        {
+            if (Time.time < wallOff || !g.floor || !g.floor.Covered(ray, d, out _)) return false; if (wallShot == shotN) return true;
+            wallShot = shotN; wallN = Time.time - wallAt > 1.6f ? 1 : wallN + 1; wallAt = Time.time; if (wallN < 3) return true; wallOff = Time.time + 15; wallN = 0; Report.Doubt(); return false;
+        }
+
         // returns 0 miss, 1 body, 2 weak spot, 3 kill
         int Hit(Ray ray, WeaponStats s, Vector3 muzzleW, bool tracer)
         {
-            const int mask = ~(1 << ViewLayer);
-            bool got = Physics.Raycast(ray, out var hit, 90, mask, QueryTriggerInteraction.Ignore);
+            // gates and drinks have a body of their own, nothing else has
+            const int mask = ~(1 << ViewLayer); bool got = Physics.Raycast(ray, out var hit, 90, mask, QueryTriggerInteraction.Ignore);
             // other players: tested against where they were in the picture you aimed at (Mp), unless a robot is in front
             bool pvp = g.Mp && g.Mp.Fighting && !g.Mp.IsCoop;
-            if (pvp && g.Mp.RayPlayers(ray, Settings.AimAssist ? Mp.AimHelp : 0, out var who, out var pz, out float pd))
+            if (pvp && g.Mp.RayPlayers(ray, Settings.AimAssist ? Mp.AimHelp : 0, out var who, out var pz, out float pd, out bool seen))
             {
-                var at = ray.origin + ray.direction * pd;
-                Vector3 stop = at; bool wallHit = g.floor && g.floor.Blocked(ray, pd, out stop); if (wallHit) at = stop;
+                // the camera sees this very person under the crosshair: then there is no wall in between, whatever the depth says
+                var at = ray.origin + ray.direction * pd; Vector3 stop = at; bool wallHit = !seen && !g.Mp.Someone(ray) && g.floor && g.floor.Blocked(ray, pd, out stop); if (wallHit) at = stop;
                 if (tracer) { if (!wallHit) Trace(muzzleW, at, s); g.Mp.LocalShot(muzzleW, at, TT.WeaponIndex(s.quiet ? "spectre" : s.Base)); }
                 if (wallHit) { Room(ray, s, tracer, muzzleW, false); return 0; }
                 Report.Player(false); PlayerHit(who, pz, s.damage, at);
                 return pz == Zone.Weak ? 2 : 1;
             }
+            // a friend or somebody who doesn't play stands in the way: his body stops the shot, and nobody is hurt
+            if (pvp && g.Mp.Stopped > 0)
+            {
+                var at = ray.origin + ray.direction * g.Mp.StoppedAt; if (tracer) { Trace(muzzleW, at, s); Fx.I.Person(null, at, -ray.direction, Zone.Body, g.Mp.StoppedAt, true); g.Hud.PersonHit(g.Mp.StoppedName, Zone.Body, true); } return -1;
+            }
             if (pvp) { Report.PlayerMiss(); g.Mp.Missed(ray, s.damage); }
             // robots: tested against the shape of their own body, from any distance, even when they stand right in front of the lens
-            Enemy e = null; float ed = 1e9f; var ez = Zone.Body; foreach (var x in g.Enemies) if (x.RayHit(ray, .015f, .002f, out float d0, out var z0) && d0 < ed) { ed = d0; e = x; ez = z0; }
+            bool straight = Robot(ray, .015f, .002f, out var e, out float ed, out var ez);
+            // what the crosshair lies on gets hit: a single bullet's spread never carries it past the robot you aim at
+            if (!straight && s.pellets <= 1 && AimRobot != null) { var c = CenterRay; if (Robot(c, .015f, .002f, out e, out ed, out ez)) { ray = c; straight = true; got = Physics.Raycast(ray, out hit, 90, mask, QueryTriggerInteraction.Ignore); } }
             // gentle aim help: a near miss that passes very close to a robot still counts
-            if (e == null && Settings.AimAssist) foreach (var x in g.Enemies) if (x.RayHit(ray, .06f, .011f, out float d0, out var z0) && d0 < ed) { ed = d0; e = x; ez = z0 == Zone.Weak ? Zone.Body : z0; }
+            if (!straight && Settings.AimAssist && Robot(ray, .06f, .011f, out e, out ed, out ez) && ez == Zone.Weak) ez = Zone.Body;
             if (!got && e == null && Settings.AimAssist && Physics.SphereCast(ray, .09f, out var h2, 45, mask, QueryTriggerInteraction.Ignore)) { hit = h2; got = true; }
             if (got && hit.distance < ed) e = null; else if (e != null) got = false;
-            // something of the game was hit, or a real person, or the real room: whichever is nearest. A robot you can see always counts
-            float gd = e != null ? ed : got ? hit.distance : 14; if (g.People.Working && g.People.Playing && g.People.Hit(ray, g.People.Clock.T, Settings.AimAssist ? .03f : .01f, e != null ? Mathf.Max(0, gd - .8f) : gd, out var man, out var mz, out float md) && !(g.floor && g.floor.Surface(ray, out var cover) && cover.d < md - .65f))
+            bool wall = e != null && Wall(ray, ed);
+            // a real person takes the shot only where no robot is seen: what you see is what you hit
+            if ((e == null || !straight || wall) && g.People.Working && g.People.Playing && g.People.Hit(ray, g.People.Clock.T, Settings.AimAssist ? .03f : .01f, e != null ? Mathf.Max(0, ed - .3f) : got ? hit.distance : 14, out var man, out var mz, out float md) && !(g.floor && g.floor.Surface(ray, out var cover) && cover.d < md - .65f))
             {
                 var mp = ray.origin + ray.direction * md; if (tracer) Trace(muzzleW, mp, s); Report.Person(false); ManHit(man, mz, s.damage, mp); return -1;
             }
             if (e == null && !got) { if (AimRobot != null && s.pellets <= 1) Report.AimedMiss(); Room(ray, s, tracer, muzzleW, true); return 0; }
             if (e == null) { if (tracer) Trace(muzzleW, hit.point, s); var drink = hit.collider.GetComponent<EnergyDrink>(); if (drink) { drink.Collect(); return 1; } var tgt = hit.collider.GetComponent<Target>(); return tgt ? tgt.Shot(s.damage, hit.point, hit.normal, ray, g) : 0; }
             // a real wall or door clearly in front of it stops the shot: it marks the wall instead
-            if (g.floor && g.floor.Covered(ray, ed, out _)) { Report.Robot(ed, false); Room(ray, s, tracer, muzzleW, false); return 0; }
+            if (wall) { Report.Robot(ed, false); Room(ray, s, tracer, muzzleW, false); return 0; }
             Report.Robot(ed, true);
             Vector3 p = ray.origin + ray.direction * ed, n = -ray.direction; bool exact = false; if (ez != Zone.Shield && e.RaySurface(ray, ed + 3, out var sp, out var sn)) { exact = true; p = sp; n = sn; } if (tracer) Trace(muzzleW, p, s, e);
             // co-op: puppets tell the host; the host remembers who hit last (for the kill credit)
@@ -745,16 +770,16 @@ namespace TorchTag
             ARFloor.Hit h = default; bool ok = false;
             // a shotgun asks the phone three times and lays the other pellets on the same surface
             if (surfN < 3) { ok = g.floor && g.floor.Surface(ray, out h); surfN++; if (ok) { surf = h; surfOk = true; } }
-            else if (surfOk) { float k = Vector3.Dot(ray.direction, surf.n); if (k < -.05f) { h = surf; h.d = Vector3.Dot(surf.p - ray.origin, surf.n) / k; h.p = ray.origin + ray.direction * h.d; ok = h.d > .2f && h.d < 40; } }
-            // no surface known there: the floor carries on
-            if (!ok && g.floor && g.floor.Ready && ray.direction.y < -.02f) { float d = (g.floor.Y - ray.origin.y) / ray.direction.y; if (d < 16) { h = new ARFloor.Hit { p = ray.origin + ray.direction * d, n = Vector3.up, d = d, ground = true }; ok = true; } }
+            else if (surfOk) { float k = Vector3.Dot(ray.direction, surf.n); if (k < -.05f) { h = surf; h.guess = h.wild = false; h.d = Vector3.Dot(surf.p - ray.origin, surf.n) / k; h.p = ray.origin + ray.direction * h.d; ok = h.d > .2f && h.d < 40; } }
+            // nothing measured there: the wall goes on beyond the part the phone has seen. Every shot at the room leaves its mark
+            if (!ok && g.floor) { h = g.floor.Beyond(ray); ok = true; }
             if (tracer) Trace(muzzleW, ok ? h.p : ray.origin + ray.direction * 40, s);
             int id = 0; float power = s.cls == "sniper" ? 1.55f : s.pellets > 1 ? .62f : s.cls == "pistol" ? .95f : 1;
             if (ok)
             {
                 int kind = -1; Track thing = null; if (g.People.Working && g.People.Playing) thing = g.People.Thing(ray, out kind);
                 var k = h.d > 6.5f && !h.ground ? MarkKind.Far : Of(kind, h);
-                id = Fx.I.Impact(k, h.p, h.n, h.d, power, h.plane ? h.plane.transform : null, thing, h.thing && thing == null, tracer || Random.value < .4f);
+                id = Fx.I.Impact(k, h.p, h.n, h.d, power, h.plane ? h.plane.transform : null, thing, h.thing && thing == null, tracer || Random.value < .4f, h.wild ? 1.6f : h.guess ? 8 : h.thing ? 15 : Marks.Life); Report.Marked(h.guess);
             }
             if (late) g.People.Missed(ray, s.damage, ok ? h.d + .9f : 14, id);
         }
@@ -881,5 +906,4 @@ namespace TorchTag
         }
     }
 
-    public class FloorTag : MonoBehaviour { }
 }

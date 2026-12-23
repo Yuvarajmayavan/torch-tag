@@ -7,8 +7,6 @@ using UnityEngine;
 
 namespace TorchTag
 {
-    public enum MarkKind { Plaster, Stone, Wood, Metal, Glass, Cloth, Far, Person }
-
     public class Fx : MonoBehaviour
     {
         public static Fx I;
@@ -19,24 +17,16 @@ namespace TorchTag
 
         class Glow { public Transform t; public MeshRenderer r; public float life, age, s0, s1; public Color c; }
         class TracerLine { public LineRenderer l; public float age, life; }
-        class Mark
-        {
-            public Transform t; public MeshRenderer r, hot; public MeshFilter f; public float age, life, size, heat; public MarkKind kind; public int id;
-            public Transform on; public Vector3 lp; public Quaternion lq;        // a surface it follows (not a parent: ARCore may delete the surface)
-            public Track track; public Vector3 off; public bool follow, loose;   // a person or thing it stays on; loose = on something only the depth picture knows
-        }
-        readonly Mesh[] cell = new Mesh[8]; Material markMat, markAdd; int nextMark, probe; bool whirl;
+        public Marks Marks { get; private set; } bool whirl;
         // arrival portal: a spinning ring of light on the floor (or in the air for drones) and a column of light
         class PortalFx { public Transform root, ring, ring2, beam; public MeshRenderer rr, rr2, br; public float age, life, r; public bool flat; public Color c; }
         readonly List<PortalFx> portals = new List<PortalFx>();
         int pi;
         readonly List<Glow> glows = new List<Glow>();
         readonly List<TracerLine> tracers = new List<TracerLine>();
-        readonly List<Mark> marks = new List<Mark>();
-        int gi, ti, mi;
+        int gi, ti;
         MaterialPropertyBlock mpb;
         static readonly int ColorId = Shader.PropertyToID("_Color"), TintId = Shader.PropertyToID("_TintColor");
-        public const float MarkLife = 6f;
 
         public void Init(Camera c)
         {
@@ -61,23 +51,7 @@ namespace TorchTag
                 l.numCapVertices = 2; l.alignment = LineAlignment.View; l.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; l.receiveShadows = false;
                 l.enabled = false; tracers.Add(new TracerLine { l = l });
             }
-            for (int i = 0; i < 8; i++)
-            {
-                float u = (i % 4) / 4f, v = i < 4 ? .5f : 0; const float e = .004f; var q = new Mesh { name = "mark" + i };
-                q.vertices = quad.vertices; q.uv = new[] { new Vector2(u + e, v + e), new Vector2(u + .25f - e, v + e), new Vector2(u + .25f - e, v + .5f - e), new Vector2(u + e, v + .5f - e) }; q.triangles = quad.triangles; q.RecalculateBounds(); cell[i] = q;
-            }
-            var sheet = Resources.Load<Texture2D>("rw_marks"); var ms = Shader.Find("RoomWars/Mark");
-            markMat = ms ? new Material(ms) { mainTexture = sheet } : new Material(matAlpha) { mainTexture = sheet };
-            markAdd = ms ? new Material(ms) { mainTexture = sheet } : new Material(matAdd) { mainTexture = sheet };
-            if (ms) { markAdd.SetFloat("_Dst", 1); markAdd.SetFloat("_Light", 0); markAdd.SetFloat("_Near", .12f); }
-            var hotMat = ms ? new Material(ms) { mainTexture = TT.Glow } : new Material(matAdd) { mainTexture = TT.Glow }; if (ms) { hotMat.SetFloat("_Dst", 1); hotMat.SetFloat("_Light", 0); hotMat.SetFloat("_Near", .062f); }
-            for (int i = 0; i < 70; i++)
-            {
-                var r = MakeQuad("mark", markMat);
-                var h = MakeQuad("hot", hotMat); h.transform.SetParent(r.transform, false); h.transform.localPosition = new Vector3(0, 0, -.002f); h.transform.localScale = Vector3.one * .62f;
-                r.gameObject.SetActive(false);
-                marks.Add(new Mark { t = r.transform, r = r, hot = h, f = r.GetComponent<MeshFilter>() });
-            }
+            Marks = gameObject.AddComponent<Marks>(); Marks.Init(c, matAlpha, matAdd);
 
             var ringMat = new Material(matAdd) { mainTexture = TT.Ring };
             var rs = Shader.Find("RoomWars/Rift"); var discMat = rs ? new Material(rs) : new Material(matAdd) { mainTexture = TT.Glow }; whirl = rs;
@@ -218,30 +192,17 @@ namespace TorchTag
         }
 
         // a mark; returns its number so a shot that turns out to have hit a person can take it back
-        public int AddMark(Vector3 p, Vector3 n, Transform bone, float size, MarkKind kind, Transform on = null, Track track = null, bool loose = false, float life = MarkLife)
-        {
-            mi = (mi + 1) % marks.Count; var m = marks[mi];
-            m.t.SetParent(bone ? bone : transform, true); m.kind = kind; m.id = ++nextMark; m.f.sharedMesh = cell[(int)kind]; m.r.sharedMaterial = kind == MarkKind.Person ? markAdd : markMat;
-            m.t.position = p + n * .004f; bool grain = kind == MarkKind.Wood;
-            m.t.rotation = Quaternion.LookRotation(-n, Mathf.Abs(n.y) > .9f ? Vector3.forward : Vector3.up) * Quaternion.Euler(0, 0, grain ? Random.Range(-14f, 14f) : Random.Range(0, 360f));
-            var ls = bone ? bone.lossyScale : Vector3.one; float sc = size * Random.Range(.88f, 1.14f);
-            m.t.localScale = new Vector3(sc / Mathf.Max(.0001f, ls.x), sc / Mathf.Max(.0001f, ls.y), sc / Mathf.Max(.0001f, ls.z));
-            m.age = 0; m.life = life; m.size = sc; m.heat = kind == MarkKind.Glass || kind == MarkKind.Person || kind == MarkKind.Cloth ? 0 : bone ? 1.3f : .32f;
-            m.on = on; if (on) { m.lp = on.InverseTransformPoint(m.t.position); m.lq = Quaternion.Inverse(on.rotation) * m.t.rotation; }
-            m.track = track; m.follow = track != null && (track.Person || track.Moving); m.off = track != null && People.I ? m.t.position - track.At(People.I.Clock.T) : Vector3.zero; m.loose = loose;
-            m.hot.enabled = m.heat > 0; m.t.gameObject.SetActive(true); Paint(m);
-            return m.id;
-        }
+        public int AddMark(Vector3 p, Vector3 n, Transform bone, float size, MarkKind kind, Transform on = null, Track track = null, bool loose = false, float life = Marks.Life) => Marks.Add(p, n, bone, size, kind, on, track, loose, life);
 #if UNITY_EDITOR
-        public void CheckCool() { foreach (var m in marks) if (m.t.gameObject.activeSelf) { m.age = m.kind == MarkKind.Person ? .1f : 3; Paint(m); } }
+        public void CheckCool() => Marks.CheckCool();
 #endif
-        public void TakeBack(int id) { foreach (var m in marks) if (m.id == id && m.t.gameObject.activeSelf) { m.t.gameObject.SetActive(false); m.track = null; m.on = null; } }
+        public void TakeBack(int id) => Marks.TakeBack(id);
 
         // everything that happens when a bullet meets something in the real room
-        public int Impact(MarkKind k, Vector3 p, Vector3 n, float dist, float power, Transform on = null, Track track = null, bool loose = false, bool sound = true)
+        public int Impact(MarkKind k, Vector3 p, Vector3 n, float dist, float power, Transform on = null, Track track = null, bool loose = false, bool sound = true, float life = Marks.Life)
         {
             // far marks grow with distance, so a hit across the hall can still be seen; near ones are the size of a real hole
-            float size = (k == MarkKind.Far ? .05f * dist : .085f + .036f * dist) * power * (k == MarkKind.Glass ? 1.7f : 1); int id = AddMark(p, n, null, Mathf.Clamp(size, .08f, .95f), k, on, track, loose);
+            float size = (k == MarkKind.Far ? .05f * dist : .085f + .036f * dist) * power * (k == MarkKind.Glass ? 1.7f : 1); int id = AddMark(p, n, null, Mathf.Clamp(size, .08f, .95f), k, on, track, loose, life);
             float far = Mathf.Clamp(dist / 3, .7f, 3); Color dust = new Color(.78f, .76f, .72f, .5f);
             switch (k)
             {
@@ -273,7 +234,7 @@ namespace TorchTag
         public void Person(Track who, Vector3 p, Vector3 toMe, Zone z, float dist, bool friendly)
         {
             var c = friendly ? new Color(.3f, .75f, 1f) : z == Zone.Weak ? new Color(1, .78f, .2f) : new Color(1, .2f, .22f); float k = Mathf.Clamp(dist / 3, .8f, 2.6f);
-            AddMark(p + toMe * .12f, toMe, null, (z == Zone.Weak ? .4f : .5f) * Mathf.Sqrt(k), MarkKind.Person, null, who, false, 1.1f); if (friendly || z == Zone.Weak) marks[mi].kind = friendly ? MarkKind.Far : MarkKind.Glass;
+            Marks.Add(p + toMe * .12f, toMe, null, (z == Zone.Weak ? .4f : .5f) * Mathf.Sqrt(k), MarkKind.Person, null, who, false, 1.1f, friendly ? 1 : z == Zone.Weak ? 2 : 0);
             Sparks(p + toMe * .1f, toMe, z == Zone.Weak ? 20 : 12, c, 2.6f, .03f * k); Flash(p + toMe * .12f, .1f * k, .75f * k, c, .2f); Flash(p + toMe * .12f, .04f * k, .22f * k, Color.white, .08f);
             if (Sfx.I) { Sfx.I.PlayAt("imp_body" + Random.Range(1, 4), p, 1, Random.Range(.94f, 1.05f)); if (z == Zone.Weak) Sfx.I.PlayAt("imp_head", p, .8f); }
         }
@@ -340,28 +301,7 @@ namespace TorchTag
                 t.age += dt; if (t.age >= t.life) { t.l.enabled = false; continue; }
                 var c = t.l.startColor; c.a = 1 - t.age / t.life; t.l.startColor = c; t.l.endColor = c * .6f;
             }
-            foreach (var m in marks)
-            {
-                if (!m.t.gameObject.activeSelf) continue;
-                if (!m.t.parent || !m.t.parent.gameObject.activeInHierarchy) { m.t.SetParent(transform, true); }
-                m.age += dt;
-                if (m.age >= m.life) { m.t.gameObject.SetActive(false); m.t.SetParent(transform, true); m.track = null; m.on = null; continue; }
-                if (m.track != null)
-                {
-                    var tp = m.track.At(People.I.Clock.T);
-                    if (!m.follow && m.track.Moving) { m.follow = true; m.off = m.t.position - tp; }        // it started to move: the mark goes along
-                    if (m.follow) { m.t.position = Vector3.Lerp(m.t.position, tp + m.off, Mathf.Min(1, dt * 18)); if (m.track.Person && cam) m.t.rotation = cq; }
-                }
-                else if (m.on) m.t.SetPositionAndRotation(m.on.TransformPoint(m.lp), m.on.rotation * m.lq);
-                Paint(m);
-            }
-            // a mark on something only the depth picture knew: if that thing has been taken away, the mark goes too
-            probe = (probe + 1) % Mathf.Max(1, marks.Count); var pm = marks[probe];
-            if (pm.loose && !pm.follow && pm.t.gameObject.activeSelf && pm.age > .6f && pm.life - pm.age > .5f && cam && Floor)
-            {
-                var to = pm.t.position - cam.transform.position; float d = to.magnitude, now = Floor.DepthAt(cam.transform.position, to / d);
-                if (now > d + .35f + d * .08f) pm.life = pm.age + .35f;
-            }
+            Marks.Tick(dt);
         }
         // robots and gates break into pieces that tumble, bounce on your floor and fade
         class Bit { public Transform t; public Vector3 v, w; public float life; public MeshRenderer r; public float size; }
@@ -396,25 +336,7 @@ namespace TorchTag
                 b.t.position = p; b.t.rotation = Quaternion.Euler(b.w * dt) * b.t.rotation; if (b.life < .4f) b.t.localScale = Vector3.one * b.size * b.life / .4f;
             }
         }
-        public ARFloor Floor;
-        void Paint(Mark m)
-        {
-            float fade = Mathf.Clamp01((m.life - m.age) / (m.r.sharedMaterial == markAdd ? m.life : 1f));
-            if (m.r.sharedMaterial == markAdd)
-            {
-                // breaks over the body: opens fast, then fades
-                float o = Mathf.Clamp01(m.age / .1f); m.t.localScale = Vector3.one * m.size * (.45f + .55f * o + m.age * .12f); var c = m.kind == MarkKind.Far ? new Color(.3f, .8f, 3f) : m.kind == MarkKind.Glass ? new Color(1, 1.9f, .5f) : Color.white;
-                mpb.Clear(); mpb.SetColor(ColorId, new Color(c.r, c.g, c.b, fade)); m.r.SetPropertyBlock(mpb); return;
-            }
-            float heat = m.heat > 0 ? Mathf.Clamp01(1 - m.age / m.heat) : 0;                 // a glowing rim that cools
-            if (heat <= 0) m.hot.enabled = false; else { mpb.Clear(); mpb.SetColor(ColorId, new Color(1, .42f, .1f, heat * heat * .8f)); m.hot.SetPropertyBlock(mpb); }
-            mpb.Clear(); mpb.SetColor(ColorId, new Color(1, 1, 1, fade)); m.r.SetPropertyBlock(mpb);
-        }
-
-        // marks still stuck to a robot that is being recycled go back to the pool
-        public void Detach(Transform root)
-        {
-            foreach (var m in marks) if (m.t.gameObject.activeSelf && m.t.IsChildOf(root)) { m.t.SetParent(transform, true); m.t.gameObject.SetActive(false); }
-        }
+        ARFloor floor; public ARFloor Floor { get => floor; set { floor = value; if (Marks) Marks.Floor = value; } }
+        public void Detach(Transform root) => Marks.Detach(root);
     }
 }

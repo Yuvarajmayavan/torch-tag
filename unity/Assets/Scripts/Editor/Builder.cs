@@ -76,7 +76,7 @@ namespace TorchTag.EditorTools
             ImportSettings(); LiteLib();
             AssetDatabase.Refresh();
             var mats = Materials();
-            var plane = PlanePrefab(mats.alpha);
+            var plane = PlanePrefab();
             Scene(mats, plane);
             AssetDatabase.SaveAssets();
             Debug.Log("[TorchTag] setup done");
@@ -301,21 +301,11 @@ namespace TorchTag.EditorTools
             so.SaveAndReimport();
         }
 
-        static GameObject PlanePrefab(Material alpha)
+        // what ARCore finds in the room (floor, walls, tables). It has no picture at all: the player never sees the measuring
+        static GameObject PlanePrefab()
         {
-            const string path = Gen + "/ARPlane.prefab";
-            var go = new GameObject("ARPlane");
-            go.AddComponent<ARPlane>();
-            go.AddComponent<MeshFilter>();
-            var mr = go.AddComponent<MeshRenderer>();
-            var pm = AssetDatabase.LoadAssetAtPath<Material>(Gen + "/PlaneMat.mat");
-            if (!pm) { pm = new Material(alpha); AssetDatabase.CreateAsset(pm, Gen + "/PlaneMat.mat"); }
-            pm.color = new Color(.3f, .9f, 1f, .16f);
-            mr.sharedMaterial = pm; mr.shadowCastingMode = ShadowCastingMode.Off; mr.receiveShadows = false;
-            go.AddComponent<ARPlaneMeshVisualizer>();
-            var prefab = PrefabUtility.SaveAsPrefabAsset(go, path);
-            UnityEngine.Object.DestroyImmediate(go);
-            return prefab;
+            const string path = Gen + "/ARPlane.prefab"; var go = new GameObject("ARPlane"); go.AddComponent<ARPlane>();
+            var prefab = PrefabUtility.SaveAsPrefabAsset(go, path); UnityEngine.Object.DestroyImmediate(go); return prefab;
         }
 
         static void Scene(Mats mats, GameObject planePrefab)

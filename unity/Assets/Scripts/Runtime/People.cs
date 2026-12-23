@@ -11,10 +11,10 @@ namespace TorchTag
     // something that moves: a person (kind 0) or a thing
     public class Track
     {
-        public int id, kind, seen; public Vector3 pos, vel; public double t; public float dist, half, tall, hp = 100, downT, aimT;
+        public int id, kind, seen; public Vector3 pos, vel; public double t; public float dist, half, tall, hp = 100, downT, aimT, sure;     // sure: how often the outline model agreed that this is a person
         public Seen pic; public int box;                       // where it was in the newest picture
         public Seen shapePic; public Vector3 shapePos; public double shapeT = -99;
-        public bool Person => kind == 0;
+        public bool Person => kind == 0; public bool Known => sure >= 2;
         public Vector3 At(double when) => pos + vel * Mathf.Clamp((float)(when - t), -.25f, .35f);
         public float Speed => new Vector2(vel.x, vel.z).magnitude;
         public bool Moving => Speed > .35f;
@@ -116,15 +116,16 @@ namespace TorchTag
                 best.t = s.t; best.dist = Mathf.Lerp(best.dist, dist, .3f);
             }
             used.Add(best); best.seen++; best.pic = s; best.box = i; best.half = (b.u1 - b.u0) * .5f * dist; best.tall = (b.v1 - b.v0) * dist;
-            if (b.kind == 0 && s.shape.box == i) { best.shapePic = s; best.shapePos = best.pos; best.shapeT = s.t; }
+            if (b.kind != 0) return; if (s.shape.box == i) { best.shapePic = s; best.shapePos = best.pos; best.shapeT = s.t; best.sure = Mathf.Min(8, best.sure + 1); } else if (s.denied == i) best.sure = Mathf.Max(-4, best.sure - 2);
+            if (!Eyes.Outlines && best.seen > 6 && b.score > .6f) best.sure = 2;          // no second opinion on this phone
         }
 
         /* ---------- shots ---------- */
-        // the nearest person this shot hits, tested against the picture of moment t
+        // the nearest person this shot hits, tested against the picture of moment t. A coat on a hook is no person: both models must agree
         public bool Hit(Ray ray, double t, float extra, float max, out Track who, out Zone zone, out float dist)
         {
             who = null; zone = Zone.Body; dist = max;
-            foreach (var p in All) if (p.Person && p.seen >= 2 && One(p, ray, t, extra, out var z, out var d) && d < dist) { who = p; zone = z; dist = d; }
+            foreach (var p in All) if (p.Person && p.Known && p.seen >= 2 && One(p, ray, t, extra, out var z, out var d) && d < dist) { who = p; zone = z; dist = d; }
             return who != null;
         }
         bool One(Track p, Ray ray, double t, float extra, out Zone zone, out float dist)

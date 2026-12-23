@@ -1,5 +1,5 @@
-// Finds the real floor with ARCore (lowest horizontal plane under the phone), places a hidden floor collider there
-// for bullet marks, matches scene light to the room, and asks ARCore for a 60 fps camera when the phone has one.
+// Finds the real floor with ARCore (lowest horizontal plane under the phone), tells where a shot at the room lands,
+// matches scene light to the room, and asks ARCore for a 60 fps camera when the phone has one.
 // 0.2: the room's real light (direction, colour, ambient) lights the robots, an invisible floor catches their shadows,
 // real objects hide robots behind them (ARCore Depth), and walls are measured so robots appear inside the room.
 using System.Collections.Generic;
@@ -25,7 +25,6 @@ namespace TorchTag
         public float ScanTime { get; private set; }
         public bool Scanning { get; private set; }
         public string Hint { get; private set; } = "";
-        Transform floorCol;
         bool cfgTried;
         float lightK = 1, ambK = 1;
         bool hdr;                                   // ARCore gave us the room's light direction and ambient
@@ -39,11 +38,6 @@ namespace TorchTag
 
         void Awake()
         {
-            var go = new GameObject("floorCollider");
-            var bc = go.AddComponent<BoxCollider>(); bc.size = new Vector3(80, .02f, 80); bc.center = new Vector3(0, -.01f, 0);
-            go.AddComponent<FloorTag>();
-            floorCol = go.transform; go.SetActive(false);
-
             if (shadowMat)
             {
                 var sp = GameObject.CreatePrimitive(PrimitiveType.Quad); Destroy(sp.GetComponent<Collider>());
@@ -99,17 +93,6 @@ namespace TorchTag
             {
                 if (rays.Raycast(ray, hits, TrackableType.PlaneWithinPolygon))
                     foreach (var h in hits) if (h.distance > .3f && h.distance < best && Mathf.Abs(h.pose.up.y) < .4f) best = h.distance;          // walls and doors only, never tables or beds
-                if (false)
-                {
-                    var sp = cam.WorldToScreenPoint(ray.origin + ray.direction * 2);
-                    if (sp.z > 0 && sp.x > 0 && sp.y > 0 && sp.x < Screen.width && sp.y < Screen.height &&
-                        rays.Raycast(new Vector2(sp.x, sp.y), hits, TrackableType.Depth))
-                        foreach (var h in hits)
-                        {
-                            float d = Vector3.Dot(h.pose.position - ray.origin, ray.direction);   // along the shot
-                            if (d > .3f && d < best) best = d;
-                        }
-                }
             }
             catch (System.Exception e) { Debug.Log("Torch Tag: cover check failed: " + e.Message); return false; }
             // the margin covers the depth noise and the target's own arms and phone held in front of them
@@ -118,11 +101,12 @@ namespace TorchTag
         }
 
         // is something at this distance hidden behind a real thing? Only if the phone's depth says so clearly, in the middle and
-        // all around it. If the phone isn't sure, what you can see is what you can hit
+        // all around it. If the phone isn't sure, or doesn't really draw real things in front of robots, what you can see is
+        // what you can hit
         static readonly Vector2[] Around = { Vector2.zero, new Vector2(.016f, 0), new Vector2(-.016f, 0), new Vector2(0, .03f), new Vector2(0, -.03f) }; int covAt = -1; float covFar, covMid; bool covOk; Vector2 covP;
         public bool Covered(Ray ray, float dist, out Vector3 at)
         {
-            at = Vector3.zero; if (!rays || !cam || !RealWorld || dist < 1.1f) return false; var v = cam.WorldToViewportPoint(ray.origin + ray.direction * 3); if (v.z <= 0 || v.x < .02f || v.x > .98f || v.y < .04f || v.y > .96f) return false;
+            at = Vector3.zero; if (!rays || !cam || !RealWorld || dist < 1.1f || RoomKeep.Lost || !Hides) return false; var v = cam.WorldToViewportPoint(ray.origin + ray.direction * 3); if (v.z <= 0 || v.x < .02f || v.x > .98f || v.y < .04f || v.y > .96f) return false;
             // the pellets of one shot ask once
             if (covAt != Time.frameCount || (covP - (Vector2)v).sqrMagnitude > .0009f)
             {
@@ -131,11 +115,16 @@ namespace TorchTag
             if (covOk) DepthSeen = true; if (!covOk || covFar > dist - (.55f + dist * .07f)) return false; at = ray.origin + ray.direction * covMid; return true;
         }
 
-        // what a shot at the room hits: ARCore's flat surfaces (exact, steady) and its depth picture (everything else)
-        public struct Hit { public Vector3 p, n; public float d; public ARPlane plane; public bool upright, ground, thing; }     // thing: nearer than any known surface
+        // real things are drawn in front of robots right now (the camera picture knows how far everything is)
+        bool hides; float hidesAt = -9;
+        bool Hides { get { if (Time.unscaledTime - hidesAt < .5f) return hides; hidesAt = Time.unscaledTime; var m = camBack && camBack.enabled ? camBack.material : null; return hides = occlusion && occlusion.enabled && m && m.IsKeywordEnabled("ARCORE_ENVIRONMENT_DEPTH_ENABLED"); } }
+
+        // what a shot at the room hits: ARCore's flat surfaces (exact, steady) and its depth picture (everything else).
+        // thing: nearer than any known surface. guess: nothing was measured right there, a wall is carried on. wild: no idea at all
+        public struct Hit { public Vector3 p, n; public float d; public ARPlane plane; public bool upright, ground, thing, guess, wild; }
         public bool Surface(Ray ray, out Hit hit)
         {
-            hit = default; if (!rays) return false; ARPlane pl = null; Vector3 pp = Vector3.zero, pn = Vector3.up; float pd = float.MaxValue, dd = float.MaxValue; Vector3 dp = Vector3.zero, dn = Vector3.zero;
+            hit = default; if (!rays || RoomKeep.Lost) return false; ARPlane pl = null; Vector3 pp = Vector3.zero, pn = Vector3.up; float pd = float.MaxValue, dd = float.MaxValue; Vector3 dp = Vector3.zero, dn = Vector3.zero;
             try
             {
                 if (rays.Raycast(ray, hits, TrackableType.PlaneWithinPolygon))
@@ -156,6 +145,32 @@ namespace TorchTag
             else { if (Vector3.Dot(pn, ray.direction) > 0) pn = -pn; hit.p = pp; hit.n = pn; hit.d = pd; hit.plane = pl; hit.upright = Mathf.Abs(pn.y) < .4f; hit.ground = pn.y > .8f && pp.y < Y + .15f; }
             return true;
         }
+
+        // Where a shot lands when nothing was measured in that very direction (a blank white wall, glass, a dark corner): walls and
+        // the ceiling go on beyond the part the phone has seen, and so does the floor. A shot always lands somewhere
+        struct Spot { public Vector3 p, n; public float t; } readonly Spot[] spots = new Spot[40]; int spotN; float spotAt, roomFar = 3;
+        void Keep(Hit h) { if (h.ground || h.guess || h.d < .7f) return; spots[spotN] = new Spot { p = h.p, n = h.n, t = Time.unscaledTime }; spotN = (spotN + 1) % spots.Length; if (h.upright) roomFar = Mathf.Lerp(roomFar, Mathf.Clamp(h.d, 1.2f, 7), .25f); }
+        public Hit Beyond(Ray ray)
+        {
+            Vector3 o = ray.origin, r = ray.direction, n = Vector3.zero; float best = 9.5f, near = .7f; ARPlane on = null; bool sure = false, any = false;
+            // measured a moment ago, right beside it
+            foreach (var s in spots) { if (s.t <= 0 || Time.unscaledTime - s.t > 60) continue; float k = Vector3.Dot(r, s.n); if (k > -.12f) continue; float d = Vector3.Dot(s.p - o, s.n) / k; if (d < .4f || d > 9.5f) continue; float off = (o + r * d - s.p).magnitude; if (off < near) { near = off; best = d; n = s.n; any = sure = true; } }
+            if (!any && planes) foreach (var p in planes.trackables)
+            {
+                if (p.subsumedBy || p.trackingState == TrackingState.None) continue; var pn = p.normal; if (Mathf.Abs(pn.y) >= .4f && pn.y > 0) continue;            // a table ends where it ends
+                float k = Vector3.Dot(r, pn); if (k > -.1f) continue; float d = Vector3.Dot(p.center - o, pn) / k; if (d < .4f || d >= best) continue;
+                // the further from the part that was really seen, the less it says
+                var l = p.transform.InverseTransformPoint(o + r * d); var c = p.centerInPlaneSpace; var e = p.extents; if (Mathf.Max(Mathf.Abs(l.x - c.x) - e.x, Mathf.Abs(l.z - c.y) - e.y) > .7f + 1.6f * Mathf.Max(e.x, e.y)) continue;
+                best = d; n = pn; on = p; any = sure = true;
+            }
+            if (!any) { near = 9; foreach (var s in spots) { if (s.t <= 0 || Time.unscaledTime - s.t > 90) continue; float k = Vector3.Dot(r, s.n); if (k > -.2f) continue; float d = Vector3.Dot(s.p - o, s.n) / k; if (d < .8f || d > 8) continue; float off = (o + r * d - s.p).magnitude; if (off < near && off < .6f + d * .6f) { near = off; best = d; n = s.n; any = true; } } }
+            // nothing at all: a wall as far away as walls here usually are, or a ceiling
+            bool wild = !any; if (wild) { var f = new Vector3(r.x, 0, r.z); float m = f.magnitude; n = m > .2f ? -f / m : -r; best = Mathf.Min(roomFar / Mathf.Max(.35f, m), 7); if (Ready && r.y > .3f) { float d = (Y + 2.8f - o.y) / r.y; if (d > .3f && d < best) { best = d; n = Vector3.down; } } }
+            bool ground = false; if (Ready && r.y < -.02f) { float d = (Y - o.y) / r.y; if (d > .15f && d <= best) { best = d; n = Vector3.up; on = null; ground = true; sure = !Fallback; wild = false; } }
+            return new Hit { p = o + r * best, n = n, d = best, plane = on, upright = Mathf.Abs(n.y) < .4f, ground = ground, guess = !sure, wild = wild };
+        }
+        // the room is looked at twice a second while you play, so the walls are known before the first shot
+        void Look() { if (!Ready || Scanning || !cam || Time.unscaledTime - spotAt < .5f || RoomKeep.Lost || Film.On) return; spotAt = Time.unscaledTime; if (People.I && People.I.Aimed != null) return; if (Surface(new Ray(cam.transform.position, cam.transform.forward), out var h)) Keep(h); }
         bool DepthRay(Ray ray, out Vector3 p, out Vector3 n, out float d)
         {
             p = n = Vector3.zero; d = float.MaxValue;
@@ -207,7 +222,7 @@ namespace TorchTag
 
         // the phone camera runs only inside the game. Off: ARCore is paused and the camera (and its green dot) goes off.
         // Every start needs a fresh look at the floor, because the phone may have moved a long way in between
-        bool camOn; float camOnAt; bool camLive;            // camLive: pictures are arriving
+        public bool CamOn => camOn; bool camOn; float camOnAt; bool camLive;            // camLive: pictures are arriving
         ARCameraBackground camBack;
         public void SetCamera(bool on)
         {
@@ -226,41 +241,13 @@ namespace TorchTag
         public void BeginScan()
         {
             SetCamera(true);
-            Ready = false; Fallback = false; ScanTime = 0; Scanning = true;
-            if (planes) { planes.enabled = true; SetPlanesVisible(true); }
+            Ready = false; Fallback = false; ScanTime = 0; Scanning = true; for (int i = 0; i < spots.Length; i++) spots[i].t = 0; roomFar = 3;
+            if (planes) planes.enabled = true;
         }
 #if UNITY_EDITOR
         public void CheckFloor(float y) => SetFloor(y, false);
 #endif
-        public void EndScan()
-        {
-            Scanning = false;
-            SetPlanesVisible(false);
-        }
-        // the see-through patches on detected surfaces: shown only while scanning the floor. ARCore keeps finding new
-        // surfaces during play and their visualiser turns them back on, so the shared material is also made fully
-        // clear and every new surface is switched off as it appears (0.8.2: no more flickering layer)
-        bool planesShown; Color planeCol = new Color(.3f, .9f, 1f, .16f); Material planeMat; bool hooked;
-        void SetPlanesVisible(bool on)
-        {
-            if (!planes) return;
-            planesShown = on;
-            if (!hooked) { planes.planesChanged += OnPlanesChanged; hooked = true; }
-            if (!planeMat && planes.planePrefab) { var mr = planes.planePrefab.GetComponent<MeshRenderer>(); if (mr) planeMat = mr.sharedMaterial; }
-            if (planeMat) planeMat.color = on ? planeCol : new Color(planeCol.r, planeCol.g, planeCol.b, 0);
-            foreach (var p in planes.trackables) Show(p, on);
-        }
-        static void Show(ARPlane p, bool on)
-        {
-            var vis = p.GetComponent<ARPlaneMeshVisualizer>(); if (vis) vis.enabled = on;
-            foreach (var r in p.GetComponentsInChildren<Renderer>()) r.enabled = on;
-        }
-        void OnPlanesChanged(ARPlanesChangedEventArgs e)
-        {
-            if (planesShown) return;
-            foreach (var p in e.added) Show(p, false);
-            foreach (var p in e.updated) Show(p, false);
-        }
+        public void EndScan() { Scanning = false; }
 
         void OnFrame(ARCameraFrameEventArgs a)
         {
@@ -350,7 +337,7 @@ namespace TorchTag
                     if (p.alignment != PlaneAlignment.HorizontalUp || p.trackingState == TrackingState.None) continue;
                     if (Scanning && (p.trackingState != TrackingState.Tracking || ARSession.state != ARSessionState.SessionTracking)) continue;   // left over from the last game, not seen again yet
                     float y = p.center.y;
-                    if (y > camY - .5f) continue;
+                    if (y > camY - .5f || y < camY - 2.3f) continue;           // a shiny floor mirrors the room: the mirror image is no deeper floor
                     float a = p.size.x * p.size.y;
                     if (a < .08f) continue;
                     if (y < lowest - .05f || (Mathf.Abs(y - lowest) < .05f && a > area)) { lowest = y; area = a; found = true; }
@@ -369,21 +356,19 @@ namespace TorchTag
                 if (found && (area > .25f || ScanTime > 2.5f)) { SetFloor(lowest, false); }
                 else if (ScanTime > 9) SetFloor(camY - 1.45f, true);          // no floor found: assume standing height
             }
-            else if (Ready && found && (Fallback || Mathf.Abs(lowest - Y) > .04f))
+            else if (Ready && found && (Fallback || Mathf.Abs(lowest - Y) > .04f && area > .25f) && !RoomKeep.Lost)
             {
-                // a better floor appeared: move to it smoothly
-                Fallback = false;
-                Y = Mathf.Lerp(Y, lowest, dt * 2);
-                floorCol.position = new Vector3(cam.transform.position.x, Y, cam.transform.position.z);
+                // a better floor appeared, and it stays: move to it smoothly
+                if (Mathf.Abs(lowest - newY) > .07f) { newY = lowest; newT = 0; } newT += dt; if (newT > (Fallback ? .5f : 1.5f)) { Y = Mathf.Lerp(Y, lowest, dt * 2); if (Mathf.Abs(Y - lowest) < .05f || !Fallback) Fallback = false; }
             }
-            if (Ready) { var fp = floorCol.position; floorCol.position = new Vector3(cam.transform.position.x, Y, cam.transform.position.z); }
+            else newT = 0;
+            Look();
         }
+        float newY = -99, newT;
 
         void SetFloor(float y, bool fallback)
         {
-            Y = y; Ready = true; Fallback = fallback;
-            floorCol.gameObject.SetActive(true);
-            floorCol.position = new Vector3(cam.transform.position.x, Y, cam.transform.position.z);
+            Y = y; Ready = true; Fallback = fallback; newY = y; newT = 0;
         }
 
         public float ScanProgress => Ready ? 1 : Mathf.Clamp01(ScanTime / 9f);

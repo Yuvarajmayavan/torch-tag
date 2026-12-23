@@ -66,6 +66,9 @@ namespace TorchTag
             scoreText = Label(play.transform, "0", 46, Color.white, tc, new Vector2(462, -62), new Vector2(230, 60), TextAnchor.MiddleLeft); comboBg = Glass(play.transform, tc, new Vector2(650, -62), new Vector2(120, 64), Rose, new Color(1, 1, 1, .5f)); comboText = Label(comboBg.transform, "", 38, Color.white, c, Vector2.zero, new Vector2(120, 60));
             bannerText = Label(play.transform, "", 100, Color.white, c, new Vector2(0, 205), new Vector2(1700, 130)); bannerSub = Label(play.transform, "", 34, Sun, c, new Vector2(0, 128), new Vector2(1200, 50), TextAnchor.MiddleCenter, true); bannerText.gameObject.AddComponent<Outline>().effectColor = new Color(1f, .45f, .3f, .35f);
 
+            /* the phone has lost the room: what helps */
+            var lp = Glass(play.transform, tc, new Vector2(0, -176), new Vector2(820, 66), new Color(.05f, .03f, .08f, .86f)); lp.raycastTarget = false; lostBox = lp.gameObject.AddComponent<CanvasGroup>(); lostText = Label(lp.transform, "", 26, Sun, c, Vector2.zero, new Vector2(800, 60), TextAnchor.MiddleCenter, true); lp.gameObject.SetActive(false);
+
             /* radio, top left */
             var rd = Glass(play.transform, new Vector2(0, 1), new Vector2(390, -100), new Vector2(720, 152), new Color(.012f, .016f, .04f, .90f)); radioBox = rd.rectTransform; Fade(rd, Color.white, new Color(1, 1, 1, .74f)); radioFace = Img(rd.transform, "face", TT.SGlow, Color.white, new Vector2(0, .5f), new Vector2(0, .5f), new Vector2(76, 0), new Vector2(124, 124)); radioLive = Raw(rd.transform, null, new Vector2(0, .5f), new Vector2(76, 0), new Vector2(128, 128)); radioLive.enabled = false; radioBar = Img(rd.transform, "bar", TT.SWhite, Sun, new Vector2(0, .5f), new Vector2(0, .5f), new Vector2(141, 0), new Vector2(5, 124));
             radioName = Label(rd.transform, "", 24, Sun, new Vector2(0, 1), new Vector2(430, -30), new Vector2(550, 32), TextAnchor.MiddleLeft); radioName.supportRichText = true; radioText = Label(rd.transform, "", 28, Color.white, new Vector2(0, 1), new Vector2(430, -92), new Vector2(550, 88), TextAnchor.UpperLeft, true); radioText.lineSpacing = .92f; rd.gameObject.SetActive(false);
@@ -112,10 +115,13 @@ namespace TorchTag
             radioBox.gameObject.SetActive(true); if (!head && Application.isPlaying) head = new GameObject("radioHead").AddComponent<RadioHead>(); var tx = head ? head.Show(l.who) : null; radioLive.enabled = tx != null; radioLive.texture = tx; radioFace.enabled = false; if (tx == null) { radioLive.enabled = true; radioLive.texture = l.who == 4 || !Application.isPlaying ? FaceTex(l.who) : FaceTex(4); } if (Sfx.I) Sfx.I.Play("radio_on", .5f); if (Sfx.I && (!Voice.I || !Voice.I.Speaking)) Sfx.I.Play("radio" + Random.Range(1, 5), l.who == 4 ? .35f : .3f, l.who == 1 ? 1.32f : l.who == 4 ? .62f : l.who == 0 ? .88f : 1.04f);
         }
 
+        CanvasGroup lostBox; Text lostText; string lostWas; float lostK;
+        void TickLost(float dt) { string h = RoomKeep.Hint; if (h != null && h != lostWas) lostText.text = lostWas = h; lostK = Mathf.MoveTowards(lostK, h != null ? 1 : 0, dt * 4); bool on = lostK > .01f; if (lostBox.gameObject.activeSelf != on) lostBox.gameObject.SetActive(on); if (on) lostBox.alpha = lostK; }
+
         /* ---------- per frame ---------- */
         public void Tick(float dt, Game game)
         {
-            var w = game.Weapon; TickControls(dt, w); TickDamage(dt, game.Cam); TickRadio(dt); TickPeople(dt, game); TickWorld(dt, game);
+            TickLost(dt); var w = game.Weapon; TickControls(dt, w); TickDamage(dt, game.Cam); TickRadio(dt); TickPeople(dt, game); TickWorld(dt, game);
             // crosshair opens with spread, hides while aiming (sniper shows the scope)
             float gap = 13 + w.Spread * 1400; bool scoped = w.Stats != null && w.Stats.scope && w.Aim > .8f && !w.Reloading; scope.SetActive(scoped); float ca = (1 - w.Aim * .85f) * (scoped ? 0 : w.Reloading ? .35f : 1);
             cross[0].anchoredPosition = new Vector2(0, gap); cross[1].anchoredPosition = new Vector2(0, -gap); cross[2].anchoredPosition = new Vector2(-gap, 0); cross[3].anchoredPosition = new Vector2(gap, 0);
@@ -204,7 +210,7 @@ namespace TorchTag
             int n = 0; var P = game.People; var size = canvas.rect.size; float sx = size.x / Mathf.Max(1, Screen.width), sy = size.y / Mathf.Max(1, Screen.height);
             if (P && P.Working && P.Playing) foreach (var t in P.All)
             {
-                if (n >= frames.Length || !t.Person || t.seen < 3) continue; var cam = game.Cam; var at = t.At(P.Clock.T); var a = cam.WorldToScreenPoint(at + cam.transform.right * t.half + cam.transform.up * t.tall * .5f); var b = cam.WorldToScreenPoint(at - cam.transform.right * t.half - cam.transform.up * t.tall * .5f); if (a.z < .2f || b.z < .2f) continue;
+                if (n >= frames.Length || !t.Person || t.seen < 3 || !t.Known) continue; var cam = game.Cam; var at = t.At(P.Clock.T); var a = cam.WorldToScreenPoint(at + cam.transform.right * t.half + cam.transform.up * t.tall * .5f); var b = cam.WorldToScreenPoint(at - cam.transform.right * t.half - cam.transform.up * t.tall * .5f); if (a.z < .2f || b.z < .2f) continue;
                 var f = frames[n++]; t.aimT = Mathf.Max(0, t.aimT - dt); bool aimed = P.Aimed == t || t.aimT > 0; f.a = Mathf.MoveTowards(f.a, aimed ? 1 : .32f, dt * 5); if (!f.r.gameObject.activeSelf) f.r.gameObject.SetActive(true);
                 var c = new Vector2((a.x + b.x) * .5f * sx, (a.y + b.y) * .5f * sy) - new Vector2(play.GetComponent<RectTransform>().offsetMin.x, 0); f.r.anchoredPosition = Vector2.Lerp(f.r.anchoredPosition, c, f.a < .33f && (f.r.anchoredPosition - c).sqrMagnitude > 90000 ? 1 : Mathf.Min(1, dt * 22)); f.r.sizeDelta = new Vector2(Mathf.Clamp(Mathf.Abs(a.x - b.x) * sx, 40, 1500), Mathf.Clamp(Mathf.Abs(a.y - b.y) * sy, 60, 1400));
                 var col = t.downT > 0 ? new Color(.6f, .6f, .6f, f.a) : aimed ? new Color(1, .25f, .25f, f.a) : new Color(1, 1, 1, f.a); foreach (var im in f.c) im.color = col; f.t.text = t.downT > 0 ? "DOWN" : "PERSON  " + t.dist.ToString("0.0") + " M"; f.t.color = col;

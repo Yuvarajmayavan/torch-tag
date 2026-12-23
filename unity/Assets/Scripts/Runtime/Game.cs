@@ -43,7 +43,7 @@ namespace TorchTag
         Material boltMat;
 
         enum State { Boot, Menu, Scan, Play, Paused, Over, MpMenu, Mp, Film }
-        State state = State.Boot;
+        State state = State.Boot; public bool Fighting => state == State.Play || state == State.Mp;
         public bool Training { get; private set; }
         public float Hp { get; set; } = TT.MaxHp;
         public float HpMax => TT.MaxHp;
@@ -85,7 +85,7 @@ namespace TorchTag
             Loadout.Check(Weapon); Weapon.Take(0, true);
             LiveContent.I.LoadGuns(Weapon);
             fx.Floor = floor;
-            People = gameObject.AddComponent<People>(); People.Init(this); People.OnLate = Weapon.LateMan;
+            People = gameObject.AddComponent<People>(); People.Init(this); People.OnLate = Weapon.LateMan; RoomKeep.Make(this);
             Mp = gameObject.AddComponent<Mp>();
             Mp.Init(this);
             Coop = new Coop(this);

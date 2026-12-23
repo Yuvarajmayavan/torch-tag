@@ -28,7 +28,7 @@ namespace TorchTag
         // the shape shots are tested against: a box around every bone's own piece of the body (measured from the model itself),
         // and the balls that mark the weak spot
         class Box { public Transform t; public Vector3 c, h; } class Ball { public Transform t; public float r; public Zone zone; }
-        readonly List<Box> boxes = new List<Box>(); readonly List<Ball> balls = new List<Ball>(); float reach = 1;
+        readonly List<Box> boxes = new List<Box>(); readonly List<Ball> balls = new List<Ball>(); float reach = 1, wide = .5f;
         Transform shadow, eyeGlow;
         MeshRenderer eyeR;
         float fireT, ph, spawnT, flash, strafe, strafeT, dir = 1, baseY, dieT, hitAnimT;
@@ -98,7 +98,7 @@ namespace TorchTag
             foreach (var r in rends) { if (!any) { bb = r.bounds; any = true; } else bb.Encapsulate(r.bounds); }
             footY = any ? bb.min.y - pos.y : 0; Top = any ? bb.max.y - bb.min.y : 1;
             shadow.localPosition = new Vector3(0, .01f - (t.fly ? 0 : footY), 0);
-            float foot = any ? Mathf.Max(bb.size.x, bb.size.z) : 1; reach = any ? bb.extents.magnitude + .25f : 1.5f;
+            float foot = any ? Mathf.Max(bb.size.x, bb.size.z) : 1; reach = any ? bb.extents.magnitude + .25f : 1.5f; wide = any ? Mathf.Max(bb.extents.x, bb.extents.z) : .5f;
             shadow.localScale = Vector3.one * foot * 1.1f;
 
             fireT = t.fire * Random.Range(.6f, 1.4f); ph = Random.value * 9; strafeT = 1 + Random.value * 2; dir = Random.value < .5f ? -1 : 1;
@@ -199,6 +199,8 @@ namespace TorchTag
         public bool RayHit(Ray ray, float slack, float more, out float dist, out Zone zone)
         {
             dist = 1e9f; zone = Zone.Body; if (!alive) return false; if (Kneeling) { zone = Zone.Weak; return Story.Wanted(this) && BossHit(ray, slack, out dist); } var mid = Middle; float along = Vector3.Dot(mid - ray.origin, ray.direction); if (along < -reach) return false; float add = slack + more * Mathf.Max(0, along) + .035f * Mathf.Clamp01(1 - along / 1.4f);        // very close: a hand's shake is a big angle, so a little more room
+            // behind your back: its arm may reach around the lens, but nobody sees that
+            if (ray.direction.x * ray.direction.x + ray.direction.z * ray.direction.z > .06f && (mid.x - ray.origin.x) * ray.direction.x + (mid.z - ray.origin.z) * ray.direction.z < -.05f) return false;
             var off = mid - (ray.origin + ray.direction * Mathf.Max(0, along)); if (off.sqrMagnitude > (reach + add) * (reach + add)) return false;
             if (shield && BallHit(ray, shield.transform.position, shield.transform.lossyScale.x * .5f, out float st, out bool within) && !within) { dist = st; zone = Zone.Shield; return true; }
             float body = 1e9f, weak = 1e9f; foreach (var b in boxes)
@@ -287,7 +289,7 @@ namespace TorchTag
                 p.y = baseY + Mathf.Sin(ph * 1.7f) * .3f;
             }
             else p.y = floorY;
-            tr.position = p;
+            p = Apart(p, eye, dt); tr.position = p;
 
             Vector3 iv = (p - lastPos) / Mathf.Max(dt, .001f); lastPos = p; iv.y = 0;
             vel = Vector3.Lerp(vel, iv, Mathf.Min(1, dt * 8));
@@ -318,7 +320,7 @@ namespace TorchTag
                 model.localRotation = Quaternion.Euler(move * 10 - fl * 57, 0, -lat * dir * 7 + Mathf.Sin(ph * 2.3f) * 3);
             }
 
-            if (!g.Training)
+            if (!g.Training && !RoomKeep.Blind)
             {
                 fireT -= dt;
                 if (fireT <= 0 && shots == 0 && d < rMax + 3 && spawnT >= 1)
@@ -370,6 +372,13 @@ namespace TorchTag
             // shadow stays on the floor; drones' shadows soften with height
             var sp = shadow.position; sp.y = floorY + .01f; shadow.position = sp;
             shadow.rotation = Quaternion.Euler(90, 0, 0);
+        }
+
+        // never inside the player: a body around the lens can't be seen, but it would catch every shot. If you walk into a robot it
+        // gives way as fast as you come
+        Vector3 Apart(Vector3 p, Vector3 eye, float dt)
+        {
+            float room = Mathf.Min(wide, 1.3f) + .5f; var d = p - eye; d.y = 0; float m = d.magnitude; if (m >= room) return p; d = m > .05f ? d / m : -root.transform.forward; d.y = 0; float to = Mathf.MoveTowards(m, room, dt * 4.5f); return new Vector3(eye.x + d.x * to, p.y, eye.z + d.z * to);
         }
 
         /* ---------- co-op puppets ---------- */

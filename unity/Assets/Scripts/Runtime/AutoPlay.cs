@@ -27,7 +27,7 @@ namespace TorchTag
             var tr = g.cam.transform; tr.position = new Vector3(0, 1.5f, 0);
             if (File.Exists(Path.Combine(Application.dataPath, "../speed.txt"))) { Story.CheckAll(); foreach (int m in new[] { 1, 5, 1, 0 }) yield return Mission(m); Waste(); Say("speed only: " + slowN + " slow pictures, " + slowSum.ToString("0") + " s"); foreach (var e in errs) Say("ERROR x" + e.Value + " " + e.Key); File.WriteAllLines(Path.Combine(dir, "playtest.txt"), report.ToArray()); done?.Invoke(true); yield break; }
             { var sf = Path.Combine(Application.dataPath, "../story.txt"); if (File.Exists(sf)) { string part = File.ReadAllText(sf).Trim(); if (part.StartsWith("films")) yield return Films(part); else yield return Tales(part); foreach (var e in errs) { Say("ERROR x" + e.Value + " " + e.Key); if (e.Key.Contains("TorchTag.") || e.Key.StartsWith("Exception")) ok = false; } File.WriteAllLines(Path.Combine(dir, "playtest.txt"), report.ToArray()); Time.captureDeltaTime = 0; done?.Invoke(ok); yield break; } }
-            yield return Opening(); yield return Guns(); yield return Close();
+            yield return Opening(); yield return Guns(); yield return Close(); yield return Walls();
             bool quick = File.Exists(Path.Combine(Application.dataPath, "../quick.txt")); if (quick) { Story.CheckAll(); yield return Mission(1); }
             for (int m = 0; m < Story.All.Length && !quick; m++) { cheat = false; yield return Mission(m); if (Story.Stars(m) == 0) { cheat = true; yield return Mission(m); } if (Story.Stars(m) == 0) { Say("MISSION " + (m + 1) + " NOT WON"); ok = false; } }
             Say("story finished: " + Story.Finished + ", stars " + Story.Total + ", level " + Progress.Level);
@@ -175,6 +175,17 @@ namespace TorchTag
                         sideAll++; var off = Vector3.Cross(Vector3.up, dir) * (e.Half + .9f); if (!e.RayHit(new Ray(eye + off, dir), .015f, .002f, out _, out _)) side++; e.Destroy(); g.Enemies.Remove(e);
                     }
             Say("shots at robots: " + hit + " / " + all + " hit, beside them " + side + " / " + sideAll + " missed" + (bad.Length > 0 ? ", NOT HIT:" + bad : "")); if (hit < all || side < sideAll) ok = false; g.ToMenu(); yield return Wait(4);
+        }
+
+        // every shot at the room leaves a mark, whether it goes up, level or down, and no invisible thing catches it
+        IEnumerator Walls()
+        {
+            Loadout.SetGun(0, "rifle"); g.StartRun(true); yield return Wait(4); if (g.CheckState == "Scan") g.floor.CheckFloor(0); yield return Wait(1); var eye = new Vector3(0, 1.5f, 0); int all = 0, m0 = Fx.I.Marks.Made; string low = "";
+            foreach (float p in new[] { -50f, -30, -12, -4, 0, 3, 8, 15, 25, 40, 60 }) { foreach (var x in g.Enemies) x.Destroy(); g.Enemies.Clear(); g.NoDrink(); g.cam.transform.SetPositionAndRotation(eye, Quaternion.Euler(p, all * 31, 0)); int was = Fx.I.Marks.Made; g.Weapon.CheckShot(); if (Fx.I.Marks.Made != was + 1) low += " " + p; all++; yield return null; }
+            int made = Fx.I.Marks.Made - m0; Say("marks on walls, floor and ceiling: " + made + " / " + all + (low.Length > 0 ? ", missing at" + low : "") + ", now " + Fx.I.Marks.Count); if (made != all) ok = false;
+            // looking at a robot, every bullet of a long burst counts, spread or not
+            g.cam.transform.SetPositionAndRotation(eye, Quaternion.identity); int hits = 0; const int N = 60; for (int i = 0; i < N; i++) { foreach (var x in g.Enemies) x.Destroy(); g.Enemies.Clear(); var e = g.CoopPuppet(TT.Walker, new Vector3(0, 0, 4 + i % 4), 180); for (int k = 0; k < 12; k++) e.TickPuppet(.05f, eye, 0, g); g.cam.transform.rotation = Quaternion.LookRotation(e.CheckMid - eye); g.Weapon.CheckAim(); int was = Fx.I.Marks.Made; Report.Begin("check"); g.Weapon.CheckShot(true); if (Report.RobotHits > 0) hits++; if (i % 12 == 0) yield return null; } foreach (var x in g.Enemies) x.Destroy(); g.Enemies.Clear();
+            Say("bullets of a long burst at the robot under the crosshair: " + hits + " / " + N); if (hits < N) ok = false; g.ToMenu(); yield return Wait(3);
         }
 
         IEnumerator Mission(int m)

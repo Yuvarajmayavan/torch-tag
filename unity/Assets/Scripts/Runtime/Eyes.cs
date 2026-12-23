@@ -38,7 +38,7 @@ namespace TorchTag
     }
 
     // one person in one picture. u/v are slopes from the picture's middle ray: u = right, v = up
-    public struct SeenBox { public float u0, u1, v0, v1, score; public bool cutTop, cutBottom, cutSide; public int player, kind; }     // kind: COCO class, 0 = person
+    public struct SeenBox { public float u0, u1, v0, v1, score; public bool cutTop, cutBottom, cutSide; public int player, kind; public int guess; public float sure, stranger, range; public Vector3 top, low; public bool dressed; }     // kind: COCO class, 0 = person. guess, sure, stranger: Match.cs. top, low: colours of the clothes
     // the exact shape of one person: a 128 x 128 picture of "is this the body", placed by u, v
     public class BodyMask
     {
@@ -59,7 +59,7 @@ namespace TorchTag
             return sureHips && v < hipV ? Zone.Legs : Zone.Body;
         }
     }
-    public class Seen { public double t; public Vector3 pos; public Quaternion rot; public readonly SeenBox[] box = new SeenBox[8]; public int n; public readonly SeenBox[] thing = new SeenBox[8]; public int things; public readonly BodyMask shape = new BodyMask(); }
+    public class Seen { public double t; public Vector3 pos; public Quaternion rot; public readonly SeenBox[] box = new SeenBox[8]; public int n; public readonly SeenBox[] thing = new SeenBox[8]; public int things; public readonly BodyMask shape = new BodyMask(); public int denied = -1; }    // denied: the outline model looked at this box and said: that is no person
 
     public class Eyes : MonoBehaviour
     {
@@ -67,6 +67,7 @@ namespace TorchTag
         public bool Broken { get; private set; }
         public float Ms { get; private set; }
         public event Action<Seen> OnSeen;
+        public bool Crowd;                                     // several players: look at the whole picture more often, and at their clothes
         public bool Outlines { get; private set; }             // the outline model is running
 
         const int S = 300, B = 480, C = 256; const float MinScore = .42f;
@@ -74,7 +75,7 @@ namespace TorchTag
         volatile bool stop; volatile int step;                 // 0 idle, 1 picture being converted, 2 looking, 3 result ready
         readonly byte[] pic = new byte[B * B * 3], small = new byte[S * S * 3]; byte[] model, model2;
         readonly float[] crop = new float[C * C * 3], mask = new float[C * C], lm = new float[195], sure = new float[1];
-        int bn = B; float aimX = .5f, aimY = .5f; volatile bool hasShape; float cropX, cropY, cropS; int shapeOf;
+        int bn = B; float aimX = .5f, aimY = .5f; volatile bool hasShape, asked; float cropX, cropY, cropS; int shapeOf;
         readonly float[] scores = new float[20], boxes = new float[80], classes = new float[20];
         XRCpuImage.AsyncConversion conv; bool converting; float nextAt, startAt; volatile float ms; volatile string error;
         // the picture being looked at
@@ -132,7 +133,7 @@ namespace TorchTag
                 {
                     go.WaitOne(); if (stop) break; if (step != 2) continue;
                     double a = Net.NetClock.Now;
-                    hasShape = false; bool look = !follow || shape == null; lostIt = false;
+                    hasShape = asked = false; bool look = !follow || shape == null; lostIt = false;
                     for (int go2 = 0; go2 < 2; go2++)
                     {
                     if (look)
@@ -149,7 +150,7 @@ namespace TorchTag
                         var h = GCHandle.Alloc(crop, GCHandleType.Pinned);
                         try { if (Lite.TfLiteTensorCopyFromBuffer(shape.inp, h.AddrOfPinnedObject(), (UIntPtr)(uint)(crop.Length * 4)) != 0) throw new Exception("crop"); } finally { h.Free(); }
                         if (Lite.TfLiteInterpreterInvoke(shape.it) != 0) throw new Exception("outline run");
-                        shape.Out(0, lm); shape.Out(1, sure); shape.Out(2, mask); hasShape = sure[0] > .4f; if (!look && hasShape) hasShape = BoxFromShape();
+                        shape.Out(0, lm); shape.Out(1, sure); shape.Out(2, mask); hasShape = sure[0] > .4f; asked = look; if (!look && hasShape) hasShape = BoxFromShape();
                     }
                     if (look || hasShape) break; look = true; lostIt = true;          // lost them: let the finder look in this same picture
                     }
@@ -223,6 +224,7 @@ namespace TorchTag
                 {
                     var data = conv.GetData<byte>(); bool ok = data.Length == bn * bn * 3; if (ok) NativeArray<byte>.Copy(data, 0, pic, 0, data.Length);
                     conv.Dispose(); converting = false;
+                    if (ok && Crowd) { int sum = 0, c = 0; for (int i = 0; i < pic.Length - 3; i += 3001) { sum += pic[i] + pic[i + 1] + pic[i + 2]; c += 3; } bright = Mathf.Lerp(bright, sum / (float)Mathf.Max(1, c), .3f); }
                     if (ok) { step = 2; go.Set(); } else step = 0;
                 }
                 else if ((st != XRCpuImage.AsyncConversionStatus.Pending && st != XRCpuImage.AsyncConversionStatus.Processing) || Time.unscaledTime - startAt > 1) { conv.Dispose(); converting = false; step = 0; }
@@ -251,7 +253,7 @@ namespace TorchTag
                 if (fx < 50 || fy < 50) return;
                 sq = h; x0 = (w - h) / 2; aimX = (cx - x0) / sq; aimY = cy / sq;
                 // where the person should be in this picture: their last place, carried on, seen from where the phone is now
-                follow = false; float age = (float)(picT - fT); if (fGood && age > 0 && age < .28f && startAt - foundAt < .55f)
+                follow = false; float age = (float)(picT - fT); if (fGood && age > 0 && age < .28f && startAt - foundAt < (Crowd ? .16f : .55f))
                 {
                     var l = Quaternion.Inverse(picQ) * (fDir + fVel * Mathf.Min(age, .12f)); if (l.z > .3f) { float px = (l.x / l.z * fx + cx - x0) / sq, py = (-l.y / l.z * fy + cy) / sq; if (px > .04f && px < .96f && py > -.1f && py < 1.1f) { follow = true; cropS = Mathf.Clamp(fNextS, .12f, 1.7f); cropX = px - cropS * .5f; cropY = py - cropS * .5f; } }
                 }
@@ -267,7 +269,7 @@ namespace TorchTag
         void Read()
         {
             Ms = Ms <= 0 ? ms : Mathf.Lerp(Ms, ms, .2f); Report.Look(hasShape);
-            var s = ring[rw]; rw = (rw + 1) % ring.Length; s.t = picT; s.pos = picP; s.rot = picQ; s.n = s.things = 0; s.shape.box = -1;
+            var s = ring[rw]; rw = (rw + 1) % ring.Length; s.t = picT; s.pos = picP; s.rot = picQ; s.n = s.things = 0; s.shape.box = s.denied = -1;
             for (int i = 0; i < 20; i++)           // best score first
             {
                 if (scores[i] < MinScore || scores[i] > 1.01f) continue;
@@ -276,18 +278,34 @@ namespace TorchTag
                 var x = new SeenBox
                 {
                     u0 = (x0 + l * sq - cx) / fx, u1 = (x0 + r * sq - cx) / fx, v1 = -(t * sq - cy) / fy, v0 = -(b * sq - cy) / fy,
-                    score = scores[i], cutTop = t < .015f, cutBottom = b > .985f, cutSide = l <= .01f || r >= .99f, player = -1, kind = kind
+                    guess = -1, score = scores[i], cutTop = t < .015f, cutBottom = b > .985f, cutSide = l <= .01f || r >= .99f, player = -1, kind = kind
                 };
                 if (kind != 0) { if (s.things < s.thing.Length && scores[i] > .5f) s.thing[s.things++] = x; continue; }
                 // the model often marks one person twice (whole body and upper body): keep the surer one
                 int dup = -1; for (int k = 0; k < s.n && dup < 0; k++) if (Same(x, s.box[k])) dup = k;
                 if (dup < 0 && s.n < s.box.Length) { dup = s.n; s.box[s.n++] = x; }
-                if (hasShape && i == shapeOf && dup >= 0) s.shape.box = dup;
+                if (i == shapeOf && dup >= 0) { if (hasShape) s.shape.box = dup; else if (asked) s.denied = dup; }
             }
             if (!follow || lostIt) foundAt = Time.unscaledTime;
             if (s.shape.box >= 0) { Shape(s.shape); Remember(); } else { fGood = false; }
+            if (Crowd) for (int i = 0; i < s.n; i++) Dress(ref s.box[i], s.shape.box == i ? s.shape : null);
             OnSeen?.Invoke(s);
         }
+        // the colours of somebody's shirt, chest and waist: how red and how blue against green, and how bright against the room.
+        // Only a few numbers in memory while a match runs, to tell friends apart when they cross
+        void Dress(ref SeenBox b, BodyMask m)
+        {
+            float w = b.u1 - b.u0, h = b.v1 - b.v0, k = Mathf.Min(w, h * .45f), uc = (b.u0 + b.u1) * .5f; if (b.cutTop || k < .02f) return; bool a = Shirt(uc, k * .26f, b.v1 - k * .95f, b.v1 - k * .55f, m, out b.top), c = Shirt(uc, k * .26f, b.v1 - k * 1.45f, b.v1 - k * 1.0f, m, out b.low); b.dressed = a; if (!c) b.low = b.top;
+        }
+        bool Shirt(float uc, float half, float v0, float v1, BodyMask m, out Vector3 col)
+        {
+            col = Vector3.zero; float r = 0, gr = 0, bl = 0; int n = 0; for (int i = 0; i < 9; i++) for (int j = 0; j < 9; j++)
+                {
+                    float u = uc + (i / 4f - 1) * half, v = Mathf.Lerp(v0, v1, j / 8f); if (m != null && m.At(u, v) < .5f) continue; int x = (int)((u * fx + cx - x0) / sq * bn), y = (int)((-v * fy + cy) / sq * bn); if (x < 0 || y < 0 || x >= bn || y >= bn) continue; int o = (y * bn + x) * 3; r += pic[o]; gr += pic[o + 1]; bl += pic[o + 2]; n++;
+                }
+            if (n < 14) return false; r = r / n + 10; gr = gr / n + 10; bl = bl / n + 10; col = new Vector3(Mathf.Log(r / gr), Mathf.Log(bl / gr), Mathf.Log((r + gr + bl) / 3 / Mathf.Max(20, bright + 10))); return true;
+        }
+        float bright = 100;
         // the outline model also says where the whole body's middle is and how big its circle: that is where to look next
         void Remember()
         {
