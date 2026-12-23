@@ -20,9 +20,9 @@ namespace TorchTag
         // by day the shutter opens to the sunset. From six in the evening it is Deepavali night: light strings, oil lamps, and every
         // rocket over the bay lights up the garage and whoever stands in it
         static readonly Vector3 NightDir = new Vector3(.06f, .32f, 1).normalized; static readonly Color KeyN = new Color(1.04f, .85f, .66f), FillN = new Color(.09f, .30f, .44f), SkyN = new Color(.26f, .23f, .31f), GroundN = new Color(.21f, .15f, .13f), BackN = new Color(.36f, .25f, .22f);
-        public static int Hour = -1; static bool Evening { get { int h = Hour >= 0 ? Hour : DateTime.Now.Hour; return h >= 18 || h < 6; } } bool late; SetPiece room; Color Glow => late && sky ? sky.Glow : Color.black;
+        public static int Hour = -1; static bool Evening { get { int h = Hour >= 0 ? Hour : DateTime.Now.Hour; return h >= 18 || h < 6; } } bool late; float clock; SetPiece room; Color Glow => late && sky ? sky.Glow : Color.black;
         void Lamps(Fighter f, Quaternion R) { if (late) { var c = Glow; f.Light(R * KeyDir, KeyN, R * NightDir, BackN + c * 1.25f, R * FillDir, FillN, SkyN + c * .08f, GroundN + c * .16f); } else f.Light(R * KeyDir, KeyC, R * SunDir, SunC, R * FillDir, FillC, SkyC, GroundC); }
-        void Hours() { if (Evening == late && room != null) return; late = Evening; Room(late ? "garage" : "home"); if (key) key.color = late ? KeyN : KeyC; if (glare) glare.gameObject.SetActive(!late); if (sky) { sky.On = late; sky.Every = 1.0f; } }
+        void Hours() { if (Evening == late && room != null) return; late = Evening; Room(late ? "garage" : "home"); if (key) key.color = late ? KeyN : KeyC; if (glare) glare.gameObject.SetActive(!late); if (sky) sky.Every = late ? 1 : 1.8f; }
         public Vector3 HomeCam = new Vector3(0, 1.22f, -4.2f), HomeLook = new Vector3(0, 1.02f, 0);
 
         public void Init(Game game, Camera view)
@@ -32,7 +32,7 @@ namespace TorchTag
             var lg = new GameObject("key"); lg.transform.SetParent(rig, false); lg.transform.localRotation = Quaternion.LookRotation(-KeyDir); key = lg.AddComponent<Light>(); key.type = LightType.Directional; key.color = KeyC; key.intensity = 1.0f; key.shadows = LightShadows.Soft; key.shadowStrength = .85f; key.shadowBias = .015f; key.shadowNormalBias = .25f; key.cullingMask = 1 << Weapon.ViewLayer; key.renderMode = LightRenderMode.ForcePixel;
             var sc = Shader.Find("TorchTag/ShadowCatcher"); if (sc) { var fl = Quad("floor", new Material(sc)); fl.localPosition = new Vector3(0, .003f, .4f); fl.localRotation = Quaternion.Euler(90, 0, 0); fl.localScale = new Vector3(9, 5, 1); fl.GetComponent<MeshRenderer>().sharedMaterial.SetFloat("_ShadowStrength", .5f); fl.GetComponent<MeshRenderer>().receiveShadows = true; }
             glareM = new Material(g.matAdd) { mainTexture = TT.Glow }; glare = Quad("glare", glareM); glare.localPosition = SunDir * 34; glare.localScale = Vector3.one * 15;
-            Dust(); sky = new GameObject("sky").AddComponent<Fireworks>(); sky.transform.SetParent(rig, false); sky.Init(g, Weapon.ViewLayer, new Vector3(1, 7.8f, 44), new Vector3(25, 3.6f, 6), .62f, true); sky.Volume = .34f; sky.Every = 1.0f; sky.On = late; if (glare) glare.gameObject.SetActive(!late); key.color = late ? KeyN : KeyC; TT.SetLayer(gameObject, Weapon.ViewLayer); Place(true); Show(false);
+            Dust(); sky = new GameObject("sky").AddComponent<Fireworks>(); sky.transform.SetParent(rig, false); sky.Init(g, Weapon.ViewLayer, new Vector3(1, 6.1f, 44), new Vector3(24, 1.9f, 6), .43f, true); sky.Fat = 1.6f; sky.Volume = .34f; sky.Every = late ? 1 : 1.8f; sky.On = true; if (glare) glare.gameObject.SetActive(!late); key.color = late ? KeyN : KeyC; TT.SetLayer(gameObject, Weapon.ViewLayer); Place(true); Show(false);
         }
         Transform Quad(string n, Material m) { var q = GameObject.CreatePrimitive(PrimitiveType.Quad); Kill(q.GetComponent<Collider>()); q.name = n; q.transform.SetParent(rig, false); var r = q.GetComponent<MeshRenderer>(); r.sharedMaterial = m; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false; return q.transform; }
         static void Kill(UnityEngine.Object o) { if (!o) return; if (Application.isPlaying) Destroy(o); else DestroyImmediate(o); }
@@ -114,7 +114,7 @@ namespace TorchTag
 
         public void Tick(float dt)
         {
-            if (!On) return; now += dt; Tilt(dt); Drag(dt); bool people = View != StageView.Guns && View != StageView.Plain; float live = 1;
+            if (!On) return; now += dt; if ((clock += dt) > 20) { clock = 0; Hours(); } Tilt(dt); Drag(dt); bool people = View != StageView.Guns && View != StageView.Plain; float live = 1;
             foreach (var s in spots)
             {
                 if (!s.f) continue; bool here = Free ? Only == null || Only == s.p.key : people; if (s.f.gameObject.activeSelf != here) s.f.gameObject.SetActive(here); if (!here) continue;

@@ -128,7 +128,7 @@ namespace TorchTag
         {
             bool six = false, within = false, dawn = false, home = false; foreach (var s in shots) { six |= s.set == "six"; within |= s.set == "within"; dawn |= s.set == "dawn"; home |= s.set == "garage"; }
             if (six || within) { holeM = Door7.HoleMat(); hole = Door7.Sheet2("hole", rig, holeM, within ? new Vector3(-9, -3, 0) : new Vector3(-1.25f, 0, 0), within ? new Vector3(9, 9, 0) : new Vector3(1.25f, 2.9f, 0)); TT.SetLayer(hole, Weapon.ViewLayer); hole.transform.localPosition = within ? Vector3.zero : new Vector3(.35f, 0, 3.30f); hole.SetActive(false); }
-            if (home) { sky = new GameObject("fireworks").AddComponent<Fireworks>(); sky.transform.SetParent(rig, false); sky.Init(g, Weapon.ViewLayer, new Vector3(1, 7.8f, 44), new Vector3(25, 3.6f, 6), .62f, true); sky.Every = .95f; sky.On = true; }
+            if (home) { sky = new GameObject("fireworks").AddComponent<Fireworks>(); sky.transform.SetParent(rig, false); sky.Init(g, Weapon.ViewLayer, new Vector3(1, 6.1f, 44), new Vector3(24, 1.9f, 6), .43f, true); sky.Fat = 1.6f; sky.Every = .95f; sky.On = true; }
             if (dawn) { sky = new GameObject("fireworks").AddComponent<Fireworks>(); sky.transform.SetParent(rig, false); sky.Init(g, Weapon.ViewLayer, new Vector3(4, 14, 46), new Vector3(34, 5, 6), 1.5f, true); }
         }
         void Placed(string n) { if (sky) sky.gameObject.SetActive(n == "garage" || n == "dawn"); if (hole) hole.SetActive(n == "six" || n == "within"); if (door) door.gameObject.SetActive(n == "black"); }

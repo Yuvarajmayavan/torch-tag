@@ -7,7 +7,7 @@ namespace TorchTag
 {
     public class Fireworks : MonoBehaviour
     {
-        public bool On; public float Every = 1, Volume = 1; ParticleSystem ps; Vector3 mid, size; float scale, next = .4f; bool loud; class Rocket { public Vector3 p, v; public float fuse; public Color c, c2; public int kind; } readonly List<Rocket> up = new List<Rocket>(); class Boom { public float t, v; public string s; } readonly List<Boom> later = new List<Boom>(); float emit; Transform flash, eye; Material flashM; float flashK; Color flashC;
+        public bool On; public float Every = 1, Volume = 1, Fat = 1; ParticleSystem ps; Vector3 mid, size; float scale, next = .4f; bool loud; class Rocket { public Vector3 p, v; public float fuse; public Color c, c2; public int kind; } readonly List<Rocket> up = new List<Rocket>(); class Boom { public float t, v; public string s; } readonly List<Boom> later = new List<Boom>(); float emit; Transform flash, eye; Material flashM; float flashK; Color flashC;
         static readonly Color[] Paint = { new Color(1f, .74f, .30f), new Color(1f, .34f, .20f), new Color(.45f, 1f, .52f), new Color(.45f, .75f, 1f), new Color(1f, .42f, .78f), new Color(1f, .93f, .78f), new Color(.72f, .5f, 1f) };
         // the light every rocket throws on the world below it
         public Color Glow { get; private set; } = Color.black;
@@ -24,7 +24,7 @@ namespace TorchTag
             if (!ps) return; if (On) { next -= dt; if (next <= 0) { next = Random.Range(.35f, 1.5f) * Every; var to = mid + new Vector3(Random.Range(-.5f, .5f) * size.x, Random.Range(-.5f, .5f) * size.y, Random.Range(-.5f, .5f) * size.z); float f = Random.Range(.85f, 1.25f); var a = new Vector3(to.x + Random.Range(-2f, 2f), 0, to.z); int c = Random.Range(0, Paint.Length); up.Add(new Rocket { p = a, v = (to - a) / f, fuse = f, c = Paint[c], c2 = Paint[(c + Random.Range(0, 4)) % Paint.Length], kind = Random.Range(0, 4) }); Say("rocket", Random.Range(.10f, .22f), .1f); } }
             for (int i = up.Count - 1; i >= 0; i--)
             {
-                var r = up[i]; r.fuse -= dt; float k = Mathf.Clamp01(r.fuse); r.p += r.v * dt * (.55f + .9f * k); emit += dt * 70; while (emit > 1) { emit--; ps.Emit(new ParticleSystem.EmitParams { position = r.p + Random.insideUnitSphere * .06f, velocity = -r.v * .06f + Random.insideUnitSphere * .5f, startColor = new Color(1, .72f, .38f, .8f), startSize = .13f * scale * Random.Range(.6f, 1.2f), startLifetime = Random.Range(.25f, .6f) }, 1); }
+                var r = up[i]; r.fuse -= dt; float k = Mathf.Clamp01(r.fuse); r.p += r.v * dt * (.55f + .9f * k); emit += dt * 70; while (emit > 1) { emit--; ps.Emit(new ParticleSystem.EmitParams { position = r.p + Random.insideUnitSphere * .06f, velocity = -r.v * .06f + Random.insideUnitSphere * .5f, startColor = new Color(1, .72f, .38f, .8f), startSize = .13f * scale * Fat * Random.Range(.6f, 1.2f), startLifetime = Random.Range(.25f, .6f) }, 1); }
                 if (r.fuse > 0) continue; up.RemoveAt(i); Burst(r);
             }
             Glow *= Mathf.Exp(-dt * 1.9f); if (flashK > 0) { flashK = Mathf.Max(0, flashK - dt * 2.8f); flashM.SetColor("_TintColor", new Color(flashC.r, flashC.g, flashC.b, .16f * flashK * flashK)); if (flashK <= 0) flash.gameObject.SetActive(false); } for (int i = later.Count - 1; i >= 0; i--) { later[i].t -= dt; if (later[i].t <= 0) { if (Sfx.I) Sfx.I.Play(later[i].s, later[i].v, Random.Range(.85f, 1.12f)); later.RemoveAt(i); } }
@@ -33,7 +33,7 @@ namespace TorchTag
         {
             int n = r.kind == 3 ? 46 : 78; float sp = Random.Range(8.5f, 12.5f) * scale, life = r.kind == 1 ? 2.3f : 1.6f; for (int i = 0; i < n; i++)
             {
-                var d = Random.onUnitSphere; float s = r.kind == 2 ? (i % 2 == 0 ? 1 : .55f) : Random.Range(.88f, 1.05f); if (r.kind == 3) d = Quaternion.Euler(20, 0, 25) * new Vector3(Mathf.Cos(i * 6.283f / n), .05f, Mathf.Sin(i * 6.283f / n)); var c = r.kind == 2 && i % 2 == 1 ? r.c2 : r.c; ps.Emit(new ParticleSystem.EmitParams { position = r.p, velocity = d * sp * s, startColor = Color.Lerp(c, Color.white, .15f), startSize = .24f * scale * Random.Range(.75f, 1.2f), startLifetime = life * Random.Range(.75f, 1.15f) }, 1);
+                var d = Random.onUnitSphere; float s = r.kind == 2 ? (i % 2 == 0 ? 1 : .55f) : Random.Range(.88f, 1.05f); if (r.kind == 3) d = Quaternion.Euler(20, 0, 25) * new Vector3(Mathf.Cos(i * 6.283f / n), .05f, Mathf.Sin(i * 6.283f / n)); var c = r.kind == 2 && i % 2 == 1 ? r.c2 : r.c; ps.Emit(new ParticleSystem.EmitParams { position = r.p, velocity = d * sp * s, startColor = Color.Lerp(c, Color.white, .15f), startSize = .24f * scale * Fat * Random.Range(.75f, 1.2f), startLifetime = life * Random.Range(.75f, 1.15f) }, 1);
             }
             flash.localPosition = r.p; flash.gameObject.SetActive(true); flashK = 1; flashC = r.c; Glow = Color.Lerp(Glow, r.c * Random.Range(.85f, 1.25f), .85f); Say("firework" + Random.Range(1, 4), Random.Range(.22f, .5f), Random.Range(.12f, .3f));
         }

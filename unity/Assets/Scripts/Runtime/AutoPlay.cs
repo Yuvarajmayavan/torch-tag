@@ -15,7 +15,8 @@ namespace TorchTag
         public static bool Fire; public string dir; public Action<bool> done; Game g; Camera ui; RenderTexture rt; readonly Dictionary<string, int> errs = new Dictionary<string, int>(); readonly List<string> report = new List<string>(); bool ok = true; GameObject room;
         static AutoPlay I; public static string Dead;
         public static void Listen() { Application.logMessageReceived += (m, st, t) => { if (I == null || t == LogType.Log || t == LogType.Warning) return; if (t == LogType.Exception && (st ?? "").Contains("AutoPlay")) { Dead = m + "\n" + st; File.WriteAllText(Path.Combine(I.dir, "playtest_stopped.txt"), string.Join("\n", I.report) + "\n" + Dead); } if (m.Contains("FMOD") || m.Contains("audio device")) return; string f = ""; foreach (var l in (st ?? "").Split('\n')) if (l.Contains("TorchTag.")) { f = l.Trim(); break; } var k = t + ": " + m.Split('\n')[0] + "  @ " + f; I.errs[k] = I.errs.TryGetValue(k, out int n) ? n + 1 : 1; }; }
-        void Awake() { I = this; Time.captureDeltaTime = 1 / 30f; }
+        // (the test computer draws without a graphics chip; its slanted-texture filter can count to two billion for one dot of the picture and stand still for an hour)
+        void Awake() { I = this; Time.captureDeltaTime = 1 / 30f; QualitySettings.anisotropicFiltering = AnisotropicFiltering.Disable; }
         void Say(string s) { report.Add(s); Debug.Log("[PlayTest] " + s); }
         IEnumerator Start()
         {
@@ -134,7 +135,7 @@ namespace TorchTag
             Story.CheckAll(); bool all = part == "films"; void Pick(int major, int whose) { PlayerPrefs.SetInt("rw-ch-major", major); PlayerPrefs.SetInt("rw-ch-whose", whose); }
             if (all || part == "films1") { yield return OneFilm("opening", "opening", true); yield return OneFilm("interval", "interval", true); }
             if (all || part == "films2") { yield return OneFilm("wait", "wait", true); Pick(1, 1); yield return OneFilm("punish", "punish", true); Pick(2, 2); yield return OneFilm("forgive", "forgive", true); }
-            if (all || part == "films3") { Stage.Hour = 12; g.ToMenu(); yield return Wait(60); Shot("play_menu_day"); Stage.Hour = 21; g.Stage.Show(false); g.Stage.Show(true); yield return Wait(160); Shot("play_menu2"); yield return Wait(14); Shot("play_menu3"); g.Hud.Show("story"); yield return Wait(12); Shot("play_story2"); g.Hud.Show("hero"); yield return Wait(20); Shot("play_hero2"); g.ToMenu(); yield return Wait(3); Pick(1, 1); yield return OneFilm("last", "last1", true); Pick(2, 2); yield return OneFilm("last", "last2", true); }
+            if (all || part == "films3") { Stage.Hour = 12; g.ToMenu(); g.Stage.Show(false); g.Stage.Show(true); yield return Wait(90); Shot("play_menu_day"); Stage.Hour = 21; g.Stage.Show(false); g.Stage.Show(true); yield return Wait(160); Shot("play_menu2"); yield return Wait(14); Shot("play_menu3"); g.Hud.Show("story"); yield return Wait(12); Shot("play_story2"); g.Hud.Show("hero"); yield return Wait(20); Shot("play_hero2"); g.ToMenu(); yield return Wait(3); Pick(1, 1); yield return OneFilm("last", "last1", true); Pick(2, 2); yield return OneFilm("last", "last2", true); }
         }
         IEnumerator Opening() { yield return OneFilm("opening", "opening", false); Shot("intro_arrive"); }
         // missions of the story without drawing the pictures between the interesting moments

@@ -62,7 +62,7 @@ namespace TorchTag.EditorTools
         public static void Check()
         {
             int code = 0;
-            Plain = true; try { Setup(); ShaderUtil.allowAsyncCompilation = false; if (!File.Exists("speed.txt") && !File.Exists("story.txt")) StudioCheck.Run(); } catch (Exception e) { Debug.LogError("[TorchTag] check failed: " + e); code = 1; }
+            Plain = true; QualitySettings.anisotropicFiltering = AnisotropicFiltering.Disable; try { Setup(); ShaderUtil.allowAsyncCompilation = false; if (!File.Exists("speed.txt") && !File.Exists("story.txt")) StudioCheck.Run(); } catch (Exception e) { Debug.LogError("[TorchTag] check failed: " + e); code = 1; }
             PlayTest.Begin(ScenePath, code);                 // then a robot player plays the whole game; it ends the editor
         }
 
