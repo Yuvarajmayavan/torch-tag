@@ -65,7 +65,7 @@ namespace TorchTag.EditorTools
         public static void Check()
         {
             int code = 0;
-            Plain = true; QualitySettings.anisotropicFiltering = AnisotropicFiltering.Disable; try { Setup(); ShaderUtil.allowAsyncCompilation = false; if (PhoneShaders.Check() > 0) code = 1; if (!File.Exists("speed.txt") && !File.Exists("story.txt")) StudioCheck.Run(); } catch (Exception e) { Debug.LogError("[TorchTag] check failed: " + e); code = 1; }
+            Plain = true; QualitySettings.anisotropicFiltering = AnisotropicFiltering.Disable; try { Setup(); ShaderUtil.allowAsyncCompilation = false; if (PhoneShaders.Check() > 0) code = 1; if (!File.Exists("speed.txt") && !File.Exists("story.txt") && !File.Exists("doors.txt")) StudioCheck.Run(); } catch (Exception e) { Debug.LogError("[TorchTag] check failed: " + e); code = 1; }
             PlayTest.Begin(ScenePath, code);                 // then a robot player plays the whole game; it ends the editor
         }
 
@@ -85,13 +85,27 @@ namespace TorchTag.EditorTools
             Debug.Log("[TorchTag] setup done");
         }
 
+        // Android 8 and newer cut the icon into the launcher's own shape: a picture with room around it, and nothing in front
+        static void RoundIcon()
+        {
+#if UNITY_ANDROID
+            try
+            {
+                var back = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Art/rw_icon_back.png"); var front = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Art/rw_icon_front.png"); if (!back || !front) { Debug.LogWarning("[TorchTag] round icon missing"); return; }
+                var kind = UnityEditor.Android.AndroidPlatformIconKind.Adaptive; var l = PlayerSettings.GetPlatformIcons(BuildTargetGroup.Android, kind); foreach (var i in l) i.SetTextures(back, front); PlayerSettings.SetPlatformIcons(BuildTargetGroup.Android, kind, l); Debug.Log("[TorchTag] round icon set, " + l.Length + " sizes");
+            }
+            catch (Exception e) { Debug.LogWarning("[TorchTag] round icon: " + e.Message); }
+#endif
+        }
+
         static void Player()
         {
             PlayerSettings.companyName = "Yuvaraj";
-            PlayerSettings.productName = "Room Wars";
+            PlayerSettings.productName = "WARDOOR";
             var icon = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Art/rw_icon.png");
             if (icon) PlayerSettings.SetIconsForTargetGroup(BuildTargetGroup.Unknown, new[] { icon });
             else Debug.LogWarning("[TorchTag] app icon missing");
+            RoundIcon();
             PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.Android, Pkg);
             string ver = Arg("-buildVersion"); if (string.IsNullOrEmpty(ver) || ver == "none") ver = "0.1.0";
             PlayerSettings.bundleVersion = ver;
@@ -188,7 +202,7 @@ namespace TorchTag.EditorTools
                 ti.SaveAndReimport(); Debug.Log("[TorchTag] poster import: " + p);
             }
             // interface and effect sheets: real size, see-through edges kept clean; small interface art uncompressed
-            foreach (var (n, mip, raw) in new[] { ("rw_icons.png", true, true), ("rw_panel.png", false, true), ("rw_edge.png", false, true), ("rw_faces.jpg", false, false), ("rw_modes.jpg", false, false), ("rw_guns.png", false, false), ("rw_marks.png", true, false), ("rw_boom.png", true, false), ("rw_smoke.png", true, false), ("rw_flash.png", true, false), ("rw_square.png", true, false) })
+            foreach (var (n, mip, raw) in new[] { ("rw_icons.png", true, true), ("rw_panel.png", false, true), ("rw_edge.png", false, true), ("rw_faces.jpg", false, false), ("rw_modes.jpg", false, false), ("rw_guns.png", false, false), ("rw_marks.png", true, false), ("rw_boom.png", true, false), ("rw_smoke.png", true, false), ("rw_flash.png", true, false), ("rw_square.png", true, false), ("rw_logo.png", true, true), ("rw_logo2.png", true, true), ("Street/sd_icons.png", true, true), ("Street/map.png", true, false), ("Street/wide.jpg", false, false), ("Street/card.jpg", false, false) })
             {
                 var ti = AssetImporter.GetAtPath("Assets/Resources/" + n) as TextureImporter; if (!ti) { Debug.LogWarning("[TorchTag] art missing: " + n); continue; } var want = raw ? TextureImporterCompression.Uncompressed : TextureImporterCompression.CompressedHQ;
                 if (ti.npotScale == TextureImporterNPOTScale.None && ti.alphaIsTransparency && ti.mipmapEnabled == mip && ti.textureCompression == want && ti.wrapMode == TextureWrapMode.Clamp) continue;

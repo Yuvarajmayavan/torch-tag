@@ -16,18 +16,22 @@ namespace TorchTag
         public static uint Key(int who, string text) { uint h = 2166136261; unchecked { foreach (byte b in System.Text.Encoding.UTF8.GetBytes(who + "|" + text)) { h ^= b; h *= 16777619; } } return h; }
         AudioClip Clip(int who, string text) { uint k = Key(who, text); if (kept.TryGetValue(k, out var c)) return c; c = Resources.Load<AudioClip>("Voice/v_" + k.ToString("x8")); kept[k] = c; return c; }
         // a story line: speaks at once, returns how long it takes (0 = no recording)
-        public float Say(int who, string text) { TT.Step("before voice"); var c = Clip(who, text); TT.Step("voice loaded"); if (!c) return 0; hush = false; Who = who; story = true; src.Stop(); Stand(); src.clip = c; src.volume = Vol; src.Play(); TT.Step("voice started"); return c.length; }
+        public float Say(int who, string text) { after.Clear(); return Speak(who, text); }
+        // one sentence out of several pieces, one after the other
+        public void Parts(int who, string[] t) { after.Clear(); if (t.Length == 0) return; Speak(who, t[0]); for (int i = 1; i < t.Length; i++) after.Enqueue(new KeyValuePair<int, string>(who, t[i])); }
+        readonly Queue<KeyValuePair<int, string>> after = new Queue<KeyValuePair<int, string>>();
+        float Speak(int who, string text) { TT.Step("before voice"); var c = Clip(who, text); TT.Step("voice loaded"); if (!c) return 0; hush = false; Who = who; story = true; src.Stop(); Stand(); src.clip = c; src.volume = Vol; src.Play(); TT.Step("voice started"); return c.length; }
         // a short call in the fight, one of several. gap: seconds before the same kind may come again
         public Line Call(string kind, float gap)
         {
             if (!Calls.All.TryGetValue(kind, out var l) || l.Length == 0) return null; float now = Time.unscaledTime; if (Speaking || now < callFree || (last.TryGetValue(kind, out float t) && now - t < gap)) return null; last[kind] = now; callFree = now + 6; var x = l[Random.Range(0, l.Length)]; if (x.who == 5 && !Story.LeoSpeaks) x = l[0]; float len = Say(x.who, x.text); story = false; return len > 0 ? x : null;
         }
-        public void Stop() { if (src) src.Stop(); story = false; }
+        public void Stop() { after.Clear(); if (src) src.Stop(); story = false; }
         // one line without sound, so the first real one starts at once (see Warm)
         public void Once() { foreach (var l in Calls.All["start"]) { var c = Clip(l.who, l.text); if (!c) continue; hush = true; src.clip = c; src.volume = 0; src.Play(); return; } }
         public void OnceEnd() { if (!hush) return; hush = false; src.Stop(); src.clip = null; } bool hush;
         float Vol => Sfx.I ? Sfx.I.voiVol : 1;
-        void Update() { if (!src || hush) return; src.volume = Vol; if (placed || Place != null) Stand(); if (Sfx.I) Sfx.I.talk = src.isPlaying ? 1 : 0; if (Time.timeScale == 0 && src.isPlaying && !paused) { src.Pause(); paused = true; } else if (Time.timeScale > 0 && paused) { src.UnPause(); paused = false; } }
+        void Update() { if (!src || hush) return; if (after.Count > 0 && Time.timeScale > 0 && !paused && (!src.isPlaying || src.clip && src.time > src.clip.length - .22f)) { var a = after.Dequeue(); Speak(a.Key, a.Value); } src.volume = Vol; if (placed || Place != null) Stand(); if (Sfx.I) Sfx.I.talk = src.isPlaying ? 1 : 0; if (Time.timeScale == 0 && src.isPlaying && !paused) { src.Pause(); paused = true; } else if (Time.timeScale > 0 && paused) { src.UnPause(); paused = false; } }
         bool paused;
         public bool Busy => Speaking && story;
     }

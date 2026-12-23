@@ -62,7 +62,7 @@ BROWN = (.84, .745, .655)
 def seven():
     a = 'Police_Male_06'; i = load(a, 'body_color'); s = i.shape[0]; i = clone(i, (1024 - 200, 0, 1024 - 158, 62), (158, 0, 200, 62), True)
     sk = skinmask(i, box(s, (0, 610, 310, 1024), (714, 610, 1024, 1024))); h, sa, v = hsv(i); L = lum(i)
-    i = patch(i, (452, 596, 572, 634), 'SEVEN'); i = patch(i, (455, 327, 571, 361), 'ROOM WARS', turn=180); keep = soft(box(s, (450, 594, 574, 636), (453, 325, 573, 363)), 1)
+    i = patch(i, (452, 596, 572, 634), 'SEVEN'); i = patch(i, (455, 327, 571, 361), 'WARDOOR', turn=180); keep = soft(box(s, (450, 594, 574, 636), (453, 325, 573, 363)), 1)
     vest = box(s, (290, 120, 735, 790)) * ((L < 84) & (sa < .45)) * (1 - keep); shirt = box(s, (0, 60, 1024, 925)) * (L > 84) * (sa < .16) * (1 - keep) * (1 - sk)
     i = tint(i, vest, (142, 116, 82), 40, .30, .85); i = tint(i, shirt, (52, 58, 66), 200, .05); i = skin(i, sk, BROWN); save('seven', 'body', i, load(a, 'body_normal'), load(a, 'body_specular'), sk)
     head('seven', a, BROWN)

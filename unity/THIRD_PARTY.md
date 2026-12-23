@@ -1,4 +1,4 @@
-# Third-party parts in Room Wars
+# Third-party parts in WARDOOR
 
 - `Assets/Resources/people.bytes`: SSD MobileNet V2 (TF2 Object Detection API, COCO 2017), quantised, from
   https://github.com/google-coral/test_data (`tf2_ssd_mobilenet_v2_coco17_ptq.tflite`), Apache License 2.0.
@@ -21,8 +21,16 @@
 - `Assets/Resources/Cards/*`: Tamil words set in Noto Serif Tamil (https://notofonts.github.io), SIL Open Font License 1.1.
 - `Assets/Resources/Music/boss.ogg`, `film_*.ogg`: written for the game (tools/sound/score.py). Melody instruments are played with
   the FluidR3 GM sound bank by Frank Wen, MIT License; the Tamil drums and all story sounds in `Audio/` are made from scratch.
+- `Assets/Resources/Street/*` (SEVEN DOORS): the street, its houses, doors, vehicles, signs and light are the game's own, built by
+  tools/street. Surfaces, small props and the evening sky ("belfast_sunset_puresky", changed) from Poly Haven
+  (https://polyhaven.com), CC0. Signs are set in Noto Sans Tamil and the game's own fonts (SIL Open Font License 1.1).
+- `Assets/Resources/Fighters/sd_moves.bytes` (SEVEN DOORS): motions from the Universal Animation Library by Quaternius
+  (https://quaternius.com), CC0, moved onto our own fighters by tools/fighters/ual.py.
 
 Licence text: https://www.apache.org/licenses/LICENSE-2.0 and https://opensource.org/license/mit
+
+In SEVEN DOORS the rule "Shh!" uses the microphone, only while that rule runs and only if the player allows it: the app works out one
+number, how loud it is, and forgets the sound at once. Nothing is recorded and nothing is sent.
 
 The camera pictures are only looked at on the phone; they are never saved or sent. A face photo a player puts on their
 fighter stays in the app's private folder; it is sent only to phones in the same room game, over the local Wi-Fi.

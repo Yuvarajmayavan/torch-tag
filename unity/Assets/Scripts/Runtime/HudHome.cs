@@ -8,12 +8,12 @@ namespace TorchTag
 {
     public partial class Hud
     {
-        Text playTxt, playSub, modeName, modeInfo, menuName, menuLevel, overTitle, overScore, overInfo; Image modePic, storyBar; int mode; GameObject modePanel; readonly Image[] modeTab = new Image[5], modeEdge = new Image[5]; readonly Text[] modeSub = new Text[5]; readonly RectTransform[] plus = new RectTransform[2]; readonly CanvasGroup[] plusG = new CanvasGroup[2]; RawImage chipFace; Text emoteHint;
-        static readonly string[] ModeNames = { "STORY", "SURVIVAL", "MULTIPLAYER", "SQUAD VS ROBOTS", "TRAINING" };
-        static readonly string[] ModeSubs = { "", "ENDLESS WAVES IN YOUR ROOM", "FRIENDS ON THE SAME WI-FI", "TEAM UP, DEFEND THE CORE", "PRACTISE WITH NO RISK" };
-        static readonly string[] ModeText = { "One Deepavali night, seven doors, twelve missions in your own room. And a voice that never lies.", "Wave after wave comes through the portals. How long can you hold your room?", "Shoot your friends for real. Free for all or two teams, up to 8 phones.", "You and your friends stand around one core and fight the same robots.", "Targets and slow drones. Learn the guns and the reload." };
-        static readonly Ico[] ModeIco = { Ico.Story, Ico.Waves, Ico.Duo, Ico.Shield, Ico.Target };
-        public static Sprite ModeArt(int i) => sMode[i] ? sMode[i] : sMode[i] = Cell("rw_modes", i, 5, 1); static readonly Sprite[] sMode = new Sprite[5];
+        Text playTxt, playSub, modeName, modeInfo, menuName, menuLevel, overTitle, overScore, overInfo; Image modePic, storyBar; int mode; GameObject modePanel; readonly Image[] modeTab = new Image[6], modeEdge = new Image[6]; readonly Text[] modeSub = new Text[6]; static readonly int[] ModeOrder = { 5, 0, 1, 2, 3, 4 }; readonly RectTransform[] plus = new RectTransform[2]; readonly CanvasGroup[] plusG = new CanvasGroup[2]; RawImage chipFace; Text emoteHint;
+        static readonly string[] ModeNames = { "STORY", "SURVIVAL", "MULTIPLAYER", "SQUAD VS ROBOTS", "TRAINING", "SEVEN DOORS" };
+        static readonly string[] ModeSubs = { "", "ENDLESS WAVES IN YOUR ROOM", "FRIENDS ON THE SAME WI-FI", "TEAM UP, DEFEND THE CORE", "PRACTISE WITH NO RISK", "NEW  ·  4 AGAINST 4 ON ONE STREET" };
+        static readonly string[] ModeText = { "One Deepavali night, seven doors, twelve missions in your own room. And a voice that never lies.", "Wave after wave comes through the portals. How long can you hold your room?", "Shoot your friends for real. Free for all or two teams, up to 8 phones.", "You and your friends stand around one core and fight the same robots.", "Targets and slow drones. Learn the guns and the reload.", "Walk, run and fight in a Chennai street. Enemies drop keys, keys open doors, and every door changes the rules." };
+        static readonly Ico[] ModeIco = { Ico.Story, Ico.Waves, Ico.Duo, Ico.Shield, Ico.Target, Ico.Gate };
+        public static Sprite ModeArt(int i) => sMode[i] ? sMode[i] : sMode[i] = i == 5 ? Cell("Street/card", 0, 1, 1) : Cell("rw_modes", i, 5, 1); static readonly Sprite[] sMode = new Sprite[6];
 
         void Side(Transform p, bool left, float w, float a) { var i = Img(p, "side", TT.SWhite, Color.white, new Vector2(left ? 0 : 1, 0), new Vector2(left ? 0 : 1, 1), Vector2.zero, Vector2.zero); var r = i.rectTransform; r.pivot = new Vector2(left ? 0 : 1, .5f); r.sizeDelta = new Vector2(w, 8); r.anchoredPosition = new Vector2(left ? -140 : 140, 0); var c = new Color(.02f, .01f, .05f, a); var z = new Color(.02f, .01f, .05f, 0); Fade(i, left ? c : z, left ? z : c); }
         Image Band(Transform p, bool top, float h, float a) { var i = Img(p, "band", TT.SWhite, Color.white, new Vector2(0, top ? 1 : 0), new Vector2(1, top ? 1 : 0), Vector2.zero, Vector2.zero); var r = i.rectTransform; r.pivot = new Vector2(.5f, top ? 1 : 0); r.sizeDelta = new Vector2(280, h); r.anchoredPosition = Vector2.zero; var c = new Color(.02f, .01f, .05f, a); var z = new Color(.02f, .01f, .05f, 0); Fade(i, top ? z : c, top ? c : z, true); return i; }
@@ -27,9 +27,9 @@ namespace TorchTag
 
         void BuildMenu()
         {
-            menu = Panel("menu", new Color(0, 0, 0, 0)); var c = Mid; mode = Mathf.Clamp(PlayerPrefs.GetInt("rw-mode", 0), 0, 4); var t = menu.transform;
+            menu = Panel("menu", new Color(0, 0, 0, 0)); var c = Mid; if (PlayerPrefs.GetInt("sd-shown", 0) == 0) { PlayerPrefs.SetInt("sd-shown", 1); PlayerPrefs.SetInt("rw-mode", 5); } mode = Mathf.Clamp(PlayerPrefs.GetInt("rw-mode", 5), 0, 5); var t = menu.transform;
             Side(t, true, 640, .62f); Side(t, false, 860, .5f); Band(t, true, 210, .66f); Band(t, false, 260, .6f);
-            var lt = Resources.Load<Texture2D>("rw_logo"); if (lt) { var lg = Img(t, "logo", TT.Spr(lt), Color.white, new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(0, -70), new Vector2(330, 84)); lg.preserveAspect = true; Slide(lg, new Vector2(0, 60)); }
+            var lt = Resources.Load<Texture2D>("rw_logo"); if (lt) { var lg = Img(t, "logo", TT.Spr(lt), Color.white, new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(0, -80), new Vector2(620, 166)); lg.preserveAspect = true; Slide(lg, new Vector2(0, 60)); }
             BuildProfileChip(t); IconBtn(t, Ico.Gear, new Vector2(1, 1), new Vector2(-92, -78), 96, () => ShowSettings(true));
 
             /* left: where to go */
@@ -51,34 +51,37 @@ namespace TorchTag
         }
         void Go()
         {
-            if (mode == 0) g.StartStory(Story.Finished ? Story.All.Length - 1 : Story.NextUp); else if (mode == 3) { PlayerPrefs.SetInt("tt-mpmode", 2); g.OpenMultiplayer(); }
+            if (mode == 5) g.StartDoors(); else if (mode == 0) g.StartStory(Story.Finished ? Story.All.Length - 1 : Story.NextUp); else if (mode == 3) { PlayerPrefs.SetInt("tt-mpmode", 2); g.OpenMultiplayer(); }
             else if (mode == 2) { if (PlayerPrefs.GetInt("tt-mpmode", 0) == 2) PlayerPrefs.SetInt("tt-mpmode", 0); g.OpenMultiplayer(); } else g.StartRun(mode == 4);
         }
         void EmoteMe(int k)
         {
             if (!g.Stage) return; bool f = FighterData.Female(Loadout.Fighter); string m = k == 0 ? (f ? "fWave" : UnityEngine.Random.value < .5f ? "wave" : "wave2") : k == 1 ? (f ? "fDance" : "dance" + UnityEngine.Random.Range(1, 4)) : k == 2 ? (f ? "fCheer" : UnityEngine.Random.value < .5f ? "cheer4" : "cheer3") : f ? "fCheer" : "clap"; g.Stage.Emote("me", m); if (Sfx.I) Sfx.I.Play("tap", .5f, 1.2f);
         }
-        // the choice of modes: five tall cards
+        // the choice of modes: six tall cards
         void BuildModes()
         {
             modePanel = Panel("modes", new Color(.025f, .015f, .05f, .86f)); var t = modePanel.transform; Label(t, "CHOOSE A MODE", 58, Color.white, new Vector2(.5f, 1), new Vector2(0, -92), new Vector2(1200, 80)); Btn(t, "BACK", new Vector2(0, 1), new Vector2(150, -78), new Vector2(230, 84), () => ShowModes(false)).fontSize = 28;
-            for (int i = 0; i < 5; i++)
+            for (int c = 0; c < 6; c++)
             {
-                int k = i; var b = Glass(t, Mid, new Vector2((i - 2) * 420, -50), new Vector2(400, 780), new Color(.05f, .04f, .09f, .95f)); Slide(b, new Vector2(0, -90), .03f * i); modeTab[i] = b; modeEdge[i] = b.transform.GetChild(0).GetComponent<Image>(); var a = Img(b.transform, "art", ModeArt(i), Color.white, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero); a.rectTransform.offsetMin = new Vector2(6, 6); a.rectTransform.offsetMax = new Vector2(-6, -6);
+                int i = ModeOrder[c], k = i; var b = Glass(t, Mid, new Vector2((c - 2.5f) * 362, -50), new Vector2(346, 780), new Color(.05f, .04f, .09f, .95f)); Slide(b, new Vector2(0, -90), .03f * c); modeTab[i] = b; modeEdge[i] = b.transform.GetChild(0).GetComponent<Image>(); var a = Img(b.transform, "art", ModeArt(i), Color.white, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero); a.rectTransform.offsetMin = new Vector2(6, 6); a.rectTransform.offsetMax = new Vector2(-6, -6);
                 var sh = Img(b.transform, "sh", TT.SWhite, Color.white, new Vector2(0, 0), new Vector2(1, .72f), Vector2.zero, Vector2.zero); sh.rectTransform.offsetMin = new Vector2(6, 6); sh.rectTransform.offsetMax = new Vector2(-6, 0); Fade(sh, new Color(.03f, .02f, .06f, .97f), new Color(.03f, .02f, .06f, 0), true);
-                Pic(b.transform, Icon(ModeIco[i]), Sun, new Vector2(0, 0), new Vector2(56, 292), 56); var n = Label(b.transform, ModeNames[i], 38, Color.white, new Vector2(.5f, 0), new Vector2(0, 232), new Vector2(344, 50), TextAnchor.MiddleLeft); OneLine(n, 24); modeSub[i] = Label(b.transform, ModeSubs[i], 18, Sun, new Vector2(.5f, 0), new Vector2(0, 196), new Vector2(344, 28), TextAnchor.MiddleLeft, true); Label(b.transform, ModeText[i], 22, new Color(1, 1, 1, .8f), new Vector2(.5f, 0), new Vector2(0, 104), new Vector2(344, 140), TextAnchor.UpperLeft, true);
+                Pic(b.transform, Icon(ModeIco[i]), Sun, new Vector2(0, 0), new Vector2(54, 300), 54); var n = Label(b.transform, ModeNames[i], 36, Color.white, new Vector2(.5f, 0), new Vector2(0, 244), new Vector2(298, 50), TextAnchor.MiddleLeft); OneLine(n, 22); modeSub[i] = Label(b.transform, ModeSubs[i], 17, Sun, new Vector2(.5f, 0), new Vector2(0, 206), new Vector2(298, 28), TextAnchor.MiddleLeft, true); OneLine(modeSub[i], 12); Label(b.transform, ModeText[i], 21, new Color(1, 1, 1, .8f), new Vector2(.5f, 0), new Vector2(0, 108), new Vector2(298, 160), TextAnchor.UpperLeft, true);
                 Tap(b, () => { mode = k; PlayerPrefs.SetInt("rw-mode", k); ShowModes(false); RefreshMenu(); });
             }
             modePanel.SetActive(false);
         }
+#if UNITY_EDITOR
+        public void CheckModes() => ShowModes(true);
+#endif
         void ShowModes(bool on) { FadeIn(modePanel, on); if (on) { modePanel.transform.SetAsLastSibling(); RefreshMenu(); } if (g.Stage) g.Stage.Look(on ? StageView.Plain : StageView.Home); }
 
         public void RefreshMenu()
         {
             int best = PlayerPrefs.GetInt("tt-best", 0), nx = Story.NextUp; var m = Story.All[nx]; string st = Story.Finished ? "COMPLETE  ·  " + Story.Total + " / " + Story.All.Length * 3 + " STARS" : "CHAPTER " + (m.chapter + 1) + "  ·  " + m.title;
             modeName.text = ModeNames[mode]; modeInfo.text = mode == 0 ? st : mode == 1 && best > 0 ? "YOUR BEST  " + TT.Commas(best) : ModeSubs[mode]; modePic.sprite = ModeArt(mode); Crop(modePic, 560f / 236f, .30f); storyBar.fillAmount = mode != 0 ? 0 : Story.Finished ? 1 : nx / (float)Story.All.Length; modeSub[0].text = st;
-            playTxt.text = mode == 0 ? (nx == 0 && Story.Total == 0 ? "START" : "CONTINUE") : mode == 2 || mode == 3 ? "SQUAD UP" : "START"; playSub.text = mode == 0 ? (Story.Finished ? "PLAY THE LAST MISSION AGAIN" : "MISSION " + (nx + 1) + "  ·  " + m.title) : ModeSubs[mode];
-            for (int i = 0; i < 5; i++) modeEdge[i].color = i == mode ? new Color(1f, .8f, .5f, 1) : Rim; menuName.text = Mp.MyName; menuLevel.text = "LEVEL " + Progress.Level + "  ·  " + FighterData.Names[FighterData.IndexOf(Loadout.Fighter)]; RefreshChip(); RefreshMeta(); RefreshGift();
+            playTxt.text = mode == 0 ? (nx == 0 && Story.Total == 0 ? "START" : "CONTINUE") : mode == 2 || mode == 3 ? "SQUAD UP" : "START"; playSub.text = mode == 0 ? (Story.Finished ? "PLAY THE LAST MISSION AGAIN" : "MISSION " + (nx + 1) + "  ·  " + m.title) : mode == 5 ? "EIGHT FIGHTERS, SEVEN DOORS, NEW RULES" : ModeSubs[mode];
+            for (int i = 0; i < 6; i++) modeEdge[i].color = i == mode ? new Color(1f, .8f, .5f, 1) : Rim; menuName.text = Mp.MyName; menuLevel.text = "LEVEL " + Progress.Level + "  ·  " + FighterData.Names[FighterData.IndexOf(Loadout.Fighter)]; RefreshChip(); RefreshMeta(); RefreshGift();
         }
         // shows only a band of a tall picture (k = middle of the band, from the top)
         static void Crop(Image i, float aspect, float k) { var s = i.sprite; if (!s || !s.texture) return; var r = s.rect; float h = r.width / aspect; if (h > r.height) return; var q = new Rect(r.x, Mathf.Clamp(r.yMax - r.height * k - h * .5f, r.y, r.yMax - h), r.width, h); i.sprite = Sprite.Create(s.texture, q, Mid, 100, 0, SpriteMeshType.FullRect); }

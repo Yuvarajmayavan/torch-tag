@@ -10,7 +10,7 @@ namespace TorchTag
     // a gun for a fighter's hands: a copy of the model and where it is held (gun space, metres)
     public class HeldGun { public GameObject go; public string id; public bool pistol; public Vector3 grip, fore; public float muzzle; }
 
-    public class Fighter : MonoBehaviour
+    public partial class Fighter : MonoBehaviour
     {
         public FighterData D { get; private set; } public string Id => D.id; public SkinnedMeshRenderer Skin { get; private set; } public FacePic Face { get; private set; }
         Transform[] bone; readonly List<Material> mats = new List<Material>(); Material headMat; RenderTexture headRt; Mesh own; Texture headTex, headMask; int faceSize = 1024;
@@ -111,9 +111,10 @@ namespace TorchTag
             // up to the shoulder: the gun looks at its target, and every shot pushes it back
             aimK = Mathf.MoveTowards(aimK, Aiming ? 1 : 0, dt * 3.2f); kick = Mathf.Max(0, kick - dt * 9); if (aimK > 0) { float a = aimK * aimK * (3 - 2 * aimK); var to = AimAt - (chest + R * new Vector3(.08f, -.06f, 0)); if (to.sqrMagnitude > .01f) gq = Quaternion.Slerp(gq, Quaternion.LookRotation(to, transform.up) * Quaternion.Euler(-kick * 2.6f, kick * .6f, 0), a); hold = Vector3.Lerp(hold, Gun.pistol ? new Vector3(.02f, -.03f, .43f - kick * .05f) : new Vector3(.085f, -.085f, .23f - kick * .045f), a); rh = Vector3.Lerp(rh, new Vector3(.74f, -.62f, -.12f), a); lh = Vector3.Lerp(lh, new Vector3(-.42f, -.92f, .12f), a); }
             var grip = chest + R * (hold + new Vector3(0, breath, 0)); var gp = grip - gq * Gun.grip; if (holdK >= .45f) g.SetPositionAndRotation(gp, gq);
-            HandTo(hands[1], gp + gq * Gun.grip, gq * c.gf, gq * c.gp, .62f, .022f, R * rh, c.rc); HandTo(hands[0], gp + gq * Gun.fore, gq * c.lf, gq * c.lp, .66f, .026f, R * lh, c.lc);
+            HandTo(hands[1], gp + gq * Gun.grip, gq * c.gf, gq * c.gp, .62f, .022f, R * rh, c.rc); HandTo(hands[0], gp + gq * (Gun.fore + ForeMove()), gq * c.lf, gq * c.lp, .66f, .026f, R * lh, c.lc);
             if (holdK < 1) { float k = holdK * holdK * (3 - 2 * holdK); foreach (var h in hands) { Mix(h.arm, k); Mix(h.fore, k); Mix(h.hand, k); foreach (var f in h.fingers) Mix(f.b, k); } }
         }
+        Vector3 ForeMove() { if (foreReload < 0) return Vector3.zero; float k = Mathf.Sin(Mathf.Clamp01(foreReload) * Mathf.PI), w = Mathf.Sin(foreReload * 19) * .02f; return new Vector3(-.03f, -.13f + w, -Gun.fore.z * .55f) * Mathf.Clamp01(k * 1.8f); }
         public bool Aiming; public Vector3 AimAt; float aimK, kick; public void Kick() { kick = 1; } public Vector3 MuzzleAt => Gun != null && Gun.go ? Gun.go.transform.position + Gun.go.transform.rotation * new Vector3(0, .03f, Gun.muzzle) : bone[iHead].position;
         // hands pressed flat against something (a door frame), world places
         public Vector3? BraceL, BraceR; static readonly float[,] Flat = { { 4, 8, 6 }, { 6, 10, 8 }, { 6, 10, 8 }, { 7, 11, 8 }, { 8, 12, 9 } };

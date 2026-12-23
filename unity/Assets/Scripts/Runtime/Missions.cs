@@ -17,6 +17,9 @@ namespace TorchTag
             new M { key = "shots",  text = "FIRE {0} SHOTS",               goal = 300, coins = 80,  xp = 200 },
             new M { key = "mpwin",  text = "WIN {0} MULTIPLAYER MATCH",    goal = 1,   coins = 250, xp = 500 },
             new M { key = "mpkill", text = "ELIMINATE {0} FRIENDS",        goal = 5,   coins = 180, xp = 380 },
+            new M { key = "keys",   text = "BRING {0} KEYS TO THE DOORS",  goal = 10,  coins = 160, xp = 380 },
+            new M { key = "doors",  text = "OPEN {0} OF THE SEVEN DOORS",  goal = 2,   coins = 180, xp = 400 },
+            new M { key = "downs",  text = "SHOOT {0} IN SEVEN DOORS",     goal = 15,  coins = 140, xp = 340 },
             new M { key = "score",  text = "SCORE {0} IN ONE GAME",        goal = 5000, coins = 200, xp = 450 },
         };
         static string Day => DateTime.Now.ToString("yyyyMMdd");

@@ -359,7 +359,7 @@ namespace TorchTag
                         {
                             string name = r.ReadString();
                             byte ver = r.BaseStream.Position < r.BaseStream.Length ? r.ReadByte() : (byte)1;
-                            if (ver != Wire.Version) { AddFeed(Clean(name) + " MUST UPDATE THE APP"); Status = Clean(name) + " has a different app version. Update Room Wars on both phones."; host.Send(pk.from, Wire.Make(Msg.Bye, null)); host.KickLater(pk.from); break; }
+                            if (ver != Wire.Version) { AddFeed(Clean(name) + " MUST UPDATE THE APP"); Status = Clean(name) + " has a different app version. Update WARDOOR on both phones."; host.Send(pk.from, Wire.Make(Msg.Bye, null)); host.KickLater(pk.from); break; }
                             if (players.Count >= 8 || phase != Phase.Lobby) { host.Kick(pk.from); break; }
                             byte id = nextId++;
                             connToId[pk.from] = id; host.SetPlayer(pk.from, id);
@@ -530,7 +530,7 @@ namespace TorchTag
                         myId = r.ReadByte(); mode = r.ReadByte(); Status = ""; helloSent = true;
                         if (pk.data.Length < 7 || r.ReadByte() != Wire.Version)
                         {
-                            Leave(); helloSent = false; g.ToMenu(); g.Hud.Message("The host has a different version of Room Wars.\n\nUpdate the app on both phones, then join again."); return;
+                            Leave(); helloSent = false; g.ToMenu(); g.Hud.Message("The host has a different version of WARDOOR.\n\nUpdate the app on both phones, then join again."); return;
                         }
                         client.StartFast(r.ReadUInt32()); { var f = MyFace; if (f != null) { var m = FaceMsg(myId, f); if (m != null) client.Send(m); } }
                         Sfx.I.Play("confirm", .8f);
@@ -555,7 +555,7 @@ namespace TorchTag
                     case Msg.End: OnEnd(r.ReadString()); break;
                     case Msg.Score: { byte what = r.ReadByte(); if (what == 1) { phase = Phase.Lobby; g.MpLobby(); } break; }
                     case Msg.Bye:
-                        byte myIdWas = myId; Leave(); helloSent = false; g.ToMenu(); g.Hud.Message(myIdWas == 255 ? "Couldn't join: the two phones have different versions of Room Wars.\n\nUpdate the app on both phones, then join again." : "The host closed the game."); return;
+                        byte myIdWas = myId; Leave(); helloSent = false; g.ToMenu(); g.Hud.Message(myIdWas == 255 ? "Couldn't join: the two phones have different versions of WARDOOR.\n\nUpdate the app on both phones, then join again." : "The host closed the game."); return;
                 }
             }
         }

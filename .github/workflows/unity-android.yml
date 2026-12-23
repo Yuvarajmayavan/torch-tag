@@ -202,10 +202,12 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: apk-0.9.${{ github.run_number }}
-          name: Room Wars APK 0.9.${{ github.run_number }}
+          name: WARDOOR 0.9.${{ github.run_number }}
           target_commitish: ${{ github.sha }}
           body: |
-            Android test build of Room Wars (Unity + ARCore), ${{ needs.build.outputs.size }} MB.
+            Android test build of WARDOOR (Unity + ARCore), ${{ needs.build.outputs.size }} MB.
             Install: download TorchTag.apk on the phone, open it, allow installs from this source.
           files: TorchTag.apk
-          make_latest: true
+          # a commit marked [test] is a build to try first: phones that look for updates do not see it
+          prerelease: ${{ contains(github.event.head_commit.message, '[test]') }}
+          make_latest: ${{ contains(github.event.head_commit.message, '[test]') && 'false' || 'true' }}

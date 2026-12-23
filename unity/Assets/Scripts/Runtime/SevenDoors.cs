@@ -1,0 +1,264 @@
+// SEVEN DOORS as you play it: walking with a thumb stick, looking, shooting, the rules that listen to your real phone (turned face down,
+// noise in the room), the camera, sounds, and what the match (SdMatch) tells about everybody.
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace TorchTag
+{
+    public class SevenDoors : MonoBehaviour
+    {
+        public SdMatch M; public SdMan Me; public SdStreet S; Game g; Camera cam; SdPad pad; SdBody[] body; public bool Live { get; private set; } bool paused, left, over, intro = true, editing; public float Yaw { get; private set; } float pitch; public Vector3 EyeAt { get; private set; }
+        public bool OnEnemy { get; private set; } public bool ActShown => M != null && Me.alive && (M.rule == SdRule.Dead || Me.lying); public SdBody BodyOf(int i) => body != null && i < body.Length ? body[i] : null; public SdPad Pad => pad; public static bool Demo;       // Demo: the computer plays for you (build check, self test)
+        MonoBehaviour tpd; CameraClearFlags clear0; float far0, near0, fov0; Color back0, sunC0; float sunI0; bool sun0; Quaternion sunR0; Color amb0; int mask0; Transform root; float fov = 54, eyeY, dip, dipV, roll, rollNow, step, shakeT, shakeK, introT, overT, recP, recY, recBack, startT; bool aimOn, wasFire; int stepN; SdMan aimMan; Vector3 aimDir; float aimT; Plane[] view = new Plane[6]; SdEar ear; AudioSource air; float fightT = 99, crackT = 4; int kills, lastKills, streak; float streakT;
+        class KeyGo { public int id; public Transform t, h; public Material m; public bool gold, fake; public float born; public Vector3 p; } readonly List<KeyGo> keyGo = new List<KeyGo>(); readonly Transform[] teaGo = new Transform[3]; Vector3 deadLook; float deadT; float faceT, lastUp, downT; readonly System.Random rnd = new System.Random();
+
+        /* ---------- start and end ---------- */
+        public void Begin(Game game) { g = game; cam = g.cam; pad = new SdPad(); startT = Time.unscaledTime; StartCoroutine(Run()); }
+        static readonly string[] Tips = { "The seventh door is worth three points. Nobody has lost before it opens.", "Two keys or more: everybody sees you on the map. Bring them to the door.", "A dead man with a key next to him. Is he really dead?", "Tea makes you healthy again. There are three glasses in the street.", "Push the stick far up to run. Press CROUCH while running to slide.", "You can move, resize and fade every button: PAUSE, then CONTROLS.", "In the Shh! minute put the phone's volume down and breathe quietly.", "Vedha never lies. But the other team hears her answer too." };
+        IEnumerator Run()
+        {
+            var H = g.Hud; H.DoorsMode(true); H.Show("doors"); H.DoorsLoading(0, Tips[Random.Range(0, Tips.Length)]); Sfx.I.Music("calm"); if (g.viewCam) g.viewCam.enabled = false; yield return null; yield return null;
+            S = SdStreet.I; if (!S || S.Broken != null) { if (S) Destroy(S.gameObject); S = SdStreet.Make(g); } while (!S.Ready && S.Broken == null) { H.DoorsLoading(S.Part * .55f); yield return null; }
+            if (S.Broken != null) { string why = S.Broken; g.ToMenu(); g.Hud.Message("The street could not be loaded (" + why + ")."); yield break; } S.ShutAll(); S.Mood(Color.black, 0); S.Quiet(false);
+            Eye(true);
+            // who plays: your own fighter is the first of the blue team
+            var ids = new List<int> { 0, 1, 2, 3, 4, 5, 6, 7 }; int mine = System.Array.IndexOf(SdMatch.Who, Loadout.Fighter); if (mine < 0) mine = 0; ids.Remove(mine); for (int i = ids.Count - 1; i > 0; i--) { int j = Random.Range(0, i + 1); int q = ids[i]; ids[i] = ids[j]; ids[j] = q; } ids.Insert(0, mine);
+            int lv = SdKeys.Level; SdBrain.BotK = lv == 0 ? .5f : lv == 1 ? .72f : 1; SdBrain.Loose = lv == 0 ? 2.7f : lv == 1 ? 2.2f : 1.5f; SdBrain.Slowly = lv == 0 ? 2.1f : lv == 1 ? 1.7f : 1.2f; SdBrain.BotBot = .7f; M = new SdMatch(S.W, System.Environment.TickCount, ids.ToArray(), Demo ? -1 : 0, lv == 0 ? .3f : lv == 1 ? .5f : .75f); M.wait = 4.2f; if (PlayerPrefs.GetInt("sd-seen-rule", 0) > 0) M.FirstRule = SdRule.None; Me = M.men[0]; Me.me = true; Yaw = Me.yaw; eyeY = Me.p.y + 1.62f; EyeAt = Me.Eye;
+            root = new GameObject("people").transform; body = new SdBody[8]; for (int i = 0; i < 8; i++) { body[i] = new SdBody(M.men[i], S, g, root, i); if (body[i].f == null) body[i] = null; H.DoorsLoading(.55f + .055f * (i + 1)); yield return null; }
+            for (int i = 0; i < 3; i++) { var t = new GameObject("tea").transform; t.SetParent(root, false); t.gameObject.AddComponent<MeshFilter>().sharedMesh = S.GlassMesh; var r = t.gameObject.AddComponent<MeshRenderer>(); r.sharedMaterial = S.Tea; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; t.position = SdMatch.TeaAt[i] + Vector3.up * .9f; t.localScale = Vector3.one * 1.5f; teaGo[i] = t; }
+            ear = new SdEar(); var W = g.Weapon; Fx.Walk = true; Fx.I.Marks.Clear(); W.Direct = true; W.Arena = Bullet; W.Take(0, true); W.RefillAll(); W.ClearInput(); W.SetPreview(false); W.Hide(false); g.Hp = g.HpMax; air = gameObject.AddComponent<AudioSource>(); air.clip = Resources.Load<AudioClip>("Audio/night_loop"); air.loop = true; air.volume = 0; air.Play();
+            H.WarmText(); H.DoorsLoading(1); if (!Demo && !SelfTest.On && ear.MustAsk) { H.AskMic(); while (H.MicAnswer == 0) yield return null; if (H.MicAnswer == 1) { SdEar.Ask(); yield return new WaitForSecondsRealtime(.5f); while (!Application.isFocused) yield return null; } else PlayerPrefs.SetInt("sd-mic", 0); } float hold = Demo ? 0 : 1.2f; while (Time.unscaledTime - startT < hold + 1) yield return null; Report.Begin("seven doors"); SdSmooth.Begin(); H.DoorsPlay(); Live = true; introT = 0; SdTalk.Fresh(); H.DoorsFilm(true); Sfx.I.Music("none"); Sfx.I.Play("title_hit", .7f); H.Banner("SEVEN DOORS", "SEVEN KEYS OPEN A DOOR", 3.6f); if (Voice.I) Voice.I.Say(4, "Seven doors. Seven keys for each. Begin.");
+        }
+        // the phone's camera sleeps; the same eye now stands in the street
+        void Eye(bool on)
+        {
+            if (on)
+            {
+                foreach (var c in cam.GetComponents<MonoBehaviour>()) if (c.GetType().Name.Contains("PoseDriver")) { tpd = c; c.enabled = false; } clear0 = cam.clearFlags; far0 = cam.farClipPlane; near0 = cam.nearClipPlane; fov0 = cam.fieldOfView; back0 = cam.backgroundColor; mask0 = cam.cullingMask; cam.ResetProjectionMatrix(); cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(.10f, .08f, .15f); cam.farClipPlane = 170; cam.nearClipPlane = .06f; cam.fieldOfView = fov; cam.cullingMask = ~(1 << Weapon.ViewLayer);
+                if (g.sun) { sun0 = g.sun.enabled; sunC0 = g.sun.color; sunI0 = g.sun.intensity; sunR0 = g.sun.transform.rotation; g.sun.enabled = true; } amb0 = RenderSettings.ambientLight; Shader.SetGlobalFloat("_RWLight", 1);
+            }
+            else { if (tpd) tpd.enabled = true; cam.clearFlags = clear0; cam.farClipPlane = far0; cam.nearClipPlane = near0; cam.fieldOfView = fov0; cam.backgroundColor = back0; cam.cullingMask = mask0; cam.transform.localRotation = Quaternion.identity; cam.transform.localPosition = Vector3.zero; if (g.sun) { g.sun.enabled = sun0; g.sun.color = sunC0; g.sun.intensity = sunI0; g.sun.transform.rotation = sunR0; } RenderSettings.ambientLight = amb0; }
+        }
+        public void Leave(bool forGood = true)
+        {
+            if (left) return; left = true; Live = false; StopAllCoroutines(); Time.timeScale = 1; var W = g.Weapon; Fx.Walk = false; Fx.I.Marks.Clear(); W.Direct = false; W.Arena = null; W.RunK = W.FallK = 0; W.wantAim = W.wantFire = false; if (clear0 != 0) Eye(false); if (g.viewCam) g.viewCam.enabled = true; ear?.Stop(); if (body != null) foreach (var b in body) b?.Kill(); foreach (var k in keyGo) Drop(k); keyGo.Clear(); if (root) Destroy(root.gameObject); if (air) Destroy(air); SdSmooth.End(); if (Input.gyro.enabled) Input.gyro.enabled = false; if (forGood) { FighterData.ForgetPlain(); SdBody.Forget(); } g.Hud.DoorsMode(false); if (forGood && SdStreet.I) Destroy(SdStreet.I.gameObject); Destroy(this);
+        }
+        void Drop(KeyGo k) { if (k.t) Destroy(k.t.gameObject); if (k.m) Destroy(k.m); }
+
+        public void Pause(bool on) { if (!Live || over) return; if (editing) { if (!on) g.Hud.EditDone(); return; } paused = on; Time.timeScale = on ? 0 : 1; pad.Clear(); g.Weapon.wantFire = false; if (on) { g.Hud.Show("pause"); g.Hud.DoorsHide(true); } else { g.Hud.DoorsPlay(); if (intro) g.Hud.DoorsFilm(true); pad.Reload(); } }
+        public void Back() { if (over || !Live) return; if (editing) g.Hud.EditDone(); else Pause(!paused); }
+        public void Edit(bool on) { editing = on; pad.Reload(); }
+        public void AskNow(int k) { M.Ask(0, k); }
+
+        /* ---------- one step ---------- */
+        public void Tick(float dt)
+        {
+            if (!Live || M == null) return; var H = g.Hud; if (paused) { return; } dt = Mathf.Min(dt, .05f); Report.Frame(Time.unscaledDeltaTime); SdSmooth.Tick(Time.unscaledDeltaTime); TT.Step("street input"); var W = g.Weapon; Me.gun = W.Stats;
+            bool scope = W.Stats != null && W.Stats.scope && W.Aim > .6f; pad.Blocked = paused || over; pad.Read(dt, H.SdSize.x, H.SdSize.y, H.SdSide, ActShown, scope ? 2 : W.Aim > .4f ? 1 : 0);
+            if (forceN > 0) { forceN--; pad.CheckMove(force); } var from0 = Me.p; if (Demo) Robot(dt); else Mine(dt, scope); Walked += (Me.p - from0).magnitude; TT.Step("street me");
+            if (!Demo) g.Weapon.Tick(dt, M.phase == SdPhase.Play && Me.Up && !Me.sprint); else { W.Tick(dt, M.phase == SdPhase.Play && Me.Up); } TT.Step("weapon");
+            M.Tick(dt); TT.Step("street match"); for (int i = 0; i < M.ev.Count; i++) On(M.ev[i]); M.ev.Clear(); Listen(dt); TT.Step("street events");
+            View(dt, scope); S.Tick(dt, cam); Keys(dt); GeometryUtility.CalculateFrustumPlanes(cam, view); bool first = !intro && !over && Me.Up; var aim = cam.transform.position + cam.transform.forward * 12; for (int i = 0; i < 8; i++) if (body[i] != null) { body[i].Tick(dt, cam, view, aim, i == 0 && first); TT.Step("street people"); }
+            Steps(dt); g.Hp = Me.hp; H.Tick(dt, g); H.TickDoors(dt, this, pad); TT.Step("hud"); if (over) Ending(Time.unscaledDeltaTime);
+        }
+
+        Vector2 force; int forceN; public float Walked { get; private set; } public void CheckWalk(Vector2 v, int pictures) { force = v; forceN = pictures; }
+        // you: the stick, the buttons, your thumb and the turn sensor
+        void Mine(float dt, bool scope)
+        {
+            var W = g.Weapon; bool can = M.phase != SdPhase.Over && Me.Up && !intro; bool fire = pad.Down(SdKeyId.Fire) || pad.Down(SdKeyId.FireLeft); FindAim(dt); if (SdKeys.Auto && aimMan != null && aimT > .10f && W.Stats != null) fire = W.Stats.auto || Mathf.Repeat(Time.time, Mathf.Max(.18f, W.Stats.rate * 1.15f)) < .07f;
+            // aim help: a little slower and pulled along when the crosshair is on somebody
+            var look = pad.look; if (Settings.AimAssist && aimMan != null && Me.Up) { look *= .68f; if (fire || W.Aim > .5f || pad.move.sqrMagnitude > .04f) { var d = (aimMan.Chest - EyeAt).normalized; if (aimDir != Vector3.zero) { float a = Mathf.DeltaAngle(Mathf.Atan2(aimDir.x, aimDir.z) * Mathf.Rad2Deg, Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg); if (Mathf.Abs(a) < 4) Yaw += a * (W.Aim > .5f || fire ? .46f : .28f); } aimDir = d; } else aimDir = Vector3.zero; } else aimDir = Vector3.zero;
+            if (!over) { Yaw += look.x; pitch -= look.y; } if (look.y < 0) recBack = Mathf.Max(0, recBack + look.y); float rp = recP * Mathf.Min(1, dt * 22), ry = recY * Mathf.Min(1, dt * 22); recP -= rp; recY -= ry; pitch -= rp; Yaw += ry; recBack = Mathf.Min(7, recBack + rp * .8f); if (fightT > .16f && recBack > 0) { float back = Mathf.Min(recBack, dt * (5 + recBack * 7)); recBack -= back; pitch += back; } pitch = Mathf.Clamp(pitch, -78, 74); Me.yaw = Yaw; Me.pitch = pitch;
+            if (pad.Hit(SdKeyId.Act)) { if (Me.lying) M.Rise(Me); else M.Lie(Me); } FaceDown(dt);
+            if (!can) { W.wantFire = W.wantAim = false; aimOn = false; Me.sprint = Me.ads = false; M.Walk(Me, Vector3.zero, false, dt); return; }
+            if (SdKeys.AimMode == 1) { if (pad.Hit(SdKeyId.Aim)) aimOn = !aimOn; } else aimOn = pad.Down(SdKeyId.Aim); if (W.Reloading) aimOn = aimOn && SdKeys.AimMode == 0; if (pad.Hit(SdKeyId.Reload)) W.Reload();
+            bool run = pad.sprint && !fire && !aimOn && Me.slide <= 0; bool jump = false; if (pad.Hit(SdKeyId.Jump)) { if (Me.crouch && !Me.air) Me.crouch = false; else jump = true; } if (pad.Hit(SdKeyId.Crouch)) { if (Me.sprint && Me.vel.magnitude > 4.8f && !Me.air) { Me.slide = .78f; Me.crouch = true; aimOn = false; Sfx.I.Play("cloth", .8f, .8f); } else Me.crouch = !Me.crouch; } if (run && Me.crouch && Me.slide <= 0 && pad.move.y > .8f) Me.crouch = false;
+            Me.sprint = run && !Me.crouch; Me.ads = W.Aim > .35f; W.wantFire = fire && !Me.lying; W.wantAim = aimOn && Me.slide <= 0; float a0 = Yaw * Mathf.Deg2Rad; var f = new Vector3(Mathf.Sin(a0), 0, Mathf.Cos(a0)); var r = new Vector3(f.z, 0, -f.x); var mv = pad.move; if (mv.y < 0) mv.y *= .82f; mv.x *= .94f; M.Walk(Me, r * mv.x + f * mv.y, jump, dt); if (jump) Sfx.I.Play("cloth", .5f, 1.1f);
+            if (Me.landed > 3) { dipV -= Me.landed * .05f; Sfx.I.Play("step1", .7f, .8f); }
+        }
+        // the build check and the self test: a computer player walks and aims for you, your own gun does the shooting
+        void Robot(float dt) { Yaw = Me.yaw; pitch = Me.pitch; var b = Me.brain; bool f = b != null && b.Wants > 0 && Me.Up; if (f) b.Wants -= dt; g.Weapon.wantFire = f; g.Weapon.wantAim = Me.ads && Me.Up; }
+
+        void FindAim(float dt)
+        {
+            SdMan b = null; float bk = 1; var f = SdMatch.Dir(Yaw, pitch); foreach (var m in M.men) { if (m.team == Me.team || !m.alive || m.lying) continue; var d = m.Chest - EyeAt; float l = d.magnitude; if (l > 50) continue; float a = Vector3.Angle(f, d), lim = Mathf.Max(1.6f, Mathf.Atan(.62f / Mathf.Max(1, l)) * Mathf.Rad2Deg); float k = a / lim; if (k < bk && (S.W.Sees(EyeAt, m.Chest) || S.W.Sees(EyeAt, m.Eye))) { bk = k; b = m; } } OnEnemy = b != null && bk < .8f && g.Weapon.Stats != null; if (b != aimMan) { aimMan = b; aimT = 0; aimDir = Vector3.zero; } else if (b != null) aimT += dt;
+        }
+
+        /* ---------- your bullets ---------- */
+        int Bullet(Ray ray, WeaponStats s, Vector3 muzzle, bool first)
+        {
+            var o = EyeAt; if (first) { recP += s.kick * Mathf.Lerp(1.0f, .68f, g.Weapon.Aim) * (Me.stand < .5f ? .75f : 1); recY += Random.Range(-1f, 1f) * s.kick * .42f; S.Flash(muzzle, new Color(1f, .62f, .28f) * (s.quiet || M.rule == SdRule.Shh ? .35f : 1.5f), 6); fightT = 0; M.shots++; }
+            float help = Settings.AimAssist && s.pellets <= 1 ? .035f : 0; var t = M.Line(Me, ray.origin, ray.direction, help); if (first) { M.Shot(Me, o, t); } Fx.I.Tracer(muzzle, t.end, new Color(1, .82f, .5f, .9f), s.cls == "sniper" ? .03f : .014f, s.cls == "sniper" ? .12f : .05f);
+            if (t.man != null) { float d = (t.end - o).magnitude, dmg = s.damage * SdMatch.FarK(s, d); bool was = t.man.alive, safe = t.man.safe > 0; Blood(t.end, ray.direction, t.zone); if (safe) { g.Hud.DamageNumber(t.end, 1, false, true); return 1; } M.hits++; g.Hud.DamageNumber(t.end, dmg * SdMatch.ZoneK(t.zone), t.zone == Zone.Weak); Sfx.I.Play(t.zone == Zone.Weak ? "hm_head" : "hm_hit", .6f, Random.Range(.95f, 1.05f)); bool fell = M.Hurt(t.man, Me, dmg, t.zone, t.end); return fell ? 3 : t.zone == Zone.Weak ? 2 : 1; }
+            if (t.wall && Gone(t.end)) Fx.I.Sparks(t.end, t.n, 8, new Color(.8f, .9f, 1), 2.4f, .03f); else if (t.wall) Fx.I.Impact(Kind(t.mat), t.end, t.n, (t.end - o).magnitude, s.cls == "sniper" ? 1.5f : s.pellets > 1 ? .6f : 1); return 0;
+        }
+        static MarkKind Kind(int m) => m == (int)SdMat.Metal ? MarkKind.Metal : m == (int)SdMat.Wood ? MarkKind.Wood : m == (int)SdMat.Cloth ? MarkKind.Cloth : m == (int)SdMat.Glass ? MarkKind.Glass : m == (int)SdMat.Dirt ? MarkKind.Stone : MarkKind.Plaster;
+        // the way in behind an opened door: nothing there that could carry a mark
+        bool Gone(Vector3 p) { foreach (var d in M.W.doors) { if (M.won[d.n - 1] < 0) continue; var q = p - d.p; if (Mathf.Abs(Vector3.Dot(q, Vector3.Cross(Vector3.up, d.o))) < d.w * .5f && q.y > -.05f && q.y < d.h && Mathf.Abs(Vector3.Dot(q, d.o)) < .4f) return true; } return false; }
+        // no blood in this game: a puff of light dust and sparks from the vest
+        void Blood(Vector3 p, Vector3 d, Zone z) { Fx.I.Sparks(p, -d, z == Zone.Weak ? 9 : 5, z == Zone.Weak ? new Color(1, .8f, .35f) : new Color(1, .9f, .75f), 2.6f, .035f); Fx.I.Flash(p, .03f, .20f, new Color(1, .7f, .45f), .06f); }
+
+        /* ---------- what the match tells ---------- */
+        void On(SdEvent e)
+        {
+            var H = g.Hud; var X = Sfx.I; string N(int i) => i == 0 ? "YOU" : M.men[i].name; string C(int i) => "<color=#" + (i == 0 ? "ffd87a" : M.men[i].team == 0 ? "6fb4ff" : "ff7a5c") + ">" + N(i) + "</color>";
+            switch (e.k)
+            {
+                case SdEv.Shot: if (e.a != 0) Theirs(e); break;
+                case SdEv.Hurt: if (body[e.a] != null) body[e.a].Hit(e.q, e.f); if (e.a == 0) { H.Hurt(M.men[e.b].p); X.Play("hurt", .75f, Random.Range(.95f, 1.1f)); TT.Vibrate(45); shakeT = .16f; shakeK = Mathf.Clamp(e.f / 14, .5f, 2.2f); fightT = 0; } break;
+                case SdEv.Kill:
+                    if (body[e.a] != null) body[e.a].Fell(e.f < 6); H.Feed(C(e.b) + "  " + (e.c == (int)Zone.Weak ? "<color=#ffc447>\u25c9</color>" : "\u25b8") + "  " + C(e.a)); if (e.b == 0) { kills++; streak = streakT > 0 ? streak + 1 : 1; streakT = 9; H.Kill(e.c == (int)Zone.Weak); X.Play("hm_kill", .95f); H.Popup(streak > 1 ? "\u00d7" + streak : e.c == (int)Zone.Weak ? "HEAD" : "DOWN", M.men[e.a].name + (M.Last ? "" : "  \u00b7  TAKE THE KEY")); Missions.Add("downs"); if (e.c == (int)Zone.Weak || e.f > 24) SdTalk.Say("nice", SdTalk.Near(M, Me), 30); } else X.PlayAt("die", e.p, .55f, Random.Range(.85f, 1.1f));
+                    if (e.a == 0) { X.Play("die", 1); TT.Vibrate(160); g.Weapon.ClearInput(); aimOn = false; pad.locked = false; deadT = 0; deadLook = e.q; H.KilledBy(N(e.b), M.men[e.b].gun != null ? M.men[e.b].gun.name : "", Mathf.CeilToInt(M.men[e.b].hp)); } break;
+                case SdEv.Drop: X.PlayAt("mag_drop", e.p, .8f, 1.5f); break;
+                case SdEv.Take: if (e.b == 0) { X.Play("pickup", 1, e.c == 1 ? .8f : 1); TT.Vibrate(25); H.Popup("KEY", e.c == 1 ? "THE GOLDEN ONE!" : Me.keys + (Me.keys == 1 ? " IN YOUR HAND" : " IN YOUR HANDS")); } else if (e.c == 1) { H.Banner(M.men[e.b].team == 0 ? M.men[e.b].name + " HAS THE GOLDEN KEY" : "THEY HAVE THE GOLDEN KEY", M.men[e.b].team == 0 ? "GUARD THE WAY TO THE SEVENTH DOOR" : "STOP " + M.men[e.b].name, 2.4f); X.Play("door_gold", .8f); if (M.men[e.b].team == 0) SdTalk.Say("gold", M.men[e.b], 0); } else { X.PlayAt("pickup", e.p, .5f); var fm = M.men[e.b]; if (fm.team == 0) { if (fm.keys >= 3) SdTalk.Say("carry", fm, 25); else SdTalk.Say("key", fm, 28); } } break;
+                case SdEv.In: { int t = M.men[e.b].team; S.Lamps(M.locks[0], M.locks[1], M.Need); X.PlayAt("mag_in", e.p, 1, 1.2f); if (e.b == 0) { Missions.Add("keys"); X.Play("confirm", .9f, 1 + .05f * e.c); TT.Vibrate(30); H.Popup(e.c + " / " + M.Need, "KEY IN THE DOOR"); } else if (e.c == M.Need - 1 && t == 1) { H.Hint("<color=#ff7a5c>THEY NEED ONE MORE KEY</color>", 2.4f); X.Play("lockon", .6f); } break; }
+                case SdEv.Open: Opened(e); break;
+                case SdEv.Shine: S.Shine(M.W.doors[e.a - 1]); S.Lamps(0, 0, M.Need); if (M.at > 0 && !M.Last) { H.Hint("DOOR " + (M.at + 1) + " SHINES " + S.W.Where(M.Door.Front).ToUpperInvariant(), 3.2f); X.Play("door_rise", .5f, 1.2f); } break;
+                case SdEv.Rule: { var r = (SdRule)e.a; ruleIn = 1.7f; ruleNext = r; break; }
+                case SdEv.RuleEnd: S.Mood(Color.black, 0); S.Quiet(false); X.Play("tick", .6f, .7f); if ((SdRule)e.a == SdRule.Shh) ear.Off(); break;
+                case SdEv.Gold: H.Banner("THE SEVENTH DOOR", "THE GOLDEN KEY IS ON THE TERRACE  \u00b7  THREE POINTS", 4); X.Play("title_hit", 1); X.Music("combat"); Say("The last door. The golden key is on the terrace."); break;
+                case SdEv.Answer: X.Play("answer", .9f); H.VedhaSays((e.a == 0 ? "" : "THEY ASKED:  ") + e.s, 7); if (Voice.I) { if (e.a == 0) Voice.I.Parts(4, M.said); else { var pt = new List<string> { "They have asked me too." }; pt.AddRange(M.said); Voice.I.Parts(4, pt.ToArray()); } } break;
+                case SdEv.Back: if (body[e.a] != null) body[e.a].Back(); if (e.a == 0) { Yaw = Me.yaw; pitch = 0; eyeY = Me.p.y + 1.62f; recP = recY = 0; aimOn = false; g.Weapon.RefillAll(); g.Weapon.Take(g.Weapon.Slot, false); X.Play("back", .7f); } break;
+                case SdEv.Lie: X.PlayAt("die", e.p, .6f); if (e.a == 0) { TT.Vibrate(70); H.Hint(faceDown ? "" : "YOU LIE LIKE A DEAD MAN. STAND UP WHEN SOMEBODY COMES", 3); } else if (M.men[e.a].team != 0 && Random.value < .6f) H.Feed("<color=#ffffff99>?</color>  \u25b8  " + C(e.a)); break;
+                case SdEv.Rise: X.PlayAt("cloth", e.p, .8f); if (e.a != 0 && M.men[e.a].team != 0 && (e.p - Me.p).magnitude < 12) X.PlayAt("lockon", e.p, .7f, 1.3f); break;
+                case SdEv.Dust: Fx.I.Sparks(e.p + Vector3.up * .4f, Vector3.up, 12, e.c == 1 ? new Color(.7f, .8f, 1f) : new Color(1, .75f, .3f), 1.6f, .04f); if (e.c == 1 && (e.p - Me.p).sqrMagnitude < 9 && e.b >= 0 && M.men[e.b].team != 0) { H.Hint("A FALSE KEY!  HE IS NOT DEAD", 2); X.Play("lockon", .9f); } break;
+                case SdEv.Tea: X.PlayAt("glass", e.p, .7f); if (e.a == 0) { X.Play("heal", .8f); H.Popup("TEA", "HEALTHY AGAIN, FAST RELOAD"); g.Weapon.BoostLeft = 12; } break;
+                case SdEv.Loud: if (e.a == 0) { H.Hint("<color=#ff7a5c>THEY HEARD YOU!</color>", 1.4f); TT.Vibrate(35); } break;
+                case SdEv.Near: if (e.a == 0) TT.Vibrate(e.f < 3 ? 120 : 45); break;
+                case SdEv.Over: over = true; overT = 0; H.DoorsFilm(true); Time.timeScale = .35f; g.Weapon.wantFire = false; X.Music("none"); X.Play(e.a == 0 ? "victory" : "defeat", 1); H.Banner(e.a == 0 ? "YOU WON" : e.a < 0 ? "NOBODY WINS" : "YOU LOST", M.score[0] + " : " + M.score[1], 3); Say(e.a == 0 ? "The street is yours tonight." : e.a < 0 ? "Nobody has won. That is rare." : "They were better tonight. Come back."); break;
+            }
+        }
+        float ruleIn = -1; SdRule ruleNext; void Say(string s) { if (Voice.I) Voice.I.Say(4, s); }
+        void Opened(SdEvent e)
+        {
+            var d = M.W.doors[e.a - 1]; S.Open(e.a, e.c); Fx.I.Marks.ClearDoor(d.p, d.o, d.w, d.h); S.Shine(null); S.Flash(d.p + d.o + Vector3.up * 1.4f, SdStreet.Team(e.c) * 3, 12); Sfx.I.PlayAt("door_open", e.p, 1); Sfx.I.Play(e.c == 0 ? "waveclear" : "warp", .8f, e.c == 0 ? 1 : .8f); bool mine = e.b == 0; if (e.a != 7) { g.Hud.Banner(e.c == 0 ? mine ? "YOU OPENED THE DOOR" : "OUR DOOR" : "THEY OPENED IT", (e.c == 0 ? "BLUE" : "RED") + "  +" + (int)e.f, 1.9f); } if (mine) Missions.Add("doors"); if (e.a != 7) SdTalk.Say(e.c == 0 ? "door" : "theirs", !mine && e.c == 0 ? M.men[e.b] : SdTalk.Near(M, Me), 0); Fx.I.Sparks(d.p + d.o * .4f + Vector3.up * 1.5f, d.o, 40, Color.Lerp(SdStreet.Team(e.c), Color.white, .3f), 5, .06f); shakeT = (d.p - Me.p).magnitude < 12 ? .35f : 0; shakeK = 1;
+        }
+        // shots of the others: sound from their place, the line of the bullet, the mark on the wall
+        void Theirs(SdEvent e)
+        {
+            var m = M.men[e.a]; var b = body[e.a]; bool quiet = M.rule == SdRule.Shh || m.gun.quiet; var from = b != null ? b.Muzzle : m.Eye; if ((from - m.p).sqrMagnitude > 6) from = m.Eye; if (b != null) b.Shot(e.p); float d = (m.p - EyeAt).magnitude; string snd = quiet ? "spectre" : m.gun.Snd; Sfx.I.PlayAt("g_" + snd + Random.Range(1, 5), from, (quiet ? .35f : 1) * Mathf.Lerp(1, .55f, d / 40), Random.Range(.94f, 1.04f)); if (d < 26 && !quiet) fightT = Mathf.Min(fightT, 1);
+            var dir = (e.p - from).normalized; if (d < 45) Fx.I.Tracer(from, e.p, new Color(1, .75f, .45f, .8f), .012f, .05f); if (e.b < 0 && (e.p - EyeAt).sqrMagnitude < 300 && !Gone(e.p)) Fx.I.Impact(Kind(e.c), e.p, e.q, (e.p - EyeAt).magnitude, .8f); else if (e.b > 0) Blood(e.p, dir, Zone.Body);
+            if (m.team != 0) { float k = Vector3.Dot(EyeAt - from, dir); if (k > 2 && k < (e.p - from).magnitude + .5f && (from + dir * k - EyeAt).sqrMagnitude < 1.4f && Random.value < .5f) Sfx.I.PlayAt("ric" + Random.Range(1, 4), from + dir * k, .5f, 1.3f); }
+        }
+
+        /* ---------- the rules that listen to the real phone ---------- */
+        bool faceDown; void Listen(float dt)
+        {
+            streakT -= dt; if (ruleIn > 0) { ruleIn -= dt; if (ruleIn <= 0 && M.rule == ruleNext && M.phase == SdPhase.Play) { var r = ruleNext; g.Hud.Banner(Hud.RuleTitle(r), Hud.RuleHead(r), 2.6f); Sfx.I.Play("title_hit", .8f, 1.1f); S.Mood(Hud.RuleColor(r), .035f); Say(r == SdRule.Dead ? "New rule. Play dead." : r == SdRule.Shh ? "New rule. Make no sound." : "New rule. Ask me one question."); PlayerPrefs.SetInt("sd-seen-rule", 1); if (r == SdRule.Shh) { S.Quiet(true); ear.On(); } } }
+            if (M.rule == SdRule.Shh && M.phase == SdPhase.Play && !Demo) { float k = ear.Loud(dt); if (!ear.Hears) k = Me.sprint && Me.vel.magnitude > 5 ? .6f : Me.landed > 5 ? .8f : 0; if (k >= .5f) M.Loud(Me, k); }
+        }
+        // turned face down: the screen looks at the floor
+        void FaceDown(float dt)
+        {
+            float z = Input.acceleration.z; if (z < .45f) lastUp = Time.unscaledTime; downT = z > .86f ? downT + Time.unscaledDeltaTime : 0; bool down = downT > .10f; if (down && !faceDown && Time.unscaledTime - lastUp < 1.6f) { faceDown = true; if (M.CanLie(Me)) M.Lie(Me); } else if (faceDown && z < .72f) { faceDown = false; if (Me.lying) M.Rise(Me); }
+        }
+
+        /* ---------- the eye ---------- */
+        void View(float dt, bool scope)
+        {
+            var W = g.Weapon; float u = Time.unscaledDeltaTime; Vector3 p; Quaternion q; if (intro) { introT += dt; if (M.phase == SdPhase.Play || introT > 4.1f) { intro = false; g.Hud.DoorsFilm(false); SdTalk.Say("start", SdTalk.Near(M, Me), 0); if (!Demo && PlayerPrefs.GetInt("sd-first", 0) == 0) { PlayerPrefs.SetInt("sd-first", 1); g.Hud.Hint("LEFT THUMB WALKS  \u00b7  RIGHT THUMB LOOKS  \u00b7  MOVE THE BUTTONS IN PAUSE, CONTROLS", 7); } } }
+            float want = 54; if (W.Stats != null && Me.Up) { float z = W.Stats.scope ? Mathf.Max(1.8f, W.Stats.zoom * 1.35f) : 1.28f; want = Mathf.Lerp(Me.sprint ? 58 : 54, 2 * Mathf.Atan(Mathf.Tan(27 * Mathf.Deg2Rad) / z) * Mathf.Rad2Deg, W.Aim * W.Aim); } if (Me.slide > 0) want += 4; fov = Mathf.Lerp(fov, want, Mathf.Min(1, dt * 12));
+            float ey = Me.p.y + (Me.lying ? .34f : Mathf.Lerp(1.05f, 1.62f, Me.stand)); eyeY = Mathf.Abs(ey - eyeY) > 1.6f || Me.air ? ey : Mathf.Lerp(eyeY, ey, Mathf.Min(1, dt * 16)); dipV += (-dip * 160 - dipV * 17) * dt; dip += dipV * dt; dip = Mathf.Clamp(dip, -.3f, .1f); var eye = new Vector3(Me.p.x, eyeY, Me.p.z); EyeAt = eye;
+            float sp = Me.vel.magnitude, bob = Me.air || Me.slide > 0 ? 0 : Mathf.Clamp01(sp / 6) * (1 - W.Aim * .8f); float s1 = Mathf.Sin(step * Mathf.PI), c1 = Mathf.Abs(Mathf.Cos(step * Mathf.PI)); float side = Vector3.Dot(Me.vel, Quaternion.Euler(0, Yaw, 0) * Vector3.right); rollNow = Mathf.Lerp(rollNow, -side * .32f + (Me.slide > 0 ? 4 : 0), Mathf.Min(1, dt * 9)); shakeT -= u; var sh = shakeT > 0 ? new Vector3(Random.Range(-1f, 1f), Random.Range(-1f, 1f), Random.Range(-1f, 1f)) * shakeK * shakeT * 6 : Vector3.zero;
+            p = eye + Quaternion.Euler(0, Yaw, 0) * new Vector3(s1 * .022f * bob, dip - (1 - c1) * .030f * bob, 0); q = Quaternion.Euler(pitch + sh.x, Yaw + sh.y, rollNow + sh.z + s1 * .28f * bob); bool own = !intro && !over && Me.Up;
+            if (intro) { float k = Mathf.Clamp01(introT / 3.6f); k = k * k * (3 - 2 * k); float east = Me.p.x < 0 ? -1 : 1; var a = new Vector3(16 * east, 9.5f, -1); var b = Me.p - SdMatch.Dir(Yaw, 0) * 3.4f + Vector3.up * 2.6f; var way = Vector3.Lerp(Vector3.Lerp(a, b, k), Vector3.Lerp(b, p, k), k); p = way; q = Quaternion.Slerp(Quaternion.Euler(24, east < 0 ? 78 : -102, 0), q, k * k); }
+            else if (!Me.alive || Me.lying) { if (deadT <= 0) Yaw = Clear(Me.p + Vector3.up * .9f, Yaw); deadT += dt; float back = Mathf.Lerp(.6f, 3.1f, Mathf.Clamp01(deadT * 1.6f)); if (!Me.alive && deadT < 1.2f && deadLook != Vector3.zero) { var d = deadLook - Me.p; if (d.sqrMagnitude > 1) Yaw = Mathf.LerpAngle(Yaw, Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg, Mathf.Min(1, dt * 4)); } var mid = Me.p + Vector3.up * .9f; var dir = Quaternion.Euler(Mathf.Clamp(pitch + 22, 8, 60), Yaw, 0) * Vector3.back; back = Room(mid, dir, back + .3f) - .3f; p = mid + dir * back; q = Quaternion.LookRotation(mid - p); eyeY = ey; } else deadT = 0;
+            if (over) { overT += u; float k = overT * .22f; var c = M.Door != null ? M.Door.p + M.Door.o * 2.6f : Me.p; var best = M.Best(); if (best.alive) c = best.p; p = c + new Vector3(Mathf.Sin(k + 2) * 3.4f, 1.9f, Mathf.Cos(k + 2) * 3.4f); var mid = c + Vector3.up * 1.1f; var dir = (p - mid).normalized; p = mid + dir * Mathf.Max(.8f, Room(mid, dir, 3.8f) - .3f); q = Quaternion.LookRotation(mid - p); fov = 50; }
+            cam.transform.SetPositionAndRotation(p, q); cam.fieldOfView = fov; if (g.viewCam) { bool gun = own && !(scope && W.Aim > .82f); if (g.viewCam.enabled != gun) g.viewCam.enabled = gun; }
+            W.RunK = Mathf.MoveTowards(W.RunK, Me.sprint && Me.Up && !Me.air ? 1 : 0, dt * 6); W.FallK = Mathf.Lerp(W.FallK, Mathf.Clamp(-dip * 6, -1, 1) + (Me.air ? Mathf.Clamp(-Me.vy * .10f, -.6f, .6f) : 0), Mathf.Min(1, dt * 12)); W.StepK = step;
+            // the gun and your arms take the light of the place
+            lightT -= dt; if (lightT <= 0) { lightT = .08f; var a = S.At(EyeAt); var d = a.dir; if (d.y < .25f) { d.y = .25f; d = d.normalized; } float L = SdStreet.Look; Color G(Vector4 v, float k) => new Color(Mathf.Sqrt(Mathf.Clamp(v.x * L * k, 0, 1.4f)), Mathf.Sqrt(Mathf.Clamp(v.y * L * k, 0, 1.4f)), Mathf.Sqrt(Mathf.Clamp(v.z * L * k, 0, 1.4f)), 1); gunDir = -d; gunKey = G(a.key, .9f); gunAmb = G((a.ax + a.bx + a.ay + a.by + a.az + a.bz) / 6, .55f); } if (g.sun) { g.sun.transform.rotation = Quaternion.Slerp(g.sun.transform.rotation, Quaternion.LookRotation(gunDir), Mathf.Min(1, dt * 8)); g.sun.color = Color.Lerp(g.sun.color, gunKey, Mathf.Min(1, dt * 8)); g.sun.intensity = 1; } RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat; RenderSettings.ambientLight = Color.Lerp(RenderSettings.ambientLight, gunAmb, Mathf.Min(1, dt * 8));
+            fightT += dt; if (air) air.volume = Mathf.MoveTowards(air.volume, .22f * Settings.SoundVol * (M.rule == SdRule.Shh ? .4f : 1), dt * .3f); crackT -= dt; if (crackT <= 0) { crackT = Random.Range(7f, 16f); if (M.rule != SdRule.Shh) Sfx.I.Play("crackers_far", Random.Range(.08f, .2f), Random.Range(.85f, 1.1f)); }
+        }
+        // how far the eye can go back before a wall or anything else that is drawn
+        float Room(Vector3 from, Vector3 dir, float far) { if (S.W.Ray(from, dir, far, out float t, out _, out _, 3)) far = t; if (S.W.Ray(from, dir, far, out t, out _, out _)) far = t; return Mathf.Max(.55f, far); }
+        // the direction to look at a fallen man from: room behind the eye, and nobody standing in the picture
+        float Clear(Vector3 mid, float yaw)
+        {
+            float b = yaw, bk = -1e9f; for (int i = 0; i < 12; i++) { float y = yaw + i * 30, k = -Mathf.Abs(Mathf.DeltaAngle(yaw, y)) * .006f; var dir = Quaternion.Euler(26, y, 0) * Vector3.back; float room = Room(mid, dir, 3.4f); k += room; var eye = mid + dir * Mathf.Max(.3f, room - .3f); foreach (var m in M.men) { if (m == Me || !m.alive) continue; var q = m.Chest - eye; q.y = 0; float l = q.magnitude; if (l < 1.3f) k -= (1.3f - l) * 3; } if (k > bk) { bk = k; b = y; } } return b;
+        }
+        float lightT; Vector3 gunDir = Vector3.down; Color gunKey = Color.white, gunAmb = Color.grey;
+
+        // steps you hear: your own softly, the others from where they are
+        readonly float[] walked = new float[8]; void Steps(float dt)
+        {
+            foreach (var m in M.men) { float v = m.vel.magnitude; if (!m.Up || m.air || v < .6f) continue; float len = m.sprint ? 1.25f : m.stand < .5f ? .85f : 1.0f; walked[m.id] += v * dt / len; if (m.id == 0) { step += v * dt / len; } if (walked[m.id] < 1) continue; walked[m.id] -= 1; if (m.slide > 0) continue; float loud = m.sprint ? 1 : m.stand < .5f ? .16f : .55f, pit = m.ground == (int)SdMat.Dirt ? .8f : m.ground == (int)SdMat.Metal ? 1.3f : m.ground == (int)SdMat.Wood ? 1.1f : 1; string s = "step" + (++stepN % 2 + 1); if (m.id == 0) Sfx.I.Play(s, .22f * loud, pit * Random.Range(.94f, 1.06f)); else { float d = (m.p - EyeAt).magnitude; if (d < 20) Sfx.I.PlayAt(s, m.p, (m.team == 0 ? .35f : .85f) * loud * (1 - d / 24), pit * Random.Range(.92f, 1.06f)); } }
+        }
+
+        /* ---------- keys and tea in the street ---------- */
+        void Keys(float dt)
+        {
+            for (int i = keyGo.Count - 1; i >= 0; i--) { bool there = false; foreach (var k in M.keys) if (k.id == keyGo[i].id) there = true; if (!there) { Drop(keyGo[i]); keyGo.RemoveAt(i); } }
+            foreach (var k in M.keys) { KeyGo o = null; foreach (var q in keyGo) if (q.id == k.id) o = q; if (o == null) { o = new KeyGo { id = k.id, gold = k.gold, fake = k.fake, p = k.p, born = Time.time }; o.t = new GameObject("key").transform; o.t.SetParent(root, false); o.t.gameObject.AddComponent<MeshFilter>().sharedMesh = S.KeyMesh; var r = o.t.gameObject.AddComponent<MeshRenderer>(); r.sharedMaterial = S.Gold; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; var h = GameObject.CreatePrimitive(PrimitiveType.Quad); Destroy(h.GetComponent<Collider>()); o.h = h.transform; o.h.SetParent(o.t, false); o.m = new Material(g.matAdd) { mainTexture = TT.Glow }; h.GetComponent<MeshRenderer>().sharedMaterial = o.m; keyGo.Add(o); }
+                float a = Time.time - o.born, up = .55f + .07f * Mathf.Sin(Time.time * 2.4f + o.id), sz = (k.gold ? 2.3f : 1.45f) * Mathf.Clamp01(a * 5 + .2f), late = k.gold || k.fake ? 1 : Mathf.Clamp01(k.t / 5); if (late < 1 && Mathf.Repeat(Time.time * 4, 1) < .4f) sz *= .75f;
+                o.t.position = k.p + Vector3.up * Mathf.Min(up, .15f + a * 3); o.t.rotation = Quaternion.Euler(0, (k.fake ? -1 : 1) * Time.time * 130 + o.id * 50, 14); o.t.localScale = Vector3.one * sz; o.h.rotation = cam.transform.rotation; o.h.localScale = Vector3.one * (k.gold ? 1.5f : .95f); o.m.SetColor("_TintColor", TT.Lamp(SdStreet.Golden, k.gold ? .55f : .34f)); }
+            for (int i = 0; i < 3; i++) if (teaGo[i]) { bool on = M.tea[i] <= 0; if (teaGo[i].gameObject.activeSelf != on) teaGo[i].gameObject.SetActive(on); if (on) { teaGo[i].position = SdMatch.TeaAt[i] + Vector3.up * (.82f + .05f * Mathf.Sin(Time.time * 2 + i)); teaGo[i].rotation = Quaternion.Euler(0, Time.time * 40, 0); } }
+        }
+
+        void Ending(float dt)
+        {
+            if (Time.timeScale < 1 && overT > 1.6f) Time.timeScale = 1; if (overT < 3.4f || shown) return; shown = true; bool won = M.winner == 0; int xp = 60 + Me.carried * 22 + Me.kills * 7 + Me.opened * 30 + (won ? 150 : 40), coins = 10 + Me.carried * 5 + Me.kills * 2 + (won ? 40 : 10); int before = Progress.Level; Progress.Add(xp, coins); Missions.Add("games");  g.Hud.DoorsOver(M, 0, xp, coins, Progress.Level > before); if (Me.carried >= 7) Celebrate();
+        }
+        bool shown; void Celebrate() { Sfx.I.Play("crackers_far", .5f); }
+    }
+
+    // the Shh! rule: how loud it is around the phone. Only a number is taken from the microphone, nothing is kept and nothing is sent
+    public class SdEar
+    {
+        AudioClip clip; int pos; bool on; float quiet = .004f, k, t; readonly float[] buf = new float[2048], outB = new float[256]; float mine; public bool Hears => on && clip;
+        // the reason is told first (Hud.AskMic), then Android asks, once
+        public bool MustAsk
+        {
+            get
+            {
+#if UNITY_ANDROID && !UNITY_EDITOR
+                return PlayerPrefs.GetInt("sd-mic", 1) == 1 && PlayerPrefs.GetInt("sd-mic-asked", 0) == 0 && !UnityEngine.Android.Permission.HasUserAuthorizedPermission(UnityEngine.Android.Permission.Microphone);
+#else
+                return false;
+#endif
+            }
+        }
+        public static void Ask()
+        {
+            PlayerPrefs.SetInt("sd-mic-asked", 1);
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if (!UnityEngine.Android.Permission.HasUserAuthorizedPermission(UnityEngine.Android.Permission.Microphone)) UnityEngine.Android.Permission.RequestUserPermission(UnityEngine.Android.Permission.Microphone);
+#endif
+        }
+        bool May
+        {
+            get
+            {
+                if (PlayerPrefs.GetInt("sd-mic", 1) == 0) return false;
+#if UNITY_ANDROID && !UNITY_EDITOR
+                return UnityEngine.Android.Permission.HasUserAuthorizedPermission(UnityEngine.Android.Permission.Microphone);
+#else
+                return false;
+#endif
+            }
+        }
+        public void On() { if (on || !May) return; try { if (Microphone.devices.Length == 0) return; clip = Microphone.Start(null, true, 1, 16000); on = clip; pos = 0; quiet = .004f; t = 0; } catch (System.Exception e) { Debug.Log("Room Wars: microphone: " + e.Message); on = false; } }
+        public void Off() { if (!on) return; on = false; Microphone.End(null); if (clip) Object.Destroy(clip); clip = null; }
+        public void Stop() => Off();
+        // 0 silent .. 1 loud. What the phone's own speaker plays is taken off
+        public float Loud(float dt)
+        {
+            if (!Hears) return 0; t += dt; AudioListener.GetOutputData(outB, 0); float o = 0; foreach (var x in outB) o += x * x; mine = Mathf.Max(mine * Mathf.Exp(-dt * 5), Mathf.Sqrt(o / outB.Length)); int now = Microphone.GetPosition(null); if (now < 0) return 0; int n = (now - pos + clip.samples) % clip.samples; if (n < 640) return k; if (n > buf.Length) { pos = (now - buf.Length + clip.samples) % clip.samples; n = buf.Length; }
+            clip.GetData(buf, pos); pos = now; float s = 0; for (int i = 0; i < n; i++) s += buf[i] * buf[i]; s = Mathf.Sqrt(s / n); quiet = s < quiet ? Mathf.Lerp(quiet, s, .3f) : Mathf.Lerp(quiet, s, .004f); if (t < .6f) { quiet = Mathf.Max(quiet, s * .6f); return 0; } float lim = Mathf.Max(.022f, quiet * 4.5f) + mine * .5f; k = Mathf.Clamp01(s / lim * .5f); return k;
+        }
+    }
+
+    // the street has its own steps of picture size: no camera, no ARCore, light worked out beforehand, so it can start with a sharper picture
+    // than a fight in your room. Goes down when the phone cannot follow, and tries one step better on another day
+    public static class SdSmooth
+    {
+        static int Step { get => PlayerPrefs.GetInt("sd-step", -1); set => PlayerPrefs.SetInt("sd-step", value); } static float t, slow; static int n, w0, h0; static bool on; static readonly float[] Size = { 1, .84f, .72f, .62f, .54f }; static float quiet;
+        public static void Begin() { on = !Application.isEditor; if (!on) return; if (h0 == 0) { w0 = Mathf.Max(Display.main.systemWidth, Display.main.systemHeight); h0 = Mathf.Min(Display.main.systemWidth, Display.main.systemHeight); } int first = Mathf.Clamp(AutoSmooth.Guess(SystemInfo.graphicsDeviceName) - 2, 0, 2); if (Step < 0) Step = first; else if (Step > first && PlayerPrefs.GetInt("sd-day", 0) != System.DateTime.Now.DayOfYear) Step--; PlayerPrefs.SetInt("sd-day", System.DateTime.Now.DayOfYear); Pace.Set(); Apply(); quiet = 5; slow = 0; t = 0; n = 0; }
+        static void Apply() { int s = Mathf.Clamp(Step + (Settings.Quality == 2 ? -1 : 0), 0, 4); float k = Size[s]; Screen.SetResolution(Mathf.RoundToInt(w0 * k), Mathf.RoundToInt(h0 * k), true); QualitySettings.antiAliasing = s >= 3 ? 0 : 2; SdStreet.Plain = s >= 4; QualitySettings.shadows = ShadowQuality.Disable; }
+        public static void Tick(float dt) { if (!on || dt > .3f) return; if (quiet > 0) { quiet -= dt; return; } t += dt; n++; if (t < 1) return; float f = n / t; t = 0; n = 0; slow = f < Pace.Want * .88f ? slow + 1 : Mathf.Max(0, slow - .34f); if (slow < 4 || Step >= 4) return; Step++; slow = 0; quiet = 4; PlayerPrefs.Save(); Apply(); Debug.Log("Room Wars: lighter street, step " + Step + " (" + f.ToString("0") + " fps)"); }
+        public static void End() { if (!on) return; on = false; Settings.Apply(); if (AutoSmooth.I) AutoSmooth.I.Refresh(); }
+        public static string Info => "street step " + Step;
+    }
+}

@@ -40,7 +40,7 @@ namespace TorchTag
             for (int i = 0; i < pops.Length; i++) { var r = new GameObject("pop", typeof(RectTransform)).GetComponent<RectTransform>(); r.SetParent(play.transform, false); r.anchorMin = r.anchorMax = c; r.sizeDelta = new Vector2(600, 40); pops[i] = new Pops { r = r, a = Label(r, "", 38, Sun, new Vector2(0, .5f), new Vector2(90, 0), new Vector2(180, 44), TextAnchor.MiddleRight), b = Label(r, "", 24, Color.white, new Vector2(0, .5f), new Vector2(400, -2), new Vector2(420, 40), TextAnchor.MiddleLeft, true) }; r.gameObject.SetActive(false); }
 
             /* health, bottom left */
-            var hp = Glass(play.transform, bl, new Vector2(300, 82), new Vector2(520, 92)); Fade(hp, Color.white, new Color(1, 1, 1, .25f));
+            var hp = Glass(play.transform, bl, new Vector2(300, 82), new Vector2(520, 92)); hpBox = hp.gameObject.AddComponent<CanvasGroup>(); Fade(hp, Color.white, new Color(1, 1, 1, .25f));
             Pic(hp.transform, Icon(Ico.Health), Color.white, new Vector2(0, .5f), new Vector2(46, 0), 44); hpText = Label(hp.transform, "130", 46, Color.white, new Vector2(0, .5f), new Vector2(128, 1), new Vector2(110, 60), TextAnchor.MiddleLeft);
             for (int i = 0; i < hpSeg.Length; i++) { hpSeg[i] = Img(hp.transform, "s", TT.SWhite, Color.white, new Vector2(0, .5f), new Vector2(0, .5f), new Vector2(204 + i * 22.5f, 0), new Vector2(17, 30)); hpSeg[i].rectTransform.localRotation = Quaternion.Euler(0, 0, -14); }
 
@@ -123,9 +123,9 @@ namespace TorchTag
         {
             TickLost(dt); var w = game.Weapon; TickControls(dt, w); TickDamage(dt, game.Cam); TickRadio(dt); TickPeople(dt, game); TickWorld(dt, game);
             // crosshair opens with spread, hides while aiming (sniper shows the scope)
-            float gap = 13 + w.Spread * 1400; bool scoped = w.Stats != null && w.Stats.scope && w.Aim > .8f && !w.Reloading; scope.SetActive(scoped); float ca = (1 - w.Aim * .85f) * (scoped ? 0 : w.Reloading ? .35f : 1);
+            float gap = 13 + w.Spread * 1400; bool scoped = w.Stats != null && w.Stats.scope && w.Aim > .8f && !w.Reloading; scope.SetActive(scoped); float ca = crossK * (1 - w.Aim * .85f) * (scoped ? 0 : w.Reloading ? .35f : 1);
             cross[0].anchoredPosition = new Vector2(0, gap); cross[1].anchoredPosition = new Vector2(0, -gap); cross[2].anchoredPosition = new Vector2(-gap, 0); cross[3].anchoredPosition = new Vector2(gap, 0);
-            bool onMan = (game.Mp && game.Mp.OnTarget) || (game.People && game.People.Aimed != null) || w.AimRobot != null; var xc = onMan ? new Color(1f, .22f, .2f) : Settings.CrossColor; foreach (var r in cross) r.GetComponent<Image>().color = new Color(xc.r, xc.g, xc.b, .9f * ca); crossDot.color = new Color(xc.r, xc.g, xc.b, scoped ? 0 : ca);
+            bool onMan = (game.Mp && game.Mp.OnTarget) || (game.People && game.People.Aimed != null) || w.AimRobot != null || DoorsOn && game.Doors && game.Doors.OnEnemy; var xc = onMan ? new Color(1f, .22f, .2f) : Settings.CrossColor; foreach (var r in cross) r.GetComponent<Image>().color = new Color(xc.r, xc.g, xc.b, .9f * ca); crossDot.color = new Color(xc.r, xc.g, xc.b, scoped ? 0 : ca);
             // hit marker: white hit, gold weak spot, red kill, double red for a person
             if (hitT > 0)
             {
@@ -177,7 +177,7 @@ namespace TorchTag
                 bool on = i == at; q.on = Mathf.MoveTowards(q.on, on ? 1 : 0, dt * 6); q.pop = Mathf.Max(0, q.pop - dt * 5); float e = q.on * q.on * (3 - 2 * q.on); q.r.localScale = Vector3.one * (Mathf.Lerp(.80f, 1, e) + q.pop * .06f); q.r.anchoredPosition = new Vector2((i == 0 ? -1 : 1) * Mathf.Lerp(236, 206, e), Mathf.Lerp(74, 94, e)); q.pic.color = new Color(1, 1, 1, Mathf.Lerp(.82f, .98f, e)); q.name.color = new Color(1, 1, 1, Mathf.Lerp(.75f, .95f, e)); q.ammo.rectTransform.anchoredPosition = new Vector2(Mathf.Lerp(-90, -140, e), 14); q.hint.rectTransform.anchoredPosition = new Vector2(Mathf.Lerp(-120, -170, e), 22);
                 float blink = on && low && !re ? .5f + .5f * Mathf.Sin(Time.time * 9) : 0; q.bg.color = Color.Lerp(Color.Lerp(new Color(.05f, .06f, .10f, .68f), new Color(.07f, .08f, .13f, .8f), e), new Color(.9f, .2f, .2f, .75f), blink); q.edge.color = Color.Lerp(new Color(1, 1, 1, .34f), new Color(1f, .74f, .32f, .95f), e); if (!on) { q.ammo.text = am.ToString(); q.ammo.fontSize = 46; q.ammo.color = new Color(1, 1, 1, .85f); q.ammo.rectTransform.localScale = Vector3.one; q.hint.text = "TAP TO TAKE"; q.hint.color = new Color(1, 1, 1, .72f); } else q.ammo.fontSize = 56;
             }
-            gunPopT = Mathf.Max(0, gunPopT - dt); gunPop.canvasRenderer.SetAlpha(Mathf.Clamp01(gunPopT * 2.5f)); boostText.text = w.BoostLeft > 0 ? "FAST RELOAD  " + Mathf.CeilToInt(w.BoostLeft) + "s" : "";
+            gunPopT = crossK <= 0 ? 0 : Mathf.Max(0, gunPopT - dt); gunPop.canvasRenderer.SetAlpha(Mathf.Clamp01(gunPopT * 2.5f)); boostText.text = w.BoostLeft > 0 ? "FAST RELOAD  " + Mathf.CeilToInt(w.BoostLeft) + "s" : "";
             // the magazine: slides out with what was left, comes back full, snaps in with a flash, and the count runs up
             float y = 0, tilt = 0, a = 1; int shown = w.Ammo; bool full = false;
             if (re)

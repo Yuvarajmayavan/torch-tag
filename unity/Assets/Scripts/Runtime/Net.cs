@@ -144,7 +144,7 @@ namespace TorchTag.Net
     {
         public const int TcpPort = 47778, UdpPort = 47777;
         public const string Tag = "TTAG1";
-        public const byte Version = 4;               // phones must match (2 = 0.6.23: timed poses over UDP, 3 = 0.8: fighters, faces, marked robots, 4 = 0.9.35: new picture to scan)
+        public const byte Version = 5;               // phones must match (2 = 0.6.23: timed poses over UDP, 3 = 0.8: fighters, faces, marked robots, 4 = 0.9.35: new picture to scan, 5 = the name WARDOOR on it)
 
         public static byte[] Make(Msg t, Action<BinaryWriter> body)
         {

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds the live-content manifest for Room Wars from content/live.json.
+"""Builds the live-content manifest for WARDOOR from content/live.json.
 Every file a pack names (poster, gun models) must sit in content/files/. Writes out/manifest.json and copies the files
 into out/, with each file's size and SHA-1 so the app downloads only what changed and can check it arrived whole."""
 import hashlib, json, os, shutil, sys, zipfile

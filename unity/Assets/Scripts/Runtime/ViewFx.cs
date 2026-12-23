@@ -43,7 +43,7 @@ namespace TorchTag
             {
                 var s = shells[si = (si + 1) % shells.Count];
                 s.t.gameObject.SetActive(true); s.t.localPosition = port; s.t.localRotation = Random.rotation;
-                s.v = new Vector3(Random.Range(.7f, 1.1f), Random.Range(.7f, 1.0f), Random.Range(-.35f, .05f));
+                s.v = new Vector3(Random.Range(.7f, 1.1f), Random.Range(.7f, 1.0f), Random.Range(.02f, .42f));      // (away from the eye: close to it they look as big as bottles)
                 s.w = Random.insideUnitSphere * 1400; s.life = .9f; s.ticked = false;
                 s.t.localScale = big ? new Vector3(.011f, .02f, .011f) : new Vector3(.0075f, .012f, .0075f);
             }

@@ -65,6 +65,8 @@ namespace TorchTag
         // marks on a robot that goes away go with it
         public void Detach(Transform root) { foreach (var m in all) if (m.on && m.bone && (!m.hold || m.hold.IsChildOf(root))) Drop(m); }
         void Drop(Mark m) { m.on = false; m.hold = null; m.track = null; dirty = true; }
+        // a door swings open: what was shot into it goes with it
+        public void ClearDoor(Vector3 p, Vector3 o, float w, float h) { var side = Vector3.Cross(Vector3.up, o); foreach (var m in all) { if (!m.on) continue; var d = m.p - p; if (Mathf.Abs(Vector3.Dot(d, side)) < w * .5f + .06f && d.y > -.1f && d.y < h + .1f && Mathf.Abs(Vector3.Dot(d, o)) < .4f) Drop(m); } }
         public void Clear() { foreach (var m in all) if (m.on) Drop(m); }
 
         public void Tick(float dt)

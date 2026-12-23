@@ -13,7 +13,7 @@ namespace TorchTag
     [DefaultExecutionOrder(-32000)]                 // the very first script of a picture
     public class PhoneWork : MonoBehaviour
     {
-        static PhoneWork I; Game g; double from, drawn = -1; int drawer = -1, heat = -1, heatMost = -1; bool saver, fight; float heatAt, hintAt, nowMain, nowDraw; int hints; static string said = "";
+        static PhoneWork I; Game g; double from, drawn = -1; int drawer = -1, heat = -1, heatMost = -1; int[] drawers = new int[0]; bool saver, fight; float heatAt, hintAt, nowMain, nowDraw; int hints; static string said = "";
         static readonly int[] mainMs = new int[101], drawMs = new int[101];          // half milliseconds
         public static float Main { get; private set; } public static float Draw { get; private set; }
 
@@ -30,9 +30,12 @@ namespace TorchTag
         public static string Late => wasMain <= 0 ? "" : ", main thread " + Mathf.RoundToInt(wasMain) + (wasTop > 3 ? " (" + wasName + " " + Mathf.RoundToInt(wasTop) + ")" : "") + ", drawing " + Mathf.RoundToInt(wasDraw);
         void Update()
         {
-            from = Time.realtimeSinceStartupAsDouble; wasMain = nowMain; wasDraw = nowDraw; wasTop = top; wasName = topName; nowMain = nowDraw = top = 0; markAt = from; bool on = g && g.Fighting; if (on != fight) { fight = on; drawn = -1; if (on) Open(); else Close(); }
+            from = Time.realtimeSinceStartupAsDouble; wasMain = nowMain; wasDraw = nowDraw; wasTop = top; wasName = topName; nowMain = nowDraw = top = 0; markAt = from; bool on = g && g.Fighting; if (on != fight) { fight = on; drawn = -1; if (on) { Busiest(); Open(); } else Close(); }
             if (on && Time.unscaledTime - heatAt > 6) { heatAt = Time.unscaledTime; heat = Heat(); heatMost = Mathf.Max(heatMost, heat); }
         }
+        // the helpers of the graphics driver carry the drawing thread's name too, and do nothing (five of them in Android 14 on an ARM computer:
+        // 0.9.41 took an idle one). The one that has worked most is it
+        void Busiest() { double top = 0; foreach (int t in drawers) { double c = Cpu(t); if (c > top) { top = c; drawer = t; } } }
         // everything is handed over: the rest of the picture's time is waiting
         void Done()
         {
@@ -62,7 +65,7 @@ namespace TorchTag
         static double Cpu(int thread) { if (thread <= 0) return -1; try { return clock_gettime((~thread << 3) | 6, out var t) == 0 ? t.s * 1000.0 + t.ns * 1e-6 : -1; } catch { return -1; } }
         void Find()
         {
-            try { me = gettid(); foreach (var d in Directory.GetDirectories("/proc/self/task")) { string n = ""; try { n = File.ReadAllText(d + "/comm").Trim(); } catch { } if (n.StartsWith("UnityGfxDevice", StringComparison.Ordinal)) int.TryParse(Path.GetFileName(d), out drawer); } } catch (Exception e) { Debug.Log("Room Wars: threads: " + e.Message); }
+            try { me = gettid(); var all = new System.Collections.Generic.List<int>(); foreach (var d in Directory.GetDirectories("/proc/self/task")) { string n = ""; try { n = File.ReadAllText(d + "/comm").Trim(); } catch { } if (n.StartsWith("UnityGfxDevice", StringComparison.Ordinal) && int.TryParse(Path.GetFileName(d), out int id)) all.Add(id); } drawers = all.ToArray(); Busiest(); } catch (Exception e) { Debug.Log("Room Wars: threads: " + e.Message); }
             try
             {
                 using (var v = new AndroidJavaClass("android.os.Build$VERSION")) sdk = v.GetStatic<int>("SDK_INT"); can = sdk >= 33;

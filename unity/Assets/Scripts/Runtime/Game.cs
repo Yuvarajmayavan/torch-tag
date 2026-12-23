@@ -42,7 +42,7 @@ namespace TorchTag
         public Material ShadowMat, GlowMat, ShieldMat;
         Material boltMat;
 
-        enum State { Boot, Menu, Scan, Play, Paused, Over, MpMenu, Mp, Film }
+        enum State { Boot, Menu, Scan, Play, Paused, Over, MpMenu, Mp, Film, Doors }
         State state = State.Boot; public bool Fighting => state == State.Play || state == State.Mp;
         public bool Training { get; private set; }
         public float Hp { get; set; } = TT.MaxHp;
@@ -63,6 +63,10 @@ namespace TorchTag
         void Start()
         {
             TT.QuietLog(); Screen.sleepTimeout = SleepTimeout.NeverSleep;
+#if UNITY_ANDROID && !UNITY_EDITOR
+            // the camera is asked for at the first start, as always; the microphone only in SEVEN DOORS, with the reason (Hud.AskMic)
+            if (!SelfTest.On && !UnityEngine.Android.Permission.HasUserAuthorizedPermission(UnityEngine.Android.Permission.Camera)) UnityEngine.Android.Permission.RequestUserPermission(UnityEngine.Android.Permission.Camera);
+#endif
             Story.Fresh(); LiveContent.Boot(this);           // saved live update: balance, skins, poster (before anything is built)
             cam.allowMSAA = true; if (viewCam) viewCam.allowMSAA = true;
 
@@ -135,10 +139,11 @@ namespace TorchTag
         // the lobby shows everybody on the stage too, but there the phone keeps looking around, so the lined-up places stay true.
         // A friend who still has to line up sees the camera instead
         AutoSmooth smooth;
+        public SevenDoors Doors { get; private set; } public bool InDoors => state == State.Doors;
         bool OnStage => state != State.Film && AtHome || state == State.Over || (state == State.MpMenu && (Mp.phase == Mp.Phase.Over || Mp.role == Mp.Role.Host || Mp.Settled));
         void LateUpdate()
         {
-            bool home = AtHome || state == State.Film;
+            if (state == State.Doors) { floor.SetCamera(false); People.Playing = false; ShowHome(false); if (Stage) Stage.Tick(Time.unscaledDeltaTime); return; } bool home = AtHome || state == State.Film;
             floor.SetCamera(!home); People.Playing = state == State.Play || state == State.Paused || (state == State.Mp && Mp.IsCoop);
             ShowHome(OnStage, state == State.Film); TickWarm(); if (Stage) Stage.Tick(Time.unscaledDeltaTime); { bool fight = state == State.Play || state == State.Mp; if (smooth) smooth.Tick(fight, floor.CamOn && state != State.Over); if (fight) Report.Frame(Time.unscaledDeltaTime); }
         }
@@ -195,7 +200,7 @@ namespace TorchTag
         /* ---------- flow ---------- */
         public void ToMenu()
         {
-            Time.timeScale = 1;
+            Time.timeScale = 1; EndDoors();
             if (Mp && Mp.Active) Mp.Leave();
             AndroidNet.Release(); Story.Off();
             if (Hud) Hud.SetMpMode(false);
@@ -207,6 +212,13 @@ namespace TorchTag
             Hud.Show("menu");
             Sfx.I.Music("menu");
         }
+
+        // SEVEN DOORS: a street of its own, no phone camera, no Google AR
+        public void StartDoors()
+        {
+            Time.timeScale = 1; if (Mp && Mp.Active) Mp.Leave(); if (Doors) Doors.Leave(false); ClearArena(); Story.Off(); floor.EndScan(); Training = false; Score = 0; Combo = 1; state = State.Doors; Weapon.ClearInput(); Weapon.SetPreview(false); if (Voice.I) Voice.I.Stop(); Doors = gameObject.AddComponent<SevenDoors>(); Doors.Begin(this);
+        }
+        void EndDoors() { if (Doors) { Doors.Leave(); Doors = null; } }
 
         // back to the home state (camera off, no fight) while the campaign map is shown
         public void HomeQuiet() { ToMenu(); }
@@ -300,10 +312,11 @@ namespace TorchTag
         }
         bool mpPaused;
         // the same fight again, from the pause menu
-        public void Again() { Time.timeScale = 1; if (Story.On) StartStory(Story.Index); else StartRun(Training); }
+        public void Again() { Time.timeScale = 1; if (state == State.Doors) { StartDoors(); return; } if (Story.On) StartStory(Story.Index); else StartRun(Training); }
 
         public void Pause(bool on)
         {
+            if (state == State.Doors) { if (Doors) Doors.Pause(on); return; }
             if (state == State.Mp)
             {
                 // a match can't stop for one phone: the menu just covers the screen
@@ -373,7 +386,7 @@ namespace TorchTag
             var cp = cam.transform.position;
             if (dt > 0) CamSpeed = Mathf.Lerp(CamSpeed, (cp - lastCamPos).magnitude / dt, Mathf.Min(1, dt * 5));
             lastCamPos = cp;
-            if (Input.GetKeyDown(KeyCode.Escape)) { if (state == State.Play) Pause(true); else if (state == State.Paused) Pause(false); else if (state == State.Mp) Pause(!mpPaused); else if (Film.On) Film.I.Skip(); else if (state != State.Menu) ToMenu(); }
+            if (Input.GetKeyDown(KeyCode.Escape)) { if (state == State.Play) Pause(true); else if (state == State.Paused) Pause(false); else if (state == State.Mp) Pause(!mpPaused); else if (state == State.Doors) { if (Doors) Doors.Back(); } else if (Film.On) Film.I.Skip(); else if (state != State.Menu) ToMenu(); }
 
             switch (state)
             {
@@ -389,6 +402,7 @@ namespace TorchTag
                     Hud.TickMp(dt, Mp);
                     if (Coop.On) Coop.Tick(dt);
                     break;
+                case State.Doors: if (Doors) Doors.Tick(dt); break;
                 case State.Over:
                 case State.Paused:
                     break;

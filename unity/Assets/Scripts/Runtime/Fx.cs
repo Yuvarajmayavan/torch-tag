@@ -199,10 +199,12 @@ namespace TorchTag
         public void TakeBack(int id) => Marks.TakeBack(id);
 
         // everything that happens when a bullet meets something in the real room
+        public static bool Walk;
         public int Impact(MarkKind k, Vector3 p, Vector3 n, float dist, float power, Transform on = null, Track track = null, bool loose = false, bool sound = true, float life = Marks.Life)
         {
             // far marks grow with distance, so a hit across the hall can still be seen; near ones are the size of a real hole
-            float size = (k == MarkKind.Far ? .05f * dist : .085f + .036f * dist) * power * (k == MarkKind.Glass ? 1.7f : 1); int id = AddMark(p, n, null, Mathf.Clamp(size, .08f, .95f), k, on, track, loose, life);
+            // (in the street you walk up to them, so there they keep the size of a real hole)
+            float size = (k == MarkKind.Far ? .05f * dist : .085f + .036f * dist) * power * (k == MarkKind.Glass ? 1.7f : 1); if (Walk) size = Mathf.Min(.075f + .0022f * dist, .12f) * Mathf.Min(power, 1.4f); int id = AddMark(p, n, null, Mathf.Clamp(size, .06f, .95f), k, on, track, loose, life);
             float far = Mathf.Clamp(dist / 3, .7f, 3); Color dust = new Color(.78f, .76f, .72f, .5f);
             switch (k)
             {

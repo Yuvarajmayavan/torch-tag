@@ -1,0 +1,51 @@
+// What is said aloud in SEVEN DOORS: Vedha's words, put together from single pieces ("Major Pandi." "Three keys." "In the tea shop."), and
+// what the fighters of your team call out themselves. Each piece is a recording made by tools/voice.
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace TorchTag
+{
+    public static class SdTalk
+    {
+        static readonly Line[] Vedha =
+        {
+            new Line(4, "Seven doors. Seven keys for each. Begin."), new Line(4, "The last door. The golden key is on the terrace."), new Line(4, "New rule. Play dead."), new Line(4, "New rule. Make no sound."), new Line(4, "New rule. Ask me one question."), new Line(4, "The street is yours tonight."), new Line(4, "They were better tonight. Come back."), new Line(4, "Nobody has won. That is rare."), new Line(4, "They have asked me too."),
+            new Line(4, "Yuva."), new Line(4, "Anitha."), new Line(4, "Arjun."), new Line(4, "Veera."), new Line(4, "Leo."), new Line(4, "Major Pandi."), new Line(4, "Seven."), new Line(4, "The shadow."),
+            new Line(4, "On the terrace."), new Line(4, "In the tea shop."), new Line(4, "In the passage behind the tea shop."), new Line(4, "On the stairs to the terrace."), new Line(4, "At the auto stand."), new Line(4, "At the building site."), new Line(4, "In the old house."), new Line(4, "On the porch of the old house."), new Line(4, "In the provision shop."), new Line(4, "In the back lane."), new Line(4, "In the narrow lane."), new Line(4, "Beside the water lorry."), new Line(4, "At the west end."), new Line(4, "At the east end."), new Line(4, "On the road."),
+            new Line(4, "The golden key."), new Line(4, "One key."), new Line(4, "Two keys."), new Line(4, "Three keys."), new Line(4, "Four keys."), new Line(4, "Five keys."), new Line(4, "Six keys."), new Line(4, "Many keys."), new Line(4, "Two of them."), new Line(4, "Three of them."), new Line(4, "All four of them."), new Line(4, "Nobody. All of them have fallen."), new Line(4, "They carry no key now."), new Line(4, "They are all in different places."),
+        };
+        static readonly string[] Many = { "", "One key.", "Two keys.", "Three keys.", "Four keys.", "Five keys.", "Six keys.", "Many keys." };
+        public static string Cap(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s.Substring(1);
+
+        // her answer in pieces. q: the question, b: whom she names (null: nobody), n: how many are together
+        public static string[] Answer(int q, SdMan b, string where, int n)
+        {
+            if (b == null) return new[] { "Nobody. All of them have fallen." }; string who = b.name == "SHADOW" ? "The shadow." : SdMatch.Nice(b.name) + ".", at = Cap(where) + ".";
+            if (q == 0) return b.gold ? new[] { "The golden key.", who, at } : b.keys > 0 ? new[] { who, Many[Mathf.Min(7, b.keys)], at } : new[] { "They carry no key now." };
+            if (q == 3) return n <= 1 ? new[] { "They are all in different places." } : new[] { n == 2 ? "Two of them." : n == 3 ? "Three of them." : "All four of them.", at };
+            return new[] { who, at };
+        }
+
+        // your own team: who says it, and what happened. (SEVEN and the shadow never speak)
+        static readonly Dictionary<string, Line[]> Team = new Dictionary<string, Line[]>
+        {
+            { "key", new[] { new Line(0, "I have a key."), new Line(1, "Got a key!"), new Line(2, "Key is in my pocket!"), new Line(3, "One key for Veera!"), new Line(5, "I took one."), new Line(6, "Key secured.") } },
+            { "door", new[] { new Line(0, "The door is open. Next one!"), new Line(1, "It opened! It opened!"), new Line(2, "Open! That is how we do it!"), new Line(3, "This door is ours!"), new Line(5, "The door is open."), new Line(6, "Door open. Well done, squad.") } },
+            { "gold", new[] { new Line(0, "I have the golden key. Cover me!"), new Line(1, "I have the golden key! Cover me!"), new Line(2, "Golden key is with me! Run, run, run!"), new Line(3, "Golden key! Everybody on me!"), new Line(5, "The golden key is with me."), new Line(6, "Golden key in my hand. Move with me!") } },
+            { "theirs", new[] { new Line(0, "They opened one. Stay sharp."), new Line(1, "They got a door!"), new Line(2, "Aiyo, they opened it!"), new Line(3, "That door is theirs. Not good."), new Line(5, "They opened a door."), new Line(6, "We lost a door. Wake up!") } },
+            { "nice", new[] { new Line(0, "Good shot."), new Line(1, "Nice one!"), new Line(2, "What a shot!"), new Line(3, "Beautiful!"), new Line(5, "Clean."), new Line(6, "Well done, soldier.") } },
+            { "start", new[] { new Line(0, "Keys first, then the door. Go!"), new Line(1, "Stay together. Go, go!"), new Line(2, "Easy match. Come!"), new Line(3, "Let us open some doors!"), new Line(5, "I go first."), new Line(6, "Squad, move out!") } },
+            { "carry", new[] { new Line(0, "I bring them to the door."), new Line(1, "I have many keys. Watch my back!"), new Line(2, "My pocket is full! To the door!"), new Line(3, "Carrying keys! Cover me!"), new Line(5, "To the door. Now."), new Line(6, "Escort me to the door!") } },
+        };
+        static readonly Dictionary<string, float> last = new Dictionary<string, float>(); static float free;
+        public static void Fresh() { last.Clear(); free = 0; }
+        static int VoiceOf(SdMan m) => m.name == "SHADOW" ? -1 : m.who == "kabir" ? 0 : m.who == "meera" ? 1 : m.who == "arjun" ? 2 : m.who == "vix" ? 3 : m.who == "ghost" ? 5 : m.who == "major" ? 6 : -1;
+        // says it if nobody else speaks. gap: seconds before the same thing may be said again
+        public static bool Say(string what, SdMan m, float gap)
+        {
+            if (!Voice.I || m == null || m.me || !m.alive && what != "nice") return false; int v = VoiceOf(m); if (v < 0) return false; float now = Time.unscaledTime; if (Voice.I.Speaking || now < free || last.TryGetValue(what, out float t) && now - t < gap) return false; foreach (var l in Team[what]) if (l.who == v) { last[what] = now; free = now + 3.5f; return Voice.I.Say(v, l.text) > 0; } return false;
+        }
+        // a friend who is near you and can speak
+        public static SdMan Near(SdMatch M, SdMan me) { SdMan b = null; float bk = 1e9f; foreach (var m in M.men) { if (m.team != me.team || m.me || !m.alive || VoiceOf(m) < 0) continue; float d = (m.p - me.p).sqrMagnitude; if (d < bk) { bk = d; b = m; } } return b; }
+    }
+}

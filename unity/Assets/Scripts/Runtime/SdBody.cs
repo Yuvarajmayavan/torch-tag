@@ -1,0 +1,71 @@
+// Somebody in the street as you see him: his body with the gun, the light of the place he stands in, his shadow, the flash of his gun, the
+// gold around a carrier of keys. Moved by the match (SdMatch), drawn between two steps so it always runs smoothly.
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace TorchTag
+{
+    public class SdBody
+    {
+        public readonly SdMan m; public Fighter f; readonly SdStreet S; readonly Game g; readonly List<Material> mats = new List<Material>(); Transform blob; Material blobM; Vector3 at, was; float yaw, lit, seen, hurt, fadeIn = 1; bool shown = true, dead, gone; public bool Visible { get; private set; } public float Dist { get; private set; }
+        HeldGun loose; Vector3 looseV, looseP; Quaternion looseQ, looseTo; float looseY, looseT; Transform halo; Material haloM, flashM; Transform flash; float flashT; readonly float ground; float groundY; int every; float rest; bool tooClose; string gunId; public Vector3 Head => f ? f.HeadAt : m.Eye; float stepT; Color rim;
+        static readonly int AX = Shader.PropertyToID("_AX"), BX = Shader.PropertyToID("_BX"), AY = Shader.PropertyToID("_AY"), BY = Shader.PropertyToID("_BY"), AZ = Shader.PropertyToID("_AZ"), BZ = Shader.PropertyToID("_BZ"), Lamp = Shader.PropertyToID("_Lamp"), LampC = Shader.PropertyToID("_LampC"), Ground = Shader.PropertyToID("_Ground"), Hurt_ = Shader.PropertyToID("_Hurt"), Rim_ = Shader.PropertyToID("_Rim"), Fade_ = Shader.PropertyToID("_Fade");
+
+        public SdBody(SdMan man, SdStreet s, Game game, Transform on, int number)
+        {
+            m = man; S = s; g = game; every = number; f = Fighter.MakeFor(m.who, on, 0); if (!f) return; var sh = Shader.Find("RoomWars/SdBody"); bool dark = m.name == "SHADOW"; rim = m.team == 0 ? new Color(.10f, .32f, .85f, .55f) : new Color(1f, .22f, .06f, .75f);
+            foreach (var x in f.Mats) { int q = x.renderQueue; float cut = x.HasProperty("_Cut") ? x.GetFloat("_Cut") : 0, gl = x.GetFloat("_Gloss"); x.shader = sh; x.SetFloat("_Cut", cut); x.SetFloat("_Gloss", gl); x.SetFloat("_Cull", cut > 0 ? 0 : 2); x.SetFloat("_Dark", dark ? .8f : 0); x.SetColor(Rim_, rim); x.renderQueue = cut > 0 ? 2460 : -1; mats.Add(x); }
+            var go = GameObject.CreatePrimitive(PrimitiveType.Quad); Object.Destroy(go.GetComponent<Collider>()); go.name = "blob"; blob = go.transform; blob.SetParent(on, false); blob.rotation = Quaternion.Euler(90, 0, 0); blob.localScale = Vector3.one * 1.05f; var r = go.GetComponent<MeshRenderer>(); blobM = new Material(g.matAlpha) { mainTexture = TT.Shadow, color = new Color(1, 1, 1, .8f) }; r.sharedMaterial = blobM; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            Quad(ref halo, ref haloM, TT.Glow, on); Quad(ref flash, ref flashM, TT.Star, on); at = was = m.p; yaw = m.yaw; Arm();
+        }
+        void Quad(ref Transform t, ref Material mt, Texture2D tex, Transform on) { var go = GameObject.CreatePrimitive(PrimitiveType.Quad); Object.Destroy(go.GetComponent<Collider>()); t = go.transform; t.SetParent(on, false); mt = new Material(g.matAdd) { mainTexture = tex }; var r = go.GetComponent<MeshRenderer>(); r.sharedMaterial = mt; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; go.SetActive(false); }
+        public void Kill() { foreach (var x in new Object[] { blobM, haloM, flashM, gunM }) if (x) Object.Destroy(x); if (loose != null && loose.go) Object.Destroy(loose.go); if (f) Object.Destroy(f.gameObject); }
+
+        // the gun he carries now
+        void Arm()
+        {
+            string id = m.me ? Loadout.Gun(g.Weapon.Slot) : m.gun != null ? m.gun.id : "rifle"; if (id == gunId && f.Gun != null) return; gunId = id; var h = One(id) ?? One("rifle"); if (h == null) return; f.Take(h); TT.SetLayer(h.go, 0); foreach (var r in h.go.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+        // a gun of ten or more pieces becomes one piece: one thing less to draw for every person
+        static readonly Dictionary<string, Mesh> whole = new Dictionary<string, Mesh>(); Material gunM; HeldGun One(string id)
+        {
+            var h = g.Weapon.Copy(id, 0); if (h == null) return null; if (!whole.TryGetValue(id, out var me) || !me) { me = Join(h.go); if (me) whole[id] = me; } if (!me) return h; if (!gunM) { gunM = new Material(Shader.Find("RoomWars/SdGun")); mats.Add(gunM); lit = 0; } Object.Destroy(h.go); h.go = new GameObject("held-" + id); h.go.AddComponent<MeshFilter>().sharedMesh = me; h.go.AddComponent<MeshRenderer>().sharedMaterial = gunM; return h;
+        }
+        static Mesh Join(GameObject go)
+        {
+            var v = new List<Vector3>(); var n = new List<Vector3>(); var c = new List<Color>(); var t = new List<int>(); var inv = go.transform.worldToLocalMatrix; foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
+            {
+                var s = mf.sharedMesh; var r = mf.GetComponent<MeshRenderer>(); if (!s || !r || !r.enabled) continue; if (!s.isReadable) return null; var x = inv * mf.transform.localToWorldMatrix; var nx = x.inverse.transpose; bool turn = x.determinant < 0; int b = v.Count; var sv = s.vertices; var sn = s.normals; if (sn.Length != sv.Length) return null; var col = new Color[sv.Length]; var mt = r.sharedMaterials;
+                for (int k = 0; k < s.subMeshCount; k++) { var q = mt.Length > 0 ? mt[Mathf.Min(k, mt.Length - 1)] : null; var cl = q && q.HasProperty("_Color") ? q.color : Color.grey; cl.a = q && q.HasProperty("_Gloss") ? Mathf.Clamp01(q.GetFloat("_Gloss") * .6f + (q.HasProperty("_Metal") ? q.GetFloat("_Metal") * .5f : 0)) : .3f; var tr = s.GetTriangles(k); for (int i = 0; i < tr.Length; i += 3) { t.Add(b + tr[i]); t.Add(b + tr[turn ? i + 2 : i + 1]); t.Add(b + tr[turn ? i + 1 : i + 2]); } foreach (int i in tr) col[i] = cl; }
+                for (int i = 0; i < sv.Length; i++) { v.Add(x.MultiplyPoint3x4(sv[i])); n.Add(nx.MultiplyVector(sn[i]).normalized); } c.AddRange(col);
+            }
+            if (v.Count == 0) return null; var m = new Mesh { name = go.name }; if (v.Count > 65000) m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32; m.SetVertices(v); m.SetNormals(n); m.SetColors(c); m.SetTriangles(t, 0); m.RecalculateBounds(); m.UploadMeshData(true); return m;
+        }
+        public static void Forget() { foreach (var m in whole.Values) if (m) Object.Destroy(m); whole.Clear(); }
+        public void Shot(Vector3 to) { if (!f) return; f.Kick(); flashT = .05f; flash.localRotation = Quaternion.Euler(0, 0, Random.Range(0, 360)); flash.localScale = Vector3.one * Random.Range(.32f, .52f); }
+        public Vector3 Muzzle => f ? f.MuzzleAt : m.Eye;
+        public void Hit(Vector3 from, float dmg) { hurt = 1; if (f) { var d = f.transform.InverseTransformDirection((m.p - from).normalized); f.Flinch(-d.z * Mathf.Clamp(dmg / 12, 1, 4), Random.Range(-2f, 2f) + d.x * 4); } }
+        public void Fell(bool hard) { dead = true; if (!f) return; var h = f.LetGo(); if (h != null && h.go) { Drop(); loose = h; h.go.transform.SetParent(f.transform.parent, true); looseP = h.go.transform.position; looseQ = h.go.transform.rotation; looseV = new Vector3(Random.Range(-1f, 1f), 1.6f, Random.Range(-1f, 1f)) + m.vel * .5f; looseTo = Quaternion.Euler(0, Random.Range(0, 360), 90); looseY = S.W.Floor(m.p + Vector3.up * .3f, .5f, .1f, out _) + .035f; looseT = 0; } }
+        void Drop() { if (loose != null && loose.go) Object.Destroy(loose.go); loose = null; }
+        public void Back() { dead = false; Drop(); gunId = null; Arm(); at = was = m.p; yaw = m.yaw; fadeIn = 0; f.transform.SetPositionAndRotation(at, Quaternion.Euler(0, yaw, 0)); }
+
+        // cam: who looks. mine: this is you, seen from outside (fallen, or at the end)
+        public void Tick(float dt, Camera cam, Plane[] view, Vector3 aim, bool hide)
+        {
+            if (!f) return; if (loose != null && loose.go) { looseT += dt; looseV.y -= 11 * dt; looseP += looseV * dt; if (looseP.y < looseY) { looseP.y = looseY; looseV = looseV.y < -1.5f ? new Vector3(looseV.x * .4f, -looseV.y * .25f, looseV.z * .4f) : Vector3.zero; } looseQ = Quaternion.Slerp(looseQ, looseTo, Mathf.Min(1, dt * 7)); loose.go.transform.SetPositionAndRotation(looseP, looseQ); }
+            if (shown == hide) { shown = !hide; f.gameObject.SetActive(shown); blob.gameObject.SetActive(shown); } if (hide) { fadeIn = 1; halo.gameObject.SetActive(false); flash.gameObject.SetActive(false); at = was = m.p; yaw = m.yaw; return; }
+            var eye = cam.transform.position; Dist = (m.p - eye).magnitude; bool close = !m.me && new Vector2(m.p.x - eye.x, m.p.z - eye.z).sqrMagnitude < .30f && Mathf.Abs(m.p.y + .9f - eye.y) < 1.2f; if (close != tooClose) { tooClose = close; if (f.Skin) f.Skin.enabled = !close; if (f.Gun != null && f.Gun.go) f.Gun.go.SetActive(!close); } Visible = GeometryUtility.TestPlanesAABB(view, new Bounds(m.p + Vector3.up * .9f, new Vector3(2.4f, 2.4f, 2.4f)));
+            if ((m.p - at).sqrMagnitude > 9) at = m.p; at = Vector3.Lerp(at, m.p, Mathf.Min(1, dt * 22)); yaw = Mathf.LerpAngle(yaw, m.yaw, Mathf.Min(1, dt * 18)); f.transform.SetPositionAndRotation(at, Quaternion.Euler(0, yaw, 0)); every++; rest += dt; if (hurt > 0) hurt = Mathf.Max(0, hurt - dt * 6); fadeIn = Mathf.MoveTowards(fadeIn, 1, dt * 3.2f); flashT -= dt;
+            if (!Visible && every % 6 != 0) { if (flash.gameObject.activeSelf) flash.gameObject.SetActive(false); return; } if (Dist > 22 && every % 2 != 0) return;       // far away: every second picture is enough
+            Arm(); if (m.landed > 1.5f) f.Landed(m.landed); float sp = m.vel.magnitude, dir = sp > .2f ? Mathf.DeltaAngle(m.yaw, Mathf.Atan2(m.vel.x, m.vel.z) * Mathf.Rad2Deg) : 0; var look = m.me ? aim : m.Eye + m.Look * 9;
+            float rl = m.reload > 0 && m.gun != null ? 1 - m.reload / Mathf.Max(.1f, m.gun.reload * 1.15f) : m.me && g.Weapon.Reloading ? g.Weapon.ReloadK : -1; var p = new FightPose { speed = sp, dir = dir, low = 1 - m.stand, pitch = m.pitch, reload = rl, air = m.air, sprint = m.sprint && sp > 3, slide = m.slide > 0, lying = m.lying, dead = !m.alive, gunUp = !m.sprint || m.ads, aim = look, fall = m.gun != null && dead && m.id % 3 == 0 ? 1 : 0 };
+            f.Fight(rest, p, Dist < 8); rest = 0;
+            // light of this place, a little behind (it changes softly)
+            lit -= dt; if (lit <= 0) { lit = .07f; var a = S.At(m.p + Vector3.up * (m.alive && !m.lying ? 1.1f : .5f)); groundY = S.W.Floor(m.p + Vector3.up * .1f, .5f, .14f, out _); var d = a.dir; if (d.y < .3f) { d.y = .3f; d = d.normalized; } foreach (var x in mats) { x.SetVector(AX, a.ax); x.SetVector(BX, a.bx); x.SetVector(AY, a.ay); x.SetVector(BY, a.by); x.SetVector(AZ, a.az); x.SetVector(BZ, a.bz); x.SetVector(Lamp, d); x.SetColor(LampC, a.key); x.SetVector(Ground, new Vector4(groundY, Mathf.Clamp01(a.key.maxColorComponent / (a.sum + .02f)) * .62f, 0, 0)); } }
+            bool gold = m.alive && (m.gold || m.keys > 0); var rc = m.safe > 0 && m.alive ? new Color(.8f, .9f, 1, .8f) : gold ? new Color(1, .62f, .10f, .95f) : rim; foreach (var x in mats) if (x != gunM) { x.SetColor(Hurt_, new Color(1, .35f, .25f, hurt * .7f)); x.SetColor(Rim_, rc); x.SetFloat(Fade_, fadeIn); }
+            blob.position = new Vector3(at.x, groundY + .014f, at.z); blob.localScale = Vector3.one * (m.lying || !m.alive ? 1.6f : 1.05f) * Mathf.Clamp01(1.2f - (at.y - groundY) * .6f);
+            if (halo.gameObject.activeSelf != gold) halo.gameObject.SetActive(gold); if (gold) { halo.position = at + Vector3.up * (.35f + m.Tall * .5f); halo.rotation = cam.transform.rotation; float k = m.gold ? 2.6f : 1.5f; halo.localScale = Vector3.one * k; haloM.SetColor("_TintColor", TT.Lamp(SdStreet.Golden, m.gold ? .5f : .26f)); }
+            bool fl = flashT > 0; if (flash.gameObject.activeSelf != fl) flash.gameObject.SetActive(fl); if (fl) { flash.position = f.MuzzleAt; flash.rotation = cam.transform.rotation * Quaternion.Euler(0, 0, every * 77); flashM.SetColor("_TintColor", new Color(.5f, .4f, .25f, .5f)); }
+        }
+    }
+}

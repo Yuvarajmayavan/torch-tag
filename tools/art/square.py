@@ -79,7 +79,7 @@ TA=os.environ.get('TAMIL','/tmp/ft3/x/usr/share/fonts/truetype/noto/NotoSansTami
 for x in(-78,-56,56,78): disc(X+x,dt-26,7,cream)
 c.restore(); arc(X,Y,252,0,360,6,cream)
 # the name across the bottom, on a torn band
-F=R+'Fonts/ChakraPetch-Bold.ttf'; band=[(66,798),(958,772),(986,842),(944,905),(84,928),(38,862)]; poly(band,night); c.save(); c.translate(0,0); poly(band,red); c.restore(); poly([(80,811),(948,786),(970,842),(934,892),(94,914),(56,862)],(.10,.02,.06)); poly(band,cream,7); c.save(); c.translate(512,850); c.rotate(math.radians(-1.6)); text('ROOM WARS',F,112,cream,0,1,sx=1.02); c.restore()
+F=R+'Fonts/ChakraPetch-Bold.ttf'; band=[(66,798),(958,772),(986,842),(944,905),(84,928),(38,862)]; poly(band,night); c.save(); c.translate(0,0); poly(band,red); c.restore(); poly([(80,811),(948,786),(970,842),(934,892),(94,914),(56,862)],(.10,.02,.06)); poly(band,cream,7); c.save(); c.translate(512,850); c.rotate(math.radians(-1.6)); text('WARDOOR',F,122,cream,0,1,sx=1.10); c.restore()
 # four corners, none like another
 for p in([(0,0),(214,0),(214,86),(196,150),(150,196),(86,214),(0,214)],[(804,0),(S,0),(S,270),(912,270),(912,196),(804,196)],[(800,906),(S,906),(S,S),(800,S)],[(0,936),(340,936),(340,S),(0,S)]): poly(p,night)
 def tick(x,y,w,h,k): col(k); c.rectangle(x,y,w,h); c.fill()

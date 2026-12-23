@@ -549,9 +549,12 @@ namespace TorchTag
             return es != null && es.IsPointerOverGameObject(finger);
         }
 
+        // SEVEN DOORS has its own buttons, its own world for bullets, and legs: running lowers the gun
+        public bool Direct, wantFire, wantAim; public System.Func<Ray, WeaponStats, Vector3, bool, int> Arena; public float RunK, StepK, FallK; public Vector3 LastMuzzle { get; private set; }
         // read half-screen touches: left half held = aim, right half held = fire
         void ReadInput(out bool fire, out bool aim)
         {
+            if (Direct) { fire = wantFire; aim = wantAim; return; }
             fire = buttonFire; aim = buttonAim;
             for (int i = 0; i < Input.touchCount; i++)
             {
@@ -709,6 +712,7 @@ namespace TorchTag
         // returns 0 miss, 1 body, 2 weak spot, 3 kill
         int Hit(Ray ray, WeaponStats s, Vector3 muzzleW, bool tracer)
         {
+            if (Arena != null) return Arena(ray, s, muzzleW, tracer);
             // gates and drinks have a body of their own, nothing else has
             const int mask = ~(1 << ViewLayer); bool got = Physics.Raycast(ray, out var hit, 90, mask, QueryTriggerInteraction.Ignore);
             // other players: tested against where they were in the picture you aimed at (Mp), unless a robot is in front
@@ -827,8 +831,8 @@ namespace TorchTag
             sway = Vector2.ClampMagnitude(sway, 6);
 
             // movement bob (from camera motion)
-            bob += dt * (g.CamSpeed > .25f ? 9 : 2);
-            float bobAmt = Mathf.Clamp01(g.CamSpeed) * .006f * (1 - Aim);
+            bob += dt * (g.CamSpeed > .25f ? 9 : 2); if (Direct) bob = StepK * Mathf.PI;
+            float bobAmt = Mathf.Clamp01(g.CamSpeed) * .006f * (1 - Aim); if (Direct) bobAmt = Mathf.Clamp01(g.CamSpeed / 5) * Mathf.Lerp(.011f, .024f, RunK) * (1 - Aim * .9f);
 
             // the reload: the gun comes up and turns its left side to you while the hands work
             float rr = ReloadR, up = 0; ReloadBeats(gun);
@@ -891,6 +895,7 @@ namespace TorchTag
             gun.holder.localPosition = basePos + new Vector3(sway.x * .0035f, sway.y * .0035f, 0);
             climb = Mathf.MoveTowards(climb, 0, dt * (Firing ? 3 : 14));
             gun.holder.localRotation = Quaternion.Euler(kickRot.x * .4f - climb + re.x * up - jo * 2.2f + sw * 40 - ik * 8 + iw * 3, kickRot.y * .4f + sway.x * .6f + re.y * up + ik * 42, kickRot.z * .4f + re.z * up + jo * .8f + sway.x * 1.4f - ik * 30 + iw * 4);
+            if (Direct) { float rk = RunK * (1 - Aim) * (1 - up) * (1 - sw); gun.holder.localPosition += new Vector3(-.045f, -.05f, -.03f) * rk + new Vector3(0, -.03f * FallK, 0); gun.holder.localRotation *= Quaternion.Euler(14 * rk + 5 * FallK, -34 * rk, 12 * rk); }
             gun.pivot.localPosition = Vector3.zero;
 
             // muzzle flash

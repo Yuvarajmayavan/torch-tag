@@ -24,14 +24,17 @@ namespace TorchTag
         static string Str(BinaryReader r) { int n = r.ReadByte(); return System.Text.Encoding.UTF8.GetString(r.ReadBytes(n)); }
         public static void Forget(string keep = null) { var gone = new List<string>(); foreach (var k in cache.Keys) if (k != keep) gone.Add(k); foreach (var k in gone) { var d = cache[k]; cache.Remove(k); if (d.mesh) { if (Application.isPlaying) UnityEngine.Object.Destroy(d.mesh); else UnityEngine.Object.DestroyImmediate(d.mesh); } } }
 
-        public static FighterData Get(string id)
+        // only the ones without a face for close-ups (SEVEN DOORS); the home screen keeps its own
+        public static void ForgetPlain() { var gone = new List<string>(); foreach (var k in cache.Keys) if (k.EndsWith("*")) gone.Add(k); foreach (var k in gone) { if (cache[k].mesh) UnityEngine.Object.Destroy(cache[k].mesh); cache.Remove(k); } }
+
+        public static FighterData Get(string id, bool plain = false)
         {
-            if (cache.TryGetValue(id, out var d) && d.mesh) return d;
+            string key = plain ? id + "*" : id; if (cache.TryGetValue(key, out var d) && d.mesh) return d;
             var ta = Resources.Load<TextAsset>("Fighters/ft_" + id); if (!ta) { Debug.LogError("Room Wars: no fighter " + id); return null; }
-            d = new FighterData { id = id }; d.Read(ta.bytes); Resources.UnloadAsset(ta); cache[id] = d; return d;
+            d = new FighterData { id = id }; d.Read(ta.bytes, plain); Resources.UnloadAsset(ta); cache[key] = d; return d;
         }
 
-        void Read(byte[] raw)
+        void Read(byte[] raw, bool plain)
         {
             using (var r = new BinaryReader(new MemoryStream(raw)))
             {
@@ -52,7 +55,7 @@ namespace TorchTag
                 }
                 mesh = new Mesh { name = "fighter-" + id }; if (n > 65000) mesh.indexFormat = IndexFormat.UInt32; mesh.vertices = verts; mesh.normals = nor; mesh.uv = uv; mesh.boneWeights = bw; mesh.bindposes = bind;
                 int ns = r.ReadByte(); part = new string[ns]; mesh.subMeshCount = ns; for (int k = 0; k < ns; k++) { part[k] = Str(r); int c = r.ReadInt32(); var t = new int[c]; for (int i = 0; i < c; i++) t[i] = r.ReadUInt16(); mesh.SetTriangles(t, k, false); }
-                int nsh = r.ReadByte(); var dv = new Vector3[n];
+                int nsh = plain ? 0 : r.ReadByte(); var dv = new Vector3[n];
                 for (int k = 0; k < nsh; k++)
                 {
                     string nm = Str(r); int c = r.ReadInt32(); Array.Clear(dv, 0, n); for (int i = 0; i < c; i++) { int v = r.ReadUInt16(); dv[v] = new Vector3(r.ReadInt16() / 2e5f, r.ReadInt16() / 2e5f, r.ReadInt16() / 2e5f); }
@@ -75,7 +78,7 @@ namespace TorchTag
         {
             if (all == null)
             {
-                all = new Dictionary<string, Move>(); var ta = Resources.Load<TextAsset>("Fighters/ft_moves"); if (!ta) return null;
+                all = new Dictionary<string, Move>(); foreach (var file in new[] { "Fighters/ft_moves", "Fighters/sd_moves" }) { var ta = Resources.Load<TextAsset>(file); if (!ta) continue;
                 using (var r = new BinaryReader(new MemoryStream(ta.bytes)))
                 {
                     int L = r.ReadByte(); r.ReadBytes(L); int c = r.ReadByte();
@@ -87,7 +90,7 @@ namespace TorchTag
                         all[m.name] = m;
                     }
                 }
-                Resources.UnloadAsset(ta);
+                Resources.UnloadAsset(ta); }
             }
             return all.TryGetValue(n, out var mv) ? mv : null;
         }
@@ -98,6 +101,8 @@ namespace TorchTag
             float len = Length, blend = loop ? Mathf.Min(.5f, len * .25f) : 0; float span = Mathf.Max(.01f, len - blend); if (loop) t %= span; else t = Mathf.Min(t, len);
             One(t, q, out h, null, 0); if (loop && t < blend) { One(span + t, tmp, out var h2, null, 0); float k = 1 - t / blend; k = k * k * (3 - 2 * k); for (int i = 0; i < nb; i++) q[i] = Quaternion.Slerp(q[i], tmp[i], k); h = Vector3.Lerp(h, h2, k); }
         }
+        // a loop made without a seam (the fight moves): u is the part of the round, 0..1, forwards or backwards
+        public void Round(float u, Quaternion[] q, out Vector3 h) { u -= Mathf.Floor(u); One(u * Length, q, out h, null, 0); }
         static readonly Quaternion[] tmp = new Quaternion[64];
         void One(float t, Quaternion[] q, out Vector3 h, Quaternion[] unused, float u)
         {

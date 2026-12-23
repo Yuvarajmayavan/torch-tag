@@ -50,11 +50,11 @@ namespace TorchTag
                 var fit = pi.gameObject.AddComponent<AspectRatioFitter>(); fit.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent; fit.aspectRatio = 2.4f; pi.color = new Color(.62f, .58f, .62f);
             }
             Img(loading.transform, "shade", TT.SVignette, new Color(0, 0, 0, .5f), Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            var logoTex = Resources.Load<Texture2D>("rw_logo");
+            var logoTex = Resources.Load<Texture2D>("rw_logo2");
             if (logoTex)
             {
-                Img(loading.transform, "glow", TT.SGlow, new Color(1f, .5f, .15f, .22f), c, c, new Vector2(0, 60), new Vector2(1300, 520));
-                Img(loading.transform, "logo", TT.Spr(logoTex), Color.white, c, c, new Vector2(0, 60), new Vector2(900, 228)).preserveAspect = true;
+                Img(loading.transform, "glow", TT.SGlow, new Color(1f, .5f, .15f, .22f), c, c, new Vector2(0, 70), new Vector2(1400, 760));
+                Img(loading.transform, "logo", TT.Spr(logoTex), Color.white, c, c, new Vector2(0, 78), new Vector2(900, 560)).preserveAspect = true;
             }
             Img(loading.transform, "barbg", TT.SWhite, new Color(1, 1, 1, .1f), new Vector2(.5f, 0), new Vector2(.5f, 0), new Vector2(0, 150), new Vector2(620, 4));
             loadFill = Img(loading.transform, "bar", TT.SWhite, new Color(1f, .6f, .22f), new Vector2(.5f, 0), new Vector2(.5f, 0), new Vector2(0, 150), new Vector2(620, 4));

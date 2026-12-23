@@ -1,0 +1,2 @@
+using System; using System.IO; using UnityEngine; using TorchTag;
+static class WayT { static void Main(string[] a){ var w=SdWorld.Read(File.ReadAllBytes(a[0])); w.Map(); var way=new System.Collections.Generic.List<Vector3>(); float F(int i)=>float.Parse(a[i],System.Globalization.CultureInfo.InvariantCulture); var l=w.Path(new Vector3(F(1),F(2),F(3)),new Vector3(F(4),F(5),F(6)),way); Console.Write(l+": "); foreach(var p in way) Console.Write($"({p.x:0.0},{p.y:0.0},{p.z:0.0}) "); Console.WriteLine(); } }

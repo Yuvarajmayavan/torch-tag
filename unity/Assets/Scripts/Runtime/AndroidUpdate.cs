@@ -1,7 +1,7 @@
 // In-app APK update (Android): the new version downloads inside the game with Android's own download service
 // (shows progress, survives the screen turning off), then Android's installer opens straight away.
 // Android always asks the player to tap INSTALL for an app that isn't from the Play Store; the first time it also
-// asks to allow installs from Room Wars. Anything that fails falls back to the browser download.
+// asks to allow installs from WARDOOR. Anything that fails falls back to the browser download.
 using System;
 using UnityEngine;
 
@@ -33,7 +33,7 @@ namespace TorchTag
                     using (var uri = new AndroidJavaClass("android.net.Uri").CallStatic<AndroidJavaObject>("parse", url))
                     using (var rq = new AndroidJavaObject("android.app.DownloadManager$Request", uri))
                     {
-                        rq.Call<AndroidJavaObject>("setTitle", "Room Wars " + version);
+                        rq.Call<AndroidJavaObject>("setTitle", "WARDOOR " + version);
                         rq.Call<AndroidJavaObject>("setDescription", "Downloading the new version");
                         rq.Call<AndroidJavaObject>("setMimeType", "application/vnd.android.package-archive");
                         rq.Call<AndroidJavaObject>("setNotificationVisibility", 0);         // visible while running
@@ -81,7 +81,7 @@ namespace TorchTag
             catch (Exception e) { Debug.Log("Room Wars: download check failed: " + e.Message); return State.Failed; }
         }
 
-        // Android 8+: Room Wars needs the "install unknown apps" switch once
+        // Android 8+: the game needs the "install unknown apps" switch once
         public static bool CanInstall()
         {
             if (Application.platform != RuntimePlatform.Android) return false;

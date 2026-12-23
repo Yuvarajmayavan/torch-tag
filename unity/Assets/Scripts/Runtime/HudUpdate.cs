@@ -1,4 +1,4 @@
-// In-app update check: on start the app asks GitHub for the newest Room Wars APK. If it is newer than this one,
+// In-app update check: on start the app asks GitHub for the newest APK. If it is newer than this one,
 // the home screen shows an UPDATE button; tapping it downloads the new APK inside the game (AndroidUpdate), and
 // Android's installer updates the app over the old one (same signing key), keeping the player's progress.
 using System;
@@ -115,7 +115,7 @@ namespace TorchTag
         {
             if (!AndroidUpdate.CanInstall())
             {
-                // first time only: Android needs "Allow from this source" switched on for Room Wars
+                // first time only: Android needs "Allow from this source" switched on for the game
                 waitPermission = true;
                 Message("ONE-TIME STEP\n\nAndroid will open a settings page.\nTurn on  ALLOW FROM THIS SOURCE,  then press back.\nThe update installs right after.");
                 AndroidUpdate.OpenInstallPermission();
@@ -128,7 +128,7 @@ namespace TorchTag
             if (!on || !waitPermission) return;
             waitPermission = false;
             if (AndroidUpdate.CanInstall()) { msg.SetActive(false); if (!AndroidUpdate.Install()) BrowserUpdate(); }
-            else Message("Updates need  ALLOW FROM THIS SOURCE  turned on for Room Wars.\n\nTap the update button to try again.");
+            else Message("Updates need  ALLOW FROM THIS SOURCE  turned on for WARDOOR.\n\nTap the update button to try again.");
         }
     }
 }
