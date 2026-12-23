@@ -283,7 +283,7 @@ namespace TorchTag
                 if (m > 1e-4f) { lightCol = new Color(c.r / m, c.g / m, c.b / m); lightK = Mathf.Clamp(m * 1.2f, .45f, 1.6f); }
             }
             if (le.averageMainLightBrightness.HasValue) lightK = Mathf.Clamp(le.averageMainLightBrightness.Value * 2.2f, .45f, 1.6f);
-            if (le.ambientSphericalHarmonics.HasValue)
+            if (le.ambientSphericalHarmonics.HasValue && !Film.On)
             {
                 RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Skybox;
                 RenderSettings.ambientProbe = RoomShade.Night > 0 ? le.ambientSphericalHarmonics.Value * (1 - .60f * RoomShade.Night) : le.ambientSphericalHarmonics.Value;
@@ -329,7 +329,7 @@ namespace TorchTag
                 }
             }
             ambK = Mathf.Lerp(ambK, lightK, dt * 2); if (Fx.I) Fx.I.RoomLight(ambK);
-            if (!hdr)
+            if (!hdr && !Film.On)          // (a film has its own light)
             {
                 float dark = 1 - .60f * RoomShade.Night; RenderSettings.ambientIntensity = .9f * ambK * dark; RenderSettings.ambientLight = new Color(.55f, .58f, .62f) * (ambK * dark);
             }
