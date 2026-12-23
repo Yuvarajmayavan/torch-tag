@@ -8,7 +8,9 @@ namespace TorchTag
     public class Fireworks : MonoBehaviour
     {
         // how far out of focus the place is: the sparks turn into soft discs
-        public float Blur; Material sparkM; ParticleSystemRenderer sparks; bool masked;
+        public float Blur; public Vector2[] Gaps; int gap;          // the open pieces of sky between the palms: most rockets burst there
+        public static readonly Vector2[] Garage = { new Vector2(5.1f, 6.9f), new Vector2(-6.3f, 6.7f), new Vector2(3.6f, 5.4f), new Vector2(6.6f, 7.6f) };
+        Material sparkM; ParticleSystemRenderer sparks; bool masked;
         // the picture this sky belongs to: the fireworks show only through its sky (its camera: eye, look, a lens of 37 degrees)
         public void Behind(string set, Vector3 at, Vector3 look)
         {
@@ -29,7 +31,7 @@ namespace TorchTag
         void Say(string s, float v, float after) { if (loud) later.Add(new Boom { s = s, v = v * Volume, t = after }); }
         public void Tick(float dt)
         {
-            if (!ps) return; if (masked) { var w = transform.parent.worldToLocalMatrix; sparkM.SetMatrix("_ToRig", w); flashM.SetMatrix("_ToRig", w); float bl = Mathf.Clamp01(Blur * 1.5f); var how = bl > .15f ? ParticleSystemRenderMode.Billboard : ParticleSystemRenderMode.Stretch; if (sparks.renderMode != how) sparks.renderMode = how; sparks.minParticleSize = .019f * bl; sparkM.SetColor("_TintColor", new Color(.5f, .5f, .5f, Mathf.Lerp(.62f, .15f, bl))); }          // sharp threads, or soft discs when the lens looks at a face if (On) { next -= dt; if (next <= 0) { next = Random.Range(.35f, 1.5f) * Every; var to = mid + new Vector3(Random.Range(-.5f, .5f) * size.x, Random.Range(-.5f, .5f) * size.y, Random.Range(-.5f, .5f) * size.z); float f = Random.Range(.85f, 1.25f); var a = new Vector3(to.x + Random.Range(-2f, 2f), 0, to.z); int c = Random.Range(0, Paint.Length); up.Add(new Rocket { p = a, v = (to - a) / f, fuse = f, c = Paint[c], c2 = Paint[(c + Random.Range(0, 4)) % Paint.Length], kind = Random.Range(0, 4) }); Say("rocket", Random.Range(.10f, .22f), .1f); } }
+            if (!ps) return; if (masked) { var w = transform.parent.worldToLocalMatrix; sparkM.SetMatrix("_ToRig", w); flashM.SetMatrix("_ToRig", w); float bl = Mathf.Clamp01(Blur * 1.5f); var how = bl > .15f ? ParticleSystemRenderMode.Billboard : ParticleSystemRenderMode.Stretch; if (sparks.renderMode != how) sparks.renderMode = how; sparks.minParticleSize = .019f * bl; sparkM.SetColor("_TintColor", new Color(.5f, .5f, .5f, Mathf.Lerp(.62f, .15f, bl))); }          // sharp threads, or soft discs when the lens looks at a face if (On) { next -= dt; if (next <= 0) { next = Random.Range(.35f, 1.5f) * Every; var to = mid + new Vector3(Random.Range(-.5f, .5f) * size.x, Random.Range(-.5f, .5f) * size.y, Random.Range(-.5f, .5f) * size.z); if (Gaps != null && Random.value < .72f) { var w = Gaps[gap++ % Gaps.Length]; to.x = w.x + Random.Range(-1.5f, 1.5f); to.y = w.y + Random.Range(-.8f, .8f); } float f = Random.Range(.85f, 1.25f); var a = new Vector3(to.x + Random.Range(-2f, 2f), 0, to.z); int c = Random.Range(0, Paint.Length); up.Add(new Rocket { p = a, v = (to - a) / f, fuse = f, c = Paint[c], c2 = Paint[(c + Random.Range(0, 4)) % Paint.Length], kind = Random.Range(0, 4) }); Say("rocket", Random.Range(.10f, .22f), .1f); } }
             for (int i = up.Count - 1; i >= 0; i--)
             {
                 var r = up[i]; r.fuse -= dt; float k = Mathf.Clamp01(r.fuse); r.p += r.v * dt * (.55f + .9f * k); emit += dt * 70; while (emit > 1) { emit--; ps.Emit(new ParticleSystem.EmitParams { position = r.p + Random.insideUnitSphere * .06f, velocity = -r.v * .06f + Random.insideUnitSphere * .5f, startColor = new Color(1, .72f, .38f, .8f), startSize = .13f * scale * Fat * Random.Range(.6f, 1.2f), startLifetime = Random.Range(.25f, .6f) }, 1); }
