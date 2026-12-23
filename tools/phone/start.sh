@@ -14,8 +14,16 @@ $A shell svc power stayon true; $A shell input keyevent 82; sleep 20; $A shell i
 # SEVEN DOORS with real hands: the app says what is to be done ("HAND ..."). The screen lies on its side: 1520 wide, 720 high.
 # The turn sensor and gravity are set in the pretended phone (it is held with its long side level: gravity along x)
 hands() {
+  # Android's own question: its button is looked for on the screen; not found: back, which means no
+  allow() {
+    for k in 1 2 3 4 5; do
+      timeout 60 adb shell uiautomator dump /sdcard/u.xml < /dev/null; B=$(timeout 20 adb shell cat /sdcard/u.xml < /dev/null | tr '>' '\n' | grep "permission_allow_foreground_only_button\|permission_allow_button" | grep -o 'bounds="[^"]*"' | head -1 | grep -o '[0-9][0-9]*' | tr '\n' ' '); set -- $B
+      [ -n "$4" ] && { i tap $((($1+$3)/2)) $((($2+$4)/2)); return; }; sleep 2
+    done; i keyevent 4
+  }
   i() { timeout 60 adb shell input "$@" < /dev/null; }; s() { timeout 20 adb emu sensor set "$@" < /dev/null; }
   timeout 1800 adb logcat -s Unity:V | grep -a --line-buffered "check: HAND" | while read -r l; do case "$l" in
+    *"HAND listen"*) i tap 933 479; sleep 3; allow ;;
     *"HAND fight"*) s acceleration 9.81:0:0; i swipe 220 500 220 370 5000; i swipe 850 330 1150 330 900; i tap 1427 327; i swipe 1300 500 1300 498 2500; i tap 1427 327; i swipe 1150 300 800 340 900; i tap 1447 460; i swipe 220 500 260 380 5000; i tap 1420 587; i swipe 1300 500 1300 498 1500; i swipe 220 500 200 370 4000 ;;
     *"HAND turn"*) s acceleration 9.81:0:0; s gyroscope -1:0:0 ;;
     *"HAND tilt"*) s gyroscope 0:-1:0 ;;
@@ -31,7 +39,8 @@ hands() {
     *"HAND new fire"*) i swipe 1100 300 1100 302 4000 ;;
   esac; done
 }
-timeout 60 adb shell pm grant "$PKG" android.permission.RECORD_AUDIO
+# (the microphone is not allowed yet, as on a new phone: the game has to ask for it)
+timeout 60 adb shell pm revoke "$PKG" android.permission.RECORD_AUDIO
 $A shell am start -n "$PKG/com.unity3d.player.UnityPlayerActivity" -e rw check
 hands > /dev/null 2>&1 &
 T0=$(date +%s); n=0; end=""
