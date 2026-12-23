@@ -130,12 +130,14 @@ namespace TorchTag
             }
             for (int i = 0; i < 60 && !end; i++) { if (Film.I) Film.I.CheckRun(1.1f); yield return null; } Say("film " + tag + ": " + n + " shots, " + Film.CheckTime.ToString("0") + " s, " + (end ? "home is " + g.CheckState : "DID NOT END")); if (!end) ok = false; yield return Wait(3);
         }
+        // (the home screen runs on real time)
+        IEnumerator Seconds(float s) { float t = Time.realtimeSinceStartup; while (Time.realtimeSinceStartup - t < s) yield return null; }
         IEnumerator Films(string part)
         {
             Story.CheckAll(); bool all = part == "films"; void Pick(int major, int whose) { PlayerPrefs.SetInt("rw-ch-major", major); PlayerPrefs.SetInt("rw-ch-whose", whose); }
             if (all || part == "films1") { yield return OneFilm("opening", "opening", true); yield return OneFilm("interval", "interval", true); }
             if (all || part == "films2") { yield return OneFilm("wait", "wait", true); Pick(1, 1); yield return OneFilm("punish", "punish", true); Pick(2, 2); yield return OneFilm("forgive", "forgive", true); }
-            if (all || part == "films3") { Stage.Hour = 12; g.ToMenu(); g.Stage.Show(false); g.Stage.Show(true); yield return Wait(90); Shot("play_menu_day"); Stage.Hour = 21; g.Stage.Show(false); g.Stage.Show(true); yield return Wait(160); Shot("play_menu2"); yield return Wait(14); Shot("play_menu3"); yield return Wait(22); Shot("play_menu4"); yield return Wait(22); Shot("play_menu5"); g.Hud.Show("story"); yield return Wait(12); Shot("play_story2"); g.Hud.Show("hero"); yield return Wait(20); Shot("play_hero2"); g.ToMenu(); yield return Wait(3); Pick(1, 1); yield return OneFilm("last", "last1", true); Pick(2, 2); yield return OneFilm("last", "last2", true); }
+            if (all || part == "films3") { Stage.Hour = 12; g.ToMenu(); g.Stage.Show(false); g.Stage.Show(true); yield return Wait(90); Shot("play_menu_day"); Stage.Hour = 21; g.Stage.Show(false); g.Stage.Show(true); yield return Seconds(5); for (int i = 2; i < 8; i++) { Shot("play_menu" + i); yield return Seconds(.4f); } g.Hud.Show("story"); yield return Wait(12); Shot("play_story2"); g.Hud.Show("hero"); yield return Wait(20); Shot("play_hero2"); g.ToMenu(); yield return Wait(3); Pick(1, 1); yield return OneFilm("last", "last1", true); Pick(2, 2); yield return OneFilm("last", "last2", true); }
         }
         IEnumerator Opening() { yield return OneFilm("opening", "opening", false); Shot("intro_arrive"); }
         // missions of the story without drawing the pictures between the interesting moments
