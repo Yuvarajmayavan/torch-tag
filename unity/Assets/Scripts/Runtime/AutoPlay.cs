@@ -302,7 +302,10 @@ namespace TorchTag
             if (M.phase != SdPhase.Over) { M.Finish(0); } yield return Wait(40); See("sd_won"); yield return Wait(170); See("sd_results");
             // buttons, pause and the control editor, played by hand
             SevenDoors.Demo = false; g.Again(); n = 0; while (g.Doors && !g.Doors.Live && n++ < 4000) yield return null; while (g.Doors && g.Doors.M.phase == SdPhase.Ready) yield return null; if (g.Doors) { var q = g.Doors; yield return Wait(20); q.CheckWalk(new Vector2(0, 1), 60); yield return Wait(70); See("sd_hand"); q.Pause(true); yield return Wait(3); See("sd_pause"); g.Hud.CheckEdit(1); yield return Wait(3); See("sd_edit1"); g.Hud.CheckEdit(2); yield return Wait(3); See("sd_edit2"); g.Hud.EditDone(); q.Pause(false); yield return Wait(5); Say("again: " + g.CheckState + ", walked " + q.Walked.ToString("0.0") + " m"); }
-            Waste(); g.ToMenu(); if (room) room.SetActive(true); yield return Wait(40); Shot("sd_home"); Say("home again: " + g.CheckState + ", camera " + g.cam.clearFlags + ", street " + (SdStreet.I ? "STILL THERE" : "gone"));
+            // match after match: nothing may be left behind
+            string Things() { int N<T>() where T : UnityEngine.Object => Resources.FindObjectsOfTypeAll<T>().Length; return N<Mesh>() + " shapes, " + N<Material>() + " materials, " + N<Texture>() + " pictures, " + N<GameObject>() + " things, " + N<AudioSource>() + " speakers, " + UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() / 1048576 + " MB"; }
+            for (int k = 0; k < 5; k++) { g.Again(); n = 0; while (g.Doors && !g.Doors.Live && n++ < 4000) yield return null; yield return Wait(30); if (k % 2 == 1) { g.Doors.M.Finish(k % 4 == 1 ? 0 : 1); yield return Wait(150); } Resources.UnloadUnusedAssets(); GC.Collect(); yield return Wait(4); Say("match " + (k + 3) + ": " + Things()); }
+            Waste(); g.ToMenu(); if (room) room.SetActive(true); yield return Wait(40); Shot("sd_home"); Resources.UnloadUnusedAssets(); GC.Collect(); yield return Wait(4); Say("at home: " + Things()); Say("home again: " + g.CheckState + ", camera " + g.cam.clearFlags + ", street " + (SdStreet.I ? "STILL THERE" : "gone"));
         }
         IEnumerator Scan()
         {
