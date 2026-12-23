@@ -73,7 +73,9 @@ namespace TorchTag
         // the host's phone pose (host space) as last received, for lining up
         Vector3 hostCamPos; Quaternion hostCamRot = Quaternion.identity; float hostPoseAt = -9, hostMove;
         ARTrackedImageManager images;
-        readonly List<Vector3> sampleT = new List<Vector3>(); Vector2 yawSum; int samples;
+        readonly LineUp line = new LineUp(); Vector3 crestOff = new Vector3(.093f, -.017f, -.008f);     // from the host's back camera to the crest on its screen
+        // the crest as this phone sees it, for the picture on the screen
+        public const float SquareSize = .06f; public Pose MarkPose { get; private set; } public float MarkAt { get; private set; } = -9; public bool MarkSeen => Time.unscaledTime - MarkAt < .35f && MarkAt > 0; public float AlignedAt { get; private set; } public bool Settled => Aligned && (role != Role.Client || Time.unscaledTime - AlignedAt > 1.7f); float scanT; int scanSent;
         Material ringMat;
         public static readonly Color Blue = new Color(.3f, .72f, 1f), RedT = new Color(1f, .32f, .3f);
 
@@ -180,7 +182,7 @@ namespace TorchTag
             Leave();
             disc = keepDisc;
             AndroidNet.Acquire();
-            role = Role.Client; phase = Phase.Lobby; myId = 255; Aligned = false; AlignProgress = 0; samples = 0; yawSum = Vector2.zero; sampleT.Clear();
+            role = Role.Client; phase = Phase.Lobby; myId = 255; Aligned = false; AlignProgress = 0; line.Clear(); MarkAt = -9; scanSent = -1;
             players.Clear(); helloSent = false;
             client = new LanClient(); client.Connect(ip, port);
             Status = "Connecting...";
@@ -246,6 +248,9 @@ namespace TorchTag
         void Update()
         {
             if (role == Role.None) return;
+#if UNITY_EDITOR
+            if (checking) return;
+#endif
             float dt = Time.unscaledDeltaTime;
             if (role == Role.Host) HostNet(); else ClientNet();
             if (role == Role.None) return;
@@ -265,6 +270,7 @@ namespace TorchTag
 
             if (g.floor.Ready && g.floor.Scanning && !g.floor.Fallback) g.floor.EndScan();
             if (phase == Phase.Lobby && role == Role.Client && !Aligned && images && !images.enabled && myId != 255) { images.enabled = true; }
+            if (phase == Phase.Lobby && role == Role.Client && !Aligned && myId != 255 && client != null) { scanT -= dt; int v = MarkSeen ? 1 + Mathf.RoundToInt(AlignProgress * 254) : 0; if (v != scanSent && scanT <= 0) { scanT = .12f; scanSent = v; client.Send(Wire.Make(Msg.Scan, w => w.Write((byte)v))); } }
 
             if (phase == Phase.Countdown)
             {
@@ -380,7 +386,12 @@ namespace TorchTag
                     case Msg.Aligned:
                         {
                             if (!connToId.TryGetValue(pk.from, out from)) break;
-                            Player p; if (players.TryGetValue(from, out p)) { p.aligned = r.ReadBoolean(); Broadcast(RosterMsg()); }
+                            Player p; if (players.TryGetValue(from, out p)) { p.aligned = r.ReadBoolean(); p.scan = 0; if (p.aligned && Sfx.I) { Sfx.I.Play("lockon", .9f); TT.Vibrate(40); } Broadcast(RosterMsg()); }
+                            break;
+                        }
+                    case Msg.Scan:
+                        {
+                            if (!connToId.TryGetValue(pk.from, out from)) break; Player p; if (players.TryGetValue(from, out p)) { float was = p.scan; p.scan = r.ReadByte() / 255f; if (was <= 0 && p.scan > 0 && Sfx.I) Sfx.I.Play("lockon", .35f); }
                             break;
                         }
                     case Msg.Bye:
@@ -467,7 +478,7 @@ namespace TorchTag
         {
             return Wire.Make(Msg.Roster, w =>
             {
-                w.Write(mode); w.Write((byte)phase); w.Write(TimeLeft);
+                w.Write(mode); w.Write((byte)phase); w.Write(TimeLeft); var o = g.Hud.CrestOnPhone(); w.Write((short)(o.x * 10000)); w.Write((short)(o.y * 10000));
                 w.Write((byte)players.Count);
                 foreach (var p in players.Values) { w.Write(p.id); w.Write(p.name); w.Write(p.team); w.Write(p.kills); w.Write(p.deaths); w.Write(p.hp); w.Write(p.alive); w.Write(p.aligned); PutLook(w, p); }
             });
@@ -530,7 +541,7 @@ namespace TorchTag
 
         void ReadRoster(BinaryReader r)
         {
-            mode = r.ReadByte(); r.ReadByte(); TimeLeft = r.ReadSingle();
+            mode = r.ReadByte(); r.ReadByte(); TimeLeft = r.ReadSingle(); crestOff = new Vector3(r.ReadInt16() / 10000f, r.ReadInt16() / 10000f, -.008f);
             int n = r.ReadByte();
             var seen = new HashSet<byte>();
             for (int i = 0; i < n; i++)
@@ -789,6 +800,10 @@ namespace TorchTag
         }
 #if UNITY_EDITOR
         // for the build's own check: friends who are not really there, and an end
+        // the scan screens without a second phone: a friend who looks for the crest, holds it, is in
+        bool checking; public void CheckScan(Pose? p, float k, bool done) { if (!checking || done && !Aligned) AlignedAt = Time.unscaledTime; checking = true; role = Role.Client; phase = Phase.Lobby; Aligned = done; AlignProgress = k; if (p is Pose q) { MarkPose = q; MarkAt = Time.unscaledTime; } else MarkAt = -9; }
+        public void CheckScanEnd() { checking = false; role = Role.Host; Aligned = true; Status = ""; }
+        public void CheckScanner(float k) { foreach (var p in players.Values) if (p.id > 100) { p.aligned = k < 0 || p.id != 101; p.scan = p.id == 101 ? Mathf.Max(0, k) : 0; } }
         public void CheckFriends(int n, FacePic face) { string[] nm = { "ARUN", "PRIYA", "SURIYA", "KARTHIK" }, gun = { "smg", "spectre", "sniper", "lmg" }; for (int i = 1; i <= n; i++) { players[(byte)(100 + i)] = new Player { id = (byte)(100 + i), name = nm[i - 1], team = (byte)(i % 2), hp = 100, alive = true, aligned = true, fighter = FighterData.Ids[i], gun = gun[i - 1], level = (byte)(3 * i), kills = (short)(9 - 2 * i), deaths = (short)i }; if (i == 1 && face != null) Faces[101] = face; } }
         public void CheckEnd(string winner) => OnEnd(winner);
         public void CheckAim(int netId) { foreach (var p in players.Values) if (p.id > 100) p.aim = netId; }
@@ -829,10 +844,12 @@ namespace TorchTag
         }
         void Sample(ARTrackedImage im)
         {
-            if (im.trackingState != TrackingState.Tracking) return;
-            if (Time.unscaledTime - hostPoseAt > .4f) { Status = "Waiting for the host's phone..."; return; }
+            if (im.trackingState != TrackingState.Tracking) return; var at = im.transform.position; MarkPose = new Pose(at, im.transform.rotation); MarkAt = Time.unscaledTime;
+            if (Time.unscaledTime - hostPoseAt > .4f) { Status = "Waiting for the host's phone"; return; }
             // host's phone moving (more than ~1.5 degrees or 1.5 cm between updates): its pose and the picture disagree
             if (hostMove > 1.5f) { Status = "Host: hold your phone still"; return; }
+            // from far away or from the side the crest is too small to measure well
+            var eye = g.cam.transform.position; if (Vector3.Distance(eye, at) > .85f) { Status = "Come closer to the host's phone"; return; } if (Vector3.Angle(im.transform.up, eye - at) > 62) { Status = "Look at it from the front"; return; }
             Vector3 hostP = hostCamPos; Quaternion hostR = hostCamRot; Remote hr;
             if (remotes.TryGetValue(0, out hr) && client.Clock.Ready && hr.track.Ahead(Shown) < .2f && hr.track.Sample(Shown, out var hp, out var hq, out _)) { hostP = hp; hostR = hq; }
             // the image's normal points out of the host's screen, i.e. opposite to where the host's camera looks
@@ -844,21 +861,11 @@ namespace TorchTag
                 nc = im.transform.forward; nc.y = 0; nh = hostR * Vector3.up; nh.y = 0;
                 if (nc.sqrMagnitude < .05f || nh.sqrMagnitude < .05f) return;
             }
-            float yaw = Vector3.SignedAngle(nc.normalized, nh.normalized, Vector3.up) * Mathf.Deg2Rad;
-            var q = Quaternion.Euler(0, yaw * Mathf.Rad2Deg, 0);
-            var t = hostP - q * im.transform.position;
-            yawSum += new Vector2(Mathf.Cos(yaw), Mathf.Sin(yaw)); sampleT.Add(t); samples++;
-            AlignProgress = Mathf.Clamp01(samples / 36f);
-            Status = "Hold still...";
-            if (samples >= 36)
+            // the host's phone says where its camera is. The crest is a hand's width beside it, on the other side of the phone
+            line.Add(hostP + hostR * crestOff, at, Vector3.SignedAngle(nc.normalized, nh.normalized, Vector3.up)); AlignProgress = line.Progress; Status = "";
+            if (line.Full)
             {
-                float y = Mathf.Atan2(yawSum.y, yawSum.x) * Mathf.Rad2Deg;
-                // middle of the translations, ignoring the outliers
-                sampleT.Sort((a, b) => a.sqrMagnitude.CompareTo(b.sqrMagnitude));
-                Vector3 sum = Vector3.zero; int k = 0;
-                for (int i = sampleT.Count / 4; i < sampleT.Count * 3 / 4; i++) { sum += sampleT[i]; k++; }
-                Q = Quaternion.Euler(0, y, 0); Qi = Quaternion.Inverse(Q); T = k > 0 ? sum / k : sampleT[0];
-                Aligned = true; AlignProgress = 1; Status = "";
+                line.Solve(out Q, out T); Qi = Quaternion.Inverse(Q); Aligned = true; AlignedAt = Time.unscaledTime; AlignProgress = 1;
                 foreach (var o in remotes.Values) o.align.Reset();
                 images.enabled = false;
                 client.Send(Wire.Make(Msg.Aligned, w => w.Write(true)));
@@ -868,7 +875,7 @@ namespace TorchTag
         public void Realign()
         {
             if (role != Role.Client) return;
-            Aligned = false; samples = 0; AlignProgress = 0; yawSum = Vector2.zero; sampleT.Clear();
+            Aligned = false; AlignProgress = 0; line.Clear(); MarkAt = -9; scanSent = -1;
             if (images) images.enabled = true;
             client.Send(Wire.Make(Msg.Aligned, w => w.Write(false)));
         }

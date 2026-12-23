@@ -135,7 +135,7 @@ namespace TorchTag
         // the lobby shows everybody on the stage too, but there the phone keeps looking around, so the lined-up places stay true.
         // A friend who still has to line up sees the camera instead
         AutoSmooth smooth;
-        bool OnStage => state != State.Film && AtHome || state == State.Over || (state == State.MpMenu && (Mp.phase == Mp.Phase.Over || Mp.role == Mp.Role.Host || Mp.Aligned));
+        bool OnStage => state != State.Film && AtHome || state == State.Over || (state == State.MpMenu && (Mp.phase == Mp.Phase.Over || Mp.role == Mp.Role.Host || Mp.Settled));
         void LateUpdate()
         {
             bool home = AtHome || state == State.Film;

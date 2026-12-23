@@ -121,14 +121,14 @@ namespace TorchTag
     {
         readonly double[] x = new double[4];                 // turn (rad), shift x, shift z, extra distance behind the phone
         readonly double[,] P = new double[4, 4];
-        static readonly double[] Prior = { .07, .16, .16, .10 }, Drift = { .004, .025, .025, .01 };    // one sigma; drift per sqrt(second)
+        static readonly double[] Prior = { .07, .16, .16, .10 }, Drift = { .004, .025, .025, .01 }, Fresh = { .055, .12, .12, .10 };    // one sigma; drift per sqrt(second); right after the scan (LineUp is good to a few centimetres)
         double last = -1; int refused; float dy;
         public int Count { get; private set; }
         public double LastAt { get; private set; } = -99;
         public float LastGap { get; private set; }
 
         public AlignFilter() { Reset(); }
-        public void Reset() { for (int i = 0; i < 4; i++) x[i] = 0; dy = 0; Count = 0; LastAt = -99; Loosen(); }
+        public void Reset() { for (int i = 0; i < 4; i++) x[i] = 0; dy = 0; Count = 0; LastAt = -99; Loosen(); for (int i = 0; i < 4; i++) P[i, i] = Fresh[i] * Fresh[i]; }
         // believe the camera again, even if it puts the player metres away from where the network has them
         public void Widen() { for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) P[i, j] = i == j ? (i == 0 ? .16 : i < 3 ? 2.2 : .02) : 0; refused = 0; wide = 3; } int wide;
         public void Loosen() { for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) P[i, j] = i == j ? Prior[i] * Prior[i] : 0; refused = 0; }

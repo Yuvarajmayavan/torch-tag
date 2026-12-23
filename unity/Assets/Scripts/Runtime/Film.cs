@@ -97,7 +97,7 @@ namespace TorchTag
         static Color Skin(Color k) { float m = k.maxColorComponent; return k.g > .3f * m ? Color.Lerp(k, new Color(m, m * .84f, m * .70f), .56f) * .95f : k; }
         void Use(string n, bool show)
         {
-            if (n != "black" && n != "within" && !sets.ContainsKey(n)) { var p = SetPiece.Make(n, rig); sets[n] = p; if (p != null) { TT.SetLayer(p.go, Weapon.ViewLayer); p.go.SetActive(false); if (!p.old) p.m.SetFloat("_FlatZ", Lits.TryGetValue(n, out var q) ? q.flatZ : 8); } }
+            if (n != "black" && n != "within" && !sets.ContainsKey(n)) { var p = SetPiece.Make(n, rig); sets[n] = p; if (p != null) { TT.SetLayer(p.go, Weapon.ViewLayer); p.go.SetActive(false); if (!p.old) { p.m.SetFloat("_FlatZ", Lits.TryGetValue(n, out var q) ? q.flatZ : 8); if (n.StartsWith("six")) p.m.SetFloat("_Calm", 2.1f); } } }
             if (!show) return; place = n; foreach (var kv in sets) if (kv.Value != null && kv.Value.go.activeSelf != (kv.Key == n)) kv.Value.go.SetActive(kv.Key == n); sets.TryGetValue(n, out set); lit = Lits.TryGetValue(n, out var l) ? l : Lits["black"]; Placed(n);
         }
         void Next()

@@ -178,7 +178,7 @@ namespace TorchTag.EditorTools
                 ti.SaveAndReimport(); Debug.Log("[TorchTag] poster import: " + p);
             }
             // interface and effect sheets: real size, see-through edges kept clean; small interface art uncompressed
-            foreach (var (n, mip, raw) in new[] { ("rw_icons.png", true, true), ("rw_panel.png", false, true), ("rw_edge.png", false, true), ("rw_faces.jpg", false, false), ("rw_modes.jpg", false, false), ("rw_guns.png", false, false), ("rw_marks.png", true, false), ("rw_boom.png", true, false), ("rw_smoke.png", true, false), ("rw_flash.png", true, false) })
+            foreach (var (n, mip, raw) in new[] { ("rw_icons.png", true, true), ("rw_panel.png", false, true), ("rw_edge.png", false, true), ("rw_faces.jpg", false, false), ("rw_modes.jpg", false, false), ("rw_guns.png", false, false), ("rw_marks.png", true, false), ("rw_boom.png", true, false), ("rw_smoke.png", true, false), ("rw_flash.png", true, false), ("rw_square.png", true, false) })
             {
                 var ti = AssetImporter.GetAtPath("Assets/Resources/" + n) as TextureImporter; if (!ti) { Debug.LogWarning("[TorchTag] art missing: " + n); continue; } var want = raw ? TextureImporterCompression.Uncompressed : TextureImporterCompression.CompressedHQ;
                 if (ti.npotScale == TextureImporterNPOTScale.None && ti.alphaIsTransparency && ti.mipmapEnabled == mip && ti.textureCompression == want && ti.wrapMode == TextureWrapMode.Clamp) continue;
@@ -211,9 +211,9 @@ namespace TorchTag.EditorTools
             {
                 foreach (var f in l)
                 {
-                    var ti = AssetImporter.GetAtPath(f) as TextureImporter; if (!ti) continue; string nm = Path.GetFileNameWithoutExtension(f); bool col = nm.EndsWith("_c"), nor = nm.EndsWith("_n"), body = nm.Contains("_body"), head = nm.Contains("_head"), card = f.Contains("/Cards/"), door = f.Contains("/Door/"), stage = f.Contains("/Stage/") || card || door, see = nm.Contains("opacity") || card || nm == "tree";
-                    int max = stage ? (door ? 1024 : 2048) : see ? 512 : col ? (body ? 2048 : 1024) : nor ? (body ? 1024 : 512) : 512; var fmt = stage || see || col && head ? TextureImporterFormat.ASTC_5x5 : col && body ? TextureImporterFormat.ASTC_8x8 : nor ? TextureImporterFormat.ASTC_6x6 : TextureImporterFormat.ASTC_8x8; string fmtTag = ""; if (Plain) { fmt = TextureImporterFormat.RGBA32; if (!stage) max = Mathf.Min(max, 1024); fmtTag = "p1"; } string tag = "rw3:" + max + fmt + fmtTag; if (ti.userData == tag) continue;
-                    ti.textureType = TextureImporterType.Default; ti.sRGBTexture = col; ti.npotScale = TextureImporterNPOTScale.None; ti.mipmapEnabled = !card; ti.streamingMipmaps = false; ti.anisoLevel = col && !Plain ? 4 : 1; ti.maxTextureSize = max; ti.wrapMode = stage ? TextureWrapMode.Clamp : TextureWrapMode.Repeat; ti.filterMode = FilterMode.Trilinear; ti.alphaIsTransparency = see && nm != "tree"; ti.alphaSource = see ? TextureImporterAlphaSource.FromInput : TextureImporterAlphaSource.None; ti.textureCompression = TextureImporterCompression.CompressedHQ;
+                    var ti = AssetImporter.GetAtPath(f) as TextureImporter; if (!ti) continue; string nm = Path.GetFileNameWithoutExtension(f); bool col = nm.EndsWith("_c"), nor = nm.EndsWith("_n"), body = nm.Contains("_body"), head = nm.Contains("_head"), card = f.Contains("/Cards/"), door = f.Contains("/Door/"), carved = nm.StartsWith("door8"), stage = f.Contains("/Stage/") || card || door, see = nm.Contains("opacity") || card || nm == "tree" || nm == "flame8" || carved;
+                    int max = stage ? (door && !carved ? 1024 : 2048) : see ? 512 : col ? (body ? 2048 : 1024) : nor ? (body ? 1024 : 512) : 512; var fmt = stage || see || col && head ? TextureImporterFormat.ASTC_5x5 : col && body ? TextureImporterFormat.ASTC_8x8 : nor ? TextureImporterFormat.ASTC_6x6 : TextureImporterFormat.ASTC_8x8; string fmtTag = ""; if (Plain) { fmt = TextureImporterFormat.RGBA32; if (!stage) max = Mathf.Min(max, 1024); fmtTag = "p1"; } string tag = "rw3:" + max + fmt + fmtTag; if (ti.userData == tag) continue;
+                    ti.textureType = TextureImporterType.Default; ti.sRGBTexture = col; ti.npotScale = TextureImporterNPOTScale.None; ti.mipmapEnabled = !card; ti.streamingMipmaps = false; ti.anisoLevel = col && !Plain ? 4 : 1; ti.maxTextureSize = max; ti.wrapMode = stage ? TextureWrapMode.Clamp : TextureWrapMode.Repeat; ti.filterMode = FilterMode.Trilinear; ti.alphaIsTransparency = see && nm != "tree" && !carved; ti.alphaSource = see ? TextureImporterAlphaSource.FromInput : TextureImporterAlphaSource.None; ti.textureCompression = TextureImporterCompression.CompressedHQ;
                     ti.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = "Android", overridden = true, maxTextureSize = max, format = fmt, compressionQuality = 50 }); ti.userData = tag; ti.SaveAndReimport(); n++;
                 }
             }
@@ -275,14 +275,14 @@ namespace TorchTag.EditorTools
         static XRReferenceImageLibrary MarkerLibrary()
         {
             const string path = Gen + "/MarkerLibrary.asset";
-            var tex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Resources/tt_marker.png");
+            var tex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Resources/rw_square.png");
             if (!tex) { Debug.LogWarning("[TorchTag] marker image missing"); return null; }
             var lib = AssetDatabase.LoadAssetAtPath<XRReferenceImageLibrary>(path);
             if (!lib) { lib = ScriptableObject.CreateInstance<XRReferenceImageLibrary>(); AssetDatabase.CreateAsset(lib, path); }
             while (lib.count > 0) lib.RemoveAt(0);
             lib.Add();
             lib.SetTexture(0, tex, false);
-            lib.SetName(0, "tt-marker");
+            lib.SetName(0, "rw-square");
             lib.SetSpecifySize(0, true);
             lib.SetSize(0, new Vector2(.06f, .06f));      // shown 6 cm wide on the host's screen
             EditorUtility.SetDirty(lib);

@@ -31,7 +31,8 @@ Shader "RoomWars/Room"
                 // one small light that moves
                 m = _LampP.xyz - o; t = max(0, dot(m, d)); m -= d * t; halo = 1 / (1 + 4.5 * dot(m, m)); q = f - _LampP.xyz; l += _LampC.rgb * (halo * halo * .75 + onFloor * .85 / (1 + 2.2 * dot(q, q)));
                 half v = dot(i.s, i.s) * .5; half3 a = lerp(half3(1, 1, 1), _Night.rgb * (1 - .55 * v), _Night.a) + _Flash.rgb * (.65 + .35 * i.s.x * _Flash.a);
-                return fixed4(min(half3(1, 1, 1), (a + l) * .5), 1);
+                float n = frac(52.9829189 * frac(dot(i.pos.xy, float2(.06711056, .00583715)))) - .5;   // a grain too fine to see, or the soft light would show rings
+                return fixed4(min(half3(1, 1, 1), (a + l) * .5 + n * .0085), 1);
             }
             ENDCG
         }

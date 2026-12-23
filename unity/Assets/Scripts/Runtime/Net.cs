@@ -38,6 +38,7 @@ namespace TorchTag.Net
         Pong = 19,      // host -> client: your clock back, host clock
         Face = 20,      // client -> host -> all: whose, and the small photo with its points (FacePic)
         Follow = 21,    // anyone (co-op): which robot I am aiming at (0 = none)
+        Scan = 22,      // client -> host, in the lobby: how far I am with scanning the crest (0 = I don't see it, 255 = done)
     }
 
     // one steady clock per phone, precise to microseconds and readable from any thread
@@ -129,7 +130,7 @@ namespace TorchTag.Net
 
     public class Player
     {
-        public byte id; public string name = ""; public byte team; public short kills, deaths; public float hp = 130; public bool alive = true, aligned; public string fighter = "seven", gun = "rifle"; public byte skin, level = 1; public int aim;
+        public byte id; public string name = ""; public byte team; public short kills, deaths; public float hp = 130; public bool alive = true, aligned; public string fighter = "seven", gun = "rifle"; public byte skin, level = 1; public int aim; public float scan;
     }
 
     // one received message: type + payload reader + who sent it (host side: the connection id)
