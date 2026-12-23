@@ -31,7 +31,10 @@ namespace TorchTag
         void Say(string s, float v, float after) { if (loud) later.Add(new Boom { s = s, v = v * Volume, t = after }); }
         public void Tick(float dt)
         {
-            if (!ps) return; if (masked) { var w = transform.parent.worldToLocalMatrix; sparkM.SetMatrix("_ToRig", w); flashM.SetMatrix("_ToRig", w); float bl = Mathf.Clamp01(Blur * 1.5f); var how = bl > .15f ? ParticleSystemRenderMode.Billboard : ParticleSystemRenderMode.Stretch; if (sparks.renderMode != how) sparks.renderMode = how; sparks.minParticleSize = .019f * bl; sparkM.SetColor("_TintColor", new Color(.5f, .5f, .5f, Mathf.Lerp(.62f, .15f, bl))); }          // sharp threads, or soft discs when the lens looks at a face if (On) { next -= dt; if (next <= 0) { next = Random.Range(.35f, 1.5f) * Every; var to = mid + new Vector3(Random.Range(-.5f, .5f) * size.x, Random.Range(-.5f, .5f) * size.y, Random.Range(-.5f, .5f) * size.z); if (Gaps != null && Random.value < .72f) { var w = Gaps[gap++ % Gaps.Length]; to.x = w.x + Random.Range(-1.5f, 1.5f); to.y = w.y + Random.Range(-.8f, .8f); } float f = Random.Range(.85f, 1.25f); var a = new Vector3(to.x + Random.Range(-2f, 2f), 0, to.z); int c = Random.Range(0, Paint.Length); up.Add(new Rocket { p = a, v = (to - a) / f, fuse = f, c = Paint[c], c2 = Paint[(c + Random.Range(0, 4)) % Paint.Length], kind = Random.Range(0, 4) }); Say("rocket", Random.Range(.10f, .22f), .1f); } }
+            if (!ps) return;
+            // sharp threads, or soft discs when the lens looks at a face
+            if (masked) { var w = transform.parent.worldToLocalMatrix; sparkM.SetMatrix("_ToRig", w); flashM.SetMatrix("_ToRig", w); float bl = Mathf.Clamp01(Blur * 1.5f); var how = bl > .15f ? ParticleSystemRenderMode.Billboard : ParticleSystemRenderMode.Stretch; if (sparks.renderMode != how) sparks.renderMode = how; sparks.minParticleSize = .019f * bl; sparkM.SetColor("_TintColor", new Color(.5f, .5f, .5f, Mathf.Lerp(.62f, .15f, bl))); }
+            if (On) { next -= dt; if (next <= 0) { next = Random.Range(.35f, 1.5f) * Every; var to = mid + new Vector3(Random.Range(-.5f, .5f) * size.x, Random.Range(-.5f, .5f) * size.y, Random.Range(-.5f, .5f) * size.z); if (Gaps != null && Random.value < .72f) { var w = Gaps[gap++ % Gaps.Length]; to.x = w.x + Random.Range(-1.5f, 1.5f); to.y = w.y + Random.Range(-.8f, .8f); } float f = Random.Range(.85f, 1.25f); var a = new Vector3(to.x + Random.Range(-2f, 2f), 0, to.z); int c = Random.Range(0, Paint.Length); up.Add(new Rocket { p = a, v = (to - a) / f, fuse = f, c = Paint[c], c2 = Paint[(c + Random.Range(0, 4)) % Paint.Length], kind = Random.Range(0, 4) }); Say("rocket", Random.Range(.10f, .22f), .1f); } }
             for (int i = up.Count - 1; i >= 0; i--)
             {
                 var r = up[i]; r.fuse -= dt; float k = Mathf.Clamp01(r.fuse); r.p += r.v * dt * (.55f + .9f * k); emit += dt * 70; while (emit > 1) { emit--; ps.Emit(new ParticleSystem.EmitParams { position = r.p + Random.insideUnitSphere * .06f, velocity = -r.v * .06f + Random.insideUnitSphere * .5f, startColor = new Color(1, .72f, .38f, .8f), startSize = .13f * scale * Fat * Random.Range(.6f, 1.2f), startLifetime = Random.Range(.25f, .6f) }, 1); }
@@ -39,9 +42,10 @@ namespace TorchTag
             }
             Glow *= Mathf.Exp(-dt * 1.9f); if (flashK > 0) { flashK = Mathf.Max(0, flashK - dt * 2.8f); flashM.SetColor("_TintColor", new Color(flashC.r, flashC.g, flashC.b, .16f * flashK * flashK)); if (flashK <= 0) flash.gameObject.SetActive(false); } for (int i = later.Count - 1; i >= 0; i--) { later[i].t -= dt; if (later[i].t <= 0) { if (Sfx.I) Sfx.I.Play(later[i].s, later[i].v, Random.Range(.85f, 1.12f)); later.RemoveAt(i); } }
         }
+        public static int Bursts;
         void Burst(Rocket r)
         {
-            int n = r.kind == 3 ? 46 : 78; float sp = Random.Range(8.5f, 12.5f) * scale, life = r.kind == 1 ? 2.3f : 1.6f; for (int i = 0; i < n; i++)
+            Bursts++; int n = r.kind == 3 ? 46 : 78; float sp = Random.Range(8.5f, 12.5f) * scale, life = r.kind == 1 ? 2.3f : 1.6f; for (int i = 0; i < n; i++)
             {
                 var d = Random.onUnitSphere; float s = r.kind == 2 ? (i % 2 == 0 ? 1 : .55f) : Random.Range(.88f, 1.05f); if (r.kind == 3) d = Quaternion.Euler(20, 0, 25) * new Vector3(Mathf.Cos(i * 6.283f / n), .05f, Mathf.Sin(i * 6.283f / n)); var c = r.kind == 2 && i % 2 == 1 ? r.c2 : r.c; ps.Emit(new ParticleSystem.EmitParams { position = r.p, velocity = d * sp * s, startColor = Color.Lerp(c, Color.white, .15f), startSize = .24f * scale * Fat * Random.Range(.75f, 1.2f), startLifetime = life * Random.Range(.75f, 1.15f) }, 1);
             }
