@@ -62,7 +62,7 @@ def round_things(L,D):
         Q[Y.ravel(),X.ravel()]+=W@d; n0+=1
     say('round faces',len(fs),'changed',n0); Q=np.clip(np.round(Q),0,255).astype(np.uint8); return Q[...,:3],Q[...,3:]
 # right beside a lamp the light keeps its colour and does not burn out to white
-def soft(L,knee=1.0,k=.50):
+def soft(L,knee=.80,k=.42):
     l=(L.astype(np.float32)/255)**2*6; m=l.max(2); g=np.where(m>knee,knee*(np.maximum(m,1e-6)/knee)**k/np.maximum(m,1e-6),1); return np.clip(np.round(np.sqrt(l*g[...,None]/6)*255),0,255).astype(np.uint8)
 def light():
     k=cv2.imread(ST+'decals.png',-1); d,m=astc(flip(rgba(k)),6); open(OUT+'/street_k.bytes','wb').write(struct.pack('<4i',1024,1,6,m)+d)

@@ -898,7 +898,12 @@ namespace TorchTag
             gun.holder.localPosition = basePos + new Vector3(sway.x * .0035f, sway.y * .0035f, 0);
             climb = Mathf.MoveTowards(climb, 0, dt * (Firing ? 3 : 14));
             gun.holder.localRotation = Quaternion.Euler(kickRot.x * .4f - climb + re.x * up - jo * 2.2f + sw * 40 - ik * 8 + iw * 3, kickRot.y * .4f + sway.x * .6f + re.y * up + ik * 42, kickRot.z * .4f + re.z * up + jo * .8f + sway.x * 1.4f - ik * 30 + iw * 4);
-            if (Direct) { float rk = RunK * (1 - Aim) * (1 - up) * (1 - sw); gun.holder.localPosition += new Vector3(-.045f, -.05f, -.03f) * rk + new Vector3(0, -.03f * FallK, 0); gun.holder.localRotation *= Quaternion.Euler(14 * rk + 5 * FallK, -34 * rk, 12 * rk); }
+            if (Direct)
+            {
+                // running: the gun is held across the chest and swings with the steps, a pistol points up beside the head
+                float rk = RunK * RunK * (3 - 2 * RunK) * (1 - Aim) * (1 - up) * (1 - sw), s1 = Mathf.Sin(bob), c2 = Mathf.Cos(bob * 2); bool pi = gun.card.Pistol; var ro = pi ? new Vector3(-20, -18, 12) : new Vector3(-5, -40, 14);
+                gun.holder.localPosition += (pi ? new Vector3(-.012f, -.004f, 0) : new Vector3(0, -.016f, .08f)) * rk + new Vector3(0, -.03f * FallK, 0); gun.holder.localRotation *= Quaternion.Euler((ro.x + 2.4f * c2) * rk + 5 * FallK, (ro.y + 4.5f * s1) * rk, (ro.z + 3.2f * s1) * rk);
+            }
             gun.pivot.localPosition = Vector3.zero;
 
             // muzzle flash

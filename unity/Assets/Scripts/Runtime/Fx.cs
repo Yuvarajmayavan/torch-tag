@@ -205,7 +205,8 @@ namespace TorchTag
             // far marks grow with distance, so a hit across the hall can still be seen; near ones are the size of a real hole
             // (in the street you walk up to them, so there they keep the size of a real hole)
             float size = (k == MarkKind.Far ? .05f * dist : .085f + .036f * dist) * power * (k == MarkKind.Glass ? 1.7f : 1); if (Walk) size = Mathf.Min(.075f + .0022f * dist, .12f) * Mathf.Min(power, 1.4f); int id = AddMark(p, n, null, Mathf.Clamp(size, .06f, .95f), k, on, track, loose, life);
-            float far = Mathf.Clamp(dist / 3, .7f, 3); Color dust = new Color(.78f, .76f, .72f, .5f);
+            // (and dust right before the eye stays small: a cloud from a hit half a metre away would cover the picture)
+            float far = Mathf.Clamp(dist / 3, Walk ? .16f : .7f, 3); Color dust = new Color(.78f, .76f, .72f, .5f);
             switch (k)
             {
                 case MarkKind.Plaster: Chips(p, n, 9, new Color(.9f, .89f, .85f), new Color(.6f, .58f, .55f), 1.7f, .016f * far); Smoke2(p + n * .03f, n, 3, .16f * far, dust); Sparks(p, n, 3, new Color(1, .8f, .55f), 2.2f, .02f * far); break;

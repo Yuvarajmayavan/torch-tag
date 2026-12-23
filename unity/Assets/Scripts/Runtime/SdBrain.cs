@@ -25,7 +25,7 @@ namespace TorchTag
 
         public void Tick(float dt)
         {
-            if (!me.alive) return; now += dt; noiseT -= dt; hideT -= dt; seekT -= dt; fleeT -= dt; Look(dt); if (M.phase != SdPhase.Play) { M.Walk(me, Vector3.zero, false, dt); return; }
+            if (!me.alive) { if (me.air) M.Walk(me, Vector3.zero, false, dt); return; } now += dt; noiseT -= dt; hideT -= dt; seekT -= dt; fleeT -= dt; Look(dt); if (M.phase != SdPhase.Play) { M.Walk(me, Vector3.zero, false, dt); return; }
             if (me.lying) { Lying(dt); return; }
             thinkT -= dt; if (thinkT <= 0) { thinkT = F(.35f, .6f); Think(); }
             var wish = Move(dt, out bool jump); Aim(dt); Shoot(dt); M.Walk(me, wish, jump, dt);
