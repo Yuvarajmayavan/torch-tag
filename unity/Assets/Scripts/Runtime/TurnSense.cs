@@ -7,9 +7,13 @@ namespace TorchTag
 {
     public class TurnSense
     {
-        struct S { public double t; public Quaternion q; } readonly S[] past = new S[32]; int w, n;
-        readonly float[] err = new float[4]; int seen; Quaternion c1, g1; double t1 = -9; Quaternion c0, g0; bool have;
+        struct S { public double t; public Quaternion q; } readonly S[] past = new S[64]; int w, n;
+        // the sensor's word reaches the game a little late, or the camera's stamp is a little off: how much is tried out as well (0.9.37;
+        // a real report said "off by 38 %", and 30 ms are enough for that when the phone is swung about)
+        const int Lags = 13; static double LagOf(int l) => (l - Lags / 2) * .01;
+        readonly float[,] err = new float[4, Lags]; int seen, lag = Lags / 2; Quaternion c1; double t1 = -9; Quaternion c0, g0; bool have;
         public int Known { get; private set; } = -1;            // which quarter turn fits
+        public double Lag => LagOf(lag);
         static readonly Quaternion[] Quarter = { new Quaternion(0, 0, 0, 1), new Quaternion(0, 0, .70710678f, .70710678f), new Quaternion(0, 0, 1, 0), new Quaternion(0, 0, -.70710678f, .70710678f) };
         static Quaternion Inv(Quaternion q) => new Quaternion(-q.x, -q.y, -q.z, q.w);
         public static float Angle(Quaternion a, Quaternion b) { float d = Mathf.Min(1, Mathf.Abs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w)); return 2 * Mathf.Acos(d) * 57.29578f; }
@@ -24,16 +28,25 @@ namespace TorchTag
         // everything works: remember this moment, and compare how far both say the phone has turned
         public void Works(double t, Quaternion cam)
         {
-            if (!At(t, out var g)) return; c0 = cam; g0 = g; have = true; double el = t - t1; if (el < .16) return;
+            if (!At(t + LagOf(lag), out var g)) return; c0 = cam; g0 = g; have = true; double el = t - t1; if (el < .16) return;
             if (el < .6)
             {
-                float a = Angle(c1, cam), b = Angle(g1, g); if (a > 6 && b > 3) { var dc = Inv(c1) * cam; var dg = Inv(g1) * g; for (int k = 0; k < 4; k++) { float e = Mathf.Min(2, Angle(Inv(Quarter[k]) * dg * Quarter[k], dc) / a); err[k] = seen == 0 ? e : err[k] + (e - err[k]) * .22f; } seen++; Judge(); }
+                float a = Angle(c1, cam); if (a > 6)
+                {
+                    var dc = Inv(c1) * cam; bool any = false; for (int l = 0; l < Lags; l++) { if (!At(t1 + LagOf(l), out var x) || !At(t + LagOf(l), out var y)) continue; var dg = Inv(x) * y; if (l == lag && Angle(x, y) <= 3) break; any = true; for (int k = 0; k < 4; k++) { float e = Mathf.Min(2, Angle(Inv(Quarter[k]) * dg * Quarter[k], dc) / a); err[k, l] = seen == 0 ? e : err[k, l] + (e - err[k, l]) * .15f; } }
+                    if (any) { seen++; Judge(); }
+                }
             }
-            c1 = cam; g1 = g; t1 = t;
+            c1 = cam; t1 = t;
         }
-        void Judge() { int m = 0; for (int k = 1; k < 4; k++) if (err[k] < err[m]) m = k; float next = 9; for (int k = 0; k < 4; k++) if (k != m) next = Mathf.Min(next, err[k]); if (seen >= 5 && err[m] < .30f && next > err[m] * 2) Known = m; else if (Known >= 0 && err[Known] > .6f) Known = -1; }
+        float Best(int k, out int at) { at = 0; for (int l = 1; l < Lags; l++) if (err[k, l] < err[k, at]) at = l; return err[k, at]; }
+        void Judge()
+        {
+            int m = 0, ml = 0; float b = 9; for (int k = 0; k < 4; k++) { float e = Best(k, out int l); if (e < b) { b = e; m = k; ml = l; } } float next = 9; for (int k = 0; k < 4; k++) if (k != m) next = Mathf.Min(next, Best(k, out _));
+            if (seen >= 5 && b < .30f && next > b * 2) { Known = m; if (err[m, lag] > b * 1.05f) lag = ml; } else if (Known >= 0 && Best(Known, out _) > .6f) Known = -1;
+        }
         // ARCore is gone: where the phone points now
-        public bool Turn(double t, out Quaternion cam) { cam = c0; if (!have || Known < 0 || !At(t, out var g)) return false; cam = c0 * (Inv(Quarter[Known]) * (Inv(g0) * g) * Quarter[Known]); return true; }
-        public string Info => (Known < 0 ? "not known" : "quarter " + Known + ", off by " + Mathf.RoundToInt(err[Known] * 100) + "%") + " after " + seen + " turns";
+        public bool Turn(double t, out Quaternion cam) { cam = c0; if (!have || Known < 0 || !At(t + LagOf(lag), out var g)) return false; cam = c0 * (Inv(Quarter[Known]) * (Inv(g0) * g) * Quarter[Known]); return true; }
+        public string Info => (Known < 0 ? "not known" : "quarter " + Known + ", " + Mathf.RoundToInt((float)LagOf(lag) * 1000) + " ms, off by " + Mathf.RoundToInt(err[Known, lag] * 100) + "%") + " after " + seen + " turns";
     }
 }

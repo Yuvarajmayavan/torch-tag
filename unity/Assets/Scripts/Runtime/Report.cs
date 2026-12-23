@@ -9,9 +9,16 @@ namespace TorchTag
     {
         static readonly int[] ms = new int[201]; static int frames; static float time; static string mode = "";
         static readonly int[] hit = new int[4], covered = new int[4]; static int fired, aimedMiss, person, personLate, player, playerLate, playerMiss, looks, shapes, badShift; static float shotNear = 99; static int losses, doubts, marked, guessed; static float lostSum, lostLong; static string lostWhy = "";
+        // shots at players, looked at again with the camera's own picture: on him, up to 12 cm beside, further beside, he was not seen; not counted / counted
+        static readonly int[,] judge = new int[4, 2]; static readonly int[] gapCm = new int[101], newsMs = new int[101]; static int there, seenThere; static string others = "";
+        public static void Judge(int kind, bool counted) { judge[kind, counted ? 1 : 0]++; }
+        public static void Gap(float metres) { gapCm[Mathf.Clamp(Mathf.RoundToInt(metres * 100), 0, 100)]++; }       // how far beside him the network's word was
+        public static void News(float age) { newsMs[Mathf.Clamp(Mathf.RoundToInt(age * 200), 0, 100)]++; }          // how old it was when it came (5 ms each)
+        public static void Others(string learned) { if (learned.Length > 0) others = learned; }
+        static int Part(int[] a, float part) { int n = 0, c = 0; foreach (int x in a) n += x; for (int i = 0; i < a.Length; i++) { c += a[i]; if (c >= n * part) return i; } return 0; }
         static readonly string[] Far = { "<1m", "1-2m", "2-4m", ">4m" }; static int Bin(float d) => d < 1 ? 0 : d < 2 ? 1 : d < 4 ? 2 : 3;
         public static bool Any => frames > 60;
-        public static void Begin(string what) { System.Array.Clear(ms, 0, ms.Length); System.Array.Clear(hit, 0, 4); System.Array.Clear(covered, 0, 4); frames = fired = aimedMiss = person = personLate = player = playerLate = playerMiss = looks = shapes = badShift = 0; time = 0; shotNear = 99; losses = doubts = marked = guessed = 0; lostSum = lostLong = 0; lostWhy = ""; mode = what; System.Array.Clear(top, 0, top.Length); System.Array.Clear(did, 0, did.Length); }
+        public static void Begin(string what) { System.Array.Clear(ms, 0, ms.Length); System.Array.Clear(hit, 0, 4); System.Array.Clear(covered, 0, 4); System.Array.Clear(judge, 0, judge.Length); System.Array.Clear(gapCm, 0, gapCm.Length); System.Array.Clear(newsMs, 0, newsMs.Length); there = seenThere = 0; others = ""; frames = fired = aimedMiss = person = personLate = player = playerLate = playerMiss = looks = shapes = badShift = 0; time = 0; shotNear = 99; losses = doubts = marked = guessed = 0; lostSum = lostLong = 0; lostWhy = ""; mode = what; System.Array.Clear(top, 0, top.Length); System.Array.Clear(did, 0, did.Length); }
         public static void Frame(float dt) { if (dt <= 0 || dt > 1) return; frames++; time += dt; ms[Mathf.Min(200, Mathf.RoundToInt(dt * 1000))]++; if (dt > .045f) Long(dt); }
         // the longest pictures and what had just happened (something new on the screen is the usual reason)
         static readonly float[] top = new float[6]; static readonly string[] topWhy = new string[6]; static readonly string[] did = new string[4]; static readonly float[] didAt = new float[4]; static int didN;
@@ -26,7 +33,7 @@ namespace TorchTag
         public static void Person(bool late) { person++; if (late) personLate++; }
         public static void Player(bool late) { player++; if (late) playerLate++; }
         public static void PlayerMiss() { playerMiss++; }
-        public static void Look(bool shape) { looks++; if (shape) shapes++; }
+        public static void Look(bool shape, bool expected) { looks++; if (shape) shapes++; if (expected) { there++; if (shape) seenThere++; } }
         // the slowest frames: 1 of 100 takes longer than this
         static int Slow(float part) { int n = Mathf.Max(1, Mathf.RoundToInt(frames * part)), c = 0; for (int i = 200; i > 0; i--) { c += ms[i]; if (c >= n) return i; } return 0; }
         static string Row(int[] a) { var s = new StringBuilder(); for (int i = 0; i < 4; i++) s.Append(i > 0 ? "  " : "").Append(Far[i]).Append(' ').Append(a[i]); return s.ToString(); }
@@ -38,8 +45,14 @@ namespace TorchTag
             s.Append("\nLast fight: ").Append(mode).Append(", ").Append(Mathf.RoundToInt(time)).Append(" s\nSpeed ").Append(f.ToString("0")).Append(" fps, worst 1% ").Append(1000 / Mathf.Max(1, Slow(.01f))).Append(" fps, ").Append((100f * late / frames).ToString("0.0")).Append("% long frames\n"); for (int i = 0; i < top.Length; i++) if (top[i] > 0) s.Append("  ").Append(Mathf.RoundToInt(top[i] * 1000)).Append(" ms at ").Append(topWhy[i]).Append("\n"); s.Append("Prepared in ").Append(Warm.Took.ToString("0.0")).Append(" s").Append(Warm.Bad.Length > 0 ? ", not: " + Warm.Bad : "").Append("\n");
             s.Append("Shots ").Append(fired).Append(". Robot hits: ").Append(Row(hit)).Append(shotNear < 90 ? " (nearest " + shotNear.ToString("0.00") + " m)" : "").Append("\nStopped by a real thing: ").Append(Row(covered)).Append(doubts > 0 ? " (not believed " + doubts + " times)" : "").Append("\nRed crosshair but missed: ").Append(aimedMiss).Append(". Marks in the room: ").Append(marked).Append(" (").Append(guessed).Append(" on walls not measured)\n");
             s.Append("Room lost: ").Append(losses).Append(losses > 0 ? " times, " + Mathf.RoundToInt(lostSum) + " s, longest " + Mathf.RoundToInt(lostLong) + " s (" + lostWhy + ")" : " times").Append(". Turn sensor: ").Append(RoomKeep.Sense).Append("\n");
-            s.Append("People: ").Append(person).Append(" hits (").Append(personLate).Append(" found a moment later)");  if (player + playerMiss > 0) s.Append(". Players: ").Append(player).Append(" hits (").Append(playerLate).Append(" late), ").Append(playerMiss).Append(" near misses");
-            var eyes = g.People ? g.People.Eyes : null; float ey = eyes ? eyes.Ms : 0; s.Append("\nPerson finder: ").Append((looks / Mathf.Max(.1f, time)).ToString("0.0")).Append(" a second, outline in ").Append(looks > 0 ? 100 * shapes / looks : 0).Append("%, ").Append(ey.ToString("0")).Append(" ms each").Append(eyes && eyes.Broken ? ", BROKEN" : ""); if (g.Mp && g.Mp.Active) s.Append("\nNetwork: ").Append(g.Mp.NetInfo);
+            s.Append("People: ").Append(person).Append(" hits (").Append(personLate).Append(" found a moment later)");  if (player + playerMiss > 0) s.Append(". Players: ").Append(player).Append(" hits (").Append(playerLate).Append(" late), ").Append(playerMiss - playerLate).Append(" beside");
+            if (player + playerMiss > 0)
+            {
+                string[] what = { "on him ", ", up to 12 cm beside him ", ", further beside ", ", he was not seen " }; s.Append("\nChecked with the camera: "); for (int i = 0; i < 4; i++) s.Append(what[i]).Append(judge[i, 0] + judge[i, 1]).Append(" (counted ").Append(judge[i, 1]).Append(")");
+                s.Append("\nHe should have been in the picture in ").Append(there).Append(" looks, seen in ").Append(there > 0 ? 100 * seenThere / there : 0).Append("%. The network had him ").Append(Part(gapCm, .5f)).Append(" cm beside (worst 10%: ").Append(Part(gapCm, .9f)).Append(" cm), its news were ").Append(Part(newsMs, .5f) * 5).Append(" ms old (worst 5%: ").Append(Part(newsMs, .95f) * 5).Append(" ms)");
+                if (others.Length > 0) s.Append("\nLearned: ").Append(others);
+            }
+            var eyes = g.People ? g.People.Eyes : null; float ey = eyes ? eyes.Ms : 0; s.Append("\nPerson finder: ").Append((looks / Mathf.Max(.1f, time)).ToString("0.0")).Append(" a second, outline in ").Append(looks > 0 ? 100 * shapes / looks : 0).Append("%, ").Append(ey.ToString("0")).Append(" ms each"); if (eyes) s.Append(" (following ").Append(eyes.MsAlone.ToString("0")).Append(", searching ").Append(eyes.MsSearch.ToString("0")).Append("), ").Append(eyes.Half ? "half" : "full").Append(" precision, ").Append(Cores.Info); s.Append(eyes && eyes.Broken ? ", BROKEN" : ""); if (g.Mp && g.Mp.Active) s.Append("\nNetwork: ").Append(g.Mp.NetInfo);
             return s.ToString();
         }
         public static void Send(Game g)

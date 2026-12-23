@@ -719,7 +719,7 @@ namespace TorchTag
                 var at = ray.origin + ray.direction * pd; Vector3 stop = at; bool wallHit = !seen && !g.Mp.Someone(ray) && g.floor && g.floor.Blocked(ray, pd, out stop); if (wallHit) at = stop;
                 if (tracer) { if (!wallHit) Trace(muzzleW, at, s); g.Mp.LocalShot(muzzleW, at, TT.WeaponIndex(s.quiet ? "spectre" : s.Base)); }
                 if (wallHit) { Room(ray, s, tracer, muzzleW, false); return 0; }
-                Report.Player(false); PlayerHit(who, pz, s.damage, at);
+                Report.Player(false); g.Mp.Counted(ray); PlayerHit(who, pz, s.damage, at);
                 return pz == Zone.Weak ? 2 : 1;
             }
             // a friend or somebody who doesn't play stands in the way: his body stops the shot, and nobody is hurt

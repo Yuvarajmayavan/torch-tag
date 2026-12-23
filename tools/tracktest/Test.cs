@@ -50,17 +50,17 @@ static class T {
    double shown=Math.Floor((t-.045)*camFps)/camFps; // the picture on the shooter's screen
    var real=Path(walk,shown); var eye=new Vector3(0,1.5f,0);
    if(eyes&&t>nextDet&&walk>=0&&R.NextDouble()<=seePart){ det.Add(new object[]{t+.05,shown,(real+new Vector3((float)G()*.04f,0,0)-eye).normalized}); nextDet=t+.07; }
-   for(int i=0;i<det.Count;i++)if((double)det[i][0]<=t){double dt=(double)det[i][1];Vector3 pp;Quaternion qq;float fy;if(tr.Sample(dt,out pp,out qq,out fy)){var dr=(Vector3)det[i][2];float sg;float gap=Math.Abs(al.Gap(pp,qq,eye,dr,out sg));bool fits=gap/Math.Min(1.2f,Math.Max(.22f,3*sg))<=1;if(fits&&al.See(dt,pp,qq,tr.Vel.magnitude,eye,dr))miss=0;else if(lone&&++miss>=5&&miss%5==0){al.Widen();al.See(dt,pp,qq,tr.Vel.magnitude,eye,dr);}}det.RemoveAt(i--);}
+   for(int i=0;i<det.Count;i++)if((double)det[i][0]<=t){double dt=(double)det[i][1];Vector3 pp;Quaternion qq;float fy;if(tr.Sample(dt+al.Lag,out pp,out qq,out fy)){var dr=(Vector3)det[i][2];float sg;float gap=Math.Abs(al.Gap(pp,qq,tr.VelAt(dt+al.Lag),eye,dr,out sg));bool fits=gap/Math.Min(1.2f,Math.Max(.22f,3*sg))<=1;if(fits&&al.See(dt,pp,qq,tr.VelAt(dt+al.Lag),eye,dr))miss=0;else if(lone&&++miss>=5&&miss%5==0){al.Widen();al.See(dt,pp,qq,tr.VelAt(dt+al.Lag),eye,dr);}}det.RemoveAt(i--);}
    if(t<8)continue; // let it settle like the countdown does
    // old: 100 ms before now, by arrival time
    double ot=t-.1; Vector3 o=Vector3.zero;bool have=false; for(int i=oldBuf.Count-1;i>0;i--)if(oldBuf[i-1].t<=ot){float k=(float)Math.Min(1,(ot-oldBuf[i-1].t)/Math.Max(1e-4,oldBuf[i].t-oldBuf[i-1].t));o=Vector3.Lerp(oldBuf[i-1].p,oldBuf[i].p,k);have=true;break;}
    if(!have)continue; o=o-new Vector3((float)Math.Sin(Math.PI+yawErr),0,(float)Math.Cos(Math.PI+yawErr))*.24f; oe.Add(Math.Abs(o.x-real.x));
-   Vector3 p;Quaternion q;float fl;tr.Sample(shown,out p,out q,out fl); var body=al.Apply(p,q,fl); ne.Add(Math.Abs(body.head.x-real.x));
+   Vector3 p;Quaternion q;float fl;tr.Sample(shown+al.Lag,out p,out q,out fl); var body=al.Apply(p,q,fl); ne.Add(Math.Abs(body.head.x-real.x));
    if(R.NextDouble()<.12){ // a shot at the chest, hand shake 0.5 degrees
      shots++; var aim=real+new Vector3((float)(G()*.04),-.35f+(float)G()*.04f,0); var d=(aim-eye).normalized; Zone z;float ds,ms;
      if(new Body{head=o+new Vector3(0,.04f,0),floorY=0}.Hit(eye,d,0,out z,out ds,out ms))oh++;
      if(body.Hit(eye,d,0,out z,out ds,out ms)){nh++;lh++;} else pend.Add(new object[]{shown,eye,d}); }
-   for(int i=0;i<pend.Count;i++)if(tr.Newest>=(double)pend[i][0]){tr.Sample((double)pend[i][0],out p,out q,out fl);Zone z;float ds,ms;if(al.Apply(p,q,fl).Hit((Vector3)pend[i][1],(Vector3)pend[i][2],0,out z,out ds,out ms))lh++;pend.RemoveAt(i--);}
+   for(int i=0;i<pend.Count;i++)if(tr.Newest>=(double)pend[i][0]+al.Lag){tr.Sample((double)pend[i][0]+al.Lag,out p,out q,out fl);Zone z;float ds,ms;if(al.Apply(p,q,fl).Hit((Vector3)pend[i][1],(Vector3)pend[i][2],0,out z,out ds,out ms))lh++;pend.RemoveAt(i--);}
   }
   oe.Sort();ne.Sort(); Func<List<double>,double,string> P=(l,k)=>(l[(int)(l.Count*k)]*100).ToString("0").PadLeft(3);
   Console.WriteLine("  "+name.PadRight(44)+" gap old "+P(oe,.5)+"/"+P(oe,.95)+" cm  new "+P(ne,.5)+"/"+P(ne,.95)+" cm   body shots that count: old "+(100*oh/shots)+"%  new "+(100*nh/shots)+"%  +late check "+(100*lh/shots)+"%");
@@ -72,6 +72,8 @@ static class T {
   Sim(1,false,.05,.12,"walking, maps off, camera lock OFF");
   Sim(1,true,.21,.6,"walking, maps 12 deg + 60 cm off, one rival",true); Sim(2,true,.21,.6,"fast strafe, maps 12 deg + 60 cm off, one rival",true); Sim(2,true,.35,1.5,"fast strafe, maps 20 deg + 1.5 m off, one rival",true); Sim(2,true,.05,.12,"fast strafe, person found in 1 of 4 pictures",false,.25);
   // a stranger 1.5 m beside the player must not pull the hit area away
-  var a=new AlignFilter();int taken=0;for(int i=0;i<60;i++)if(a.See(i*.07,new Vector3(0,1.4f,4),Quaternion.Yaw(Math.PI),0,new Vector3(0,1.5f,0),new Vector3(1.5f,1.4f,4.2f)))taken++;
+  var a=new AlignFilter();int taken=0;for(int i=0;i<60;i++)if(a.See(i*.07,new Vector3(0,1.4f,4),Quaternion.Yaw(Math.PI),Vector3.zero,new Vector3(0,1.5f,0),new Vector3(1.5f,1.4f,4.2f)))taken++;
   Ok(taken==0,"someone else 1.5 m away is refused"); 
+  // which cores are the fast ones: 4+4 (Dimensity 7300), 3+4+1 (Snapdragon 8 Gen 2), 6+2 (Snapdragon 695), all the same, nothing readable
+  ulong mk;int nf; mk=Cores.Faster(new long[]{338,338,338,338,1024,1024,1024,1024,-1,-1},out nf); Ok(mk==0xF0&&nf==4,"4 slow + 4 fast cores: the fast ones"); mk=Cores.Faster(new long[]{2016000,2016000,2016000,2803200,2803200,2803200,2803200,3187200,-1},out nf); Ok(mk==0xF8&&nf==5,"3 + 4 + 1 cores: the upper five"); mk=Cores.Faster(new long[]{1,1,1,1,1,1,2,2},out nf); Ok(nf==2,"6 + 2 cores: only two fast ones, they stay with the game"); mk=Cores.Faster(new long[]{5,5,5,5},out nf); Ok(mk==0&&nf==0,"all the same: nothing to choose"); mk=Cores.Faster(new long[]{-1,-1},out nf); Ok(mk==0,"nothing readable: nothing chosen");
   Console.WriteLine(fails==0?"ALL OK":fails+" FAILED"); return fails; } }

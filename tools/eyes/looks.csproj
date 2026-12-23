@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><LangVersion>9.0</LangVersion><Nullable>disable</Nullable><DefineConstants>UNITY_ANDROID</DefineConstants><EnableDefaultCompileItems>false</EnableDefaultCompileItems><RollForward>Major</RollForward><UseAppHost>false</UseAppHost><NoWarn>$(NoWarn);0618;0649;0414;0169;0219;0168;0162;0067;8632</NoWarn></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Looks.cs;Shim2.cs;../tracktest/Shim.cs" />
+    <Compile Include="../../unity/Assets/Scripts/Runtime/Eyes.cs;../../unity/Assets/Scripts/Runtime/Cores.cs;../../unity/Assets/Scripts/Runtime/Net.cs" />
+  </ItemGroup>
+</Project>

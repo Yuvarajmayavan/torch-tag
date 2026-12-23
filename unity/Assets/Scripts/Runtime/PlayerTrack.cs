@@ -50,6 +50,9 @@ namespace TorchTag
             Vel = v;
         }
 
+        // how fast they moved at moment t (over a tenth of a second around it)
+        public Vector3 VelAt(double t) { if (n < 2 || t > b[n - 1].t - .02) return Vel; double a = Math.Max(b[0].t, t - .05), z = Math.Min(b[n - 1].t, t + .05); if (z - a < .03) return Vel; Sample(a, out var p, out _, out _); Sample(z, out var q, out _, out _); var v = (q - p) * (float)(1 / (z - a)); float m = v.magnitude; return m > 6 ? v * (6 / m) : v; }
+
         // how far past the newest pose a moment lies (seconds, 0 = known)
         public float Ahead(double t) => n == 0 ? 9 : (float)Math.Max(0, t - b[n - 1].t);
 
@@ -116,26 +119,32 @@ namespace TorchTag
 
     // Two phones line up once, and then each one's map creeps a little. Every time the camera sees the person, the sideways
     // gap between where they are seen and where the network says they are is measured, and a small Kalman filter turns those
-    // gaps into: a turn, a shift, and how far behind the phone this person stands.
+    // gaps into: a turn, a shift, how far behind the phone this person stands, and how late the two phones' pictures are
+    // against each other (0.9.37: no two phone models stamp their pictures alike, and at a run 30 ms are a hand's width).
     public class AlignFilter
     {
-        readonly double[] x = new double[4];                 // turn (rad), shift x, shift z, extra distance behind the phone
-        readonly double[,] P = new double[4, 4];
-        static readonly double[] Prior = { .07, .16, .16, .10 }, Drift = { .004, .025, .025, .01 }, Fresh = { .055, .12, .12, .10 };    // one sigma; drift per sqrt(second); right after the scan (LineUp is good to a few centimetres)
-        double last = -1; int refused; float dy;
+        const int D = 5; readonly double[] x = new double[D];                 // turn (rad), shift x, shift z, extra distance behind the phone, lag (s)
+        readonly double[,] P = new double[D, D]; readonly double[] K = new double[D], H = new double[D]; readonly double[,] np = new double[D, D];
+        static readonly double[] Prior = { .07, .16, .16, .10, .030 }, Drift = { .004, .025, .025, .01, .0015 }, Fresh = { .055, .12, .12, .10, .030 };    // one sigma; drift per sqrt(second); right after the scan (LineUp is good to a few centimetres)
+        double last = -1, restless = 1; int refused; float dy;        // restless: how much bigger the gaps are than they should be (1 = as expected)
         public int Count { get; private set; }
         public double LastAt { get; private set; } = -99;
         public float LastGap { get; private set; }
+        // the person in this phone's picture of moment t is where their phone was at t + Lag
+        public double Lag => x[4];
+        public float Behind => Body.Back + (float)x[3];
+        public string Info => Count + " looks, pictures " + (x[4] >= 0 ? "+" : "") + Mathf.RoundToInt((float)x[4] * 1000) + " ms, map turned " + Math.Round(x[0] * 57.3, 1) + " deg, moved " + Mathf.RoundToInt(Mathf.Sqrt((float)(x[1] * x[1] + x[2] * x[2])) * 100) + " cm, stands " + Mathf.RoundToInt(Behind * 100) + " cm behind the phone, restless " + Math.Round(restless, 1);
 
         public AlignFilter() { Reset(); }
-        public void Reset() { for (int i = 0; i < 4; i++) x[i] = 0; dy = 0; Count = 0; LastAt = -99; Loosen(); for (int i = 0; i < 4; i++) P[i, i] = Fresh[i] * Fresh[i]; }
+        public void Reset() { for (int i = 0; i < D; i++) x[i] = 0; dy = 0; Count = 0; LastAt = -99; restless = 1; Loosen(); for (int i = 0; i < D; i++) P[i, i] = Fresh[i] * Fresh[i]; }
         // believe the camera again, even if it puts the player metres away from where the network has them
-        public void Widen() { for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) P[i, j] = i == j ? (i == 0 ? .16 : i < 3 ? 2.2 : .02) : 0; refused = 0; wide = 3; } int wide;
-        public void Loosen() { for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) P[i, j] = i == j ? Prior[i] * Prior[i] : 0; refused = 0; }
+        public void Widen() { double l = P[4, 4]; for (int i = 0; i < D; i++) for (int j = 0; j < D; j++) P[i, j] = i == j ? (i == 0 ? .16 : i < 3 ? 2.2 : i == 3 ? .02 : l) : 0; refused = 0; wide = 3; } int wide;
+        // their map jumped: the place has to be learned again, the clocks have not changed
+        public void Loosen() { double l = P[4, 4]; for (int i = 0; i < D; i++) for (int j = 0; j < D; j++) P[i, j] = i == j ? (i == 4 && l > 0 ? l : Prior[i] * Prior[i]) : 0; refused = 0; }
 
         static Vector3 Turn(Vector3 v, double a) { float c = (float)Math.Cos(a), s = (float)Math.Sin(a); return new Vector3(v.x * c + v.z * s, v.y, -v.x * s + v.z * c); }
 
-        // the corrected person for a phone pose given in this phone's space
+        // the corrected person for a phone pose given in this phone's space (the pose of moment t + Lag)
         public Body Apply(Vector3 phone, Quaternion q, float floorY)
         {
             var f = Body.Flat(q);
@@ -145,40 +154,40 @@ namespace TorchTag
         }
 
         // sideways gap (m, + = the network puts them to the right of where they are seen) and how sure we were
-        public float Gap(Vector3 phone, Quaternion q, Vector3 eye, Vector3 seenDir, out float sigma)
+        public float Gap(Vector3 phone, Quaternion q, Vector3 vel, Vector3 eye, Vector3 seenDir, out float sigma)
         {
-            double[] H; float dist; double r = Measure(phone, q, eye, seenDir, out H, out dist);
-            sigma = (float)Math.Sqrt(Var(H) + Noise(dist, 0)); return (float)r;
+            double r = Measure(phone, q, vel, eye, seenDir, out float dist);
+            sigma = (float)Math.Sqrt(Var() + Noise(dist, 0)); return (float)r;
         }
-        double Measure(Vector3 phone, Quaternion q, Vector3 eye, Vector3 seenDir, out double[] H, out float dist)
+        double Measure(Vector3 phone, Quaternion q, Vector3 vel, Vector3 eye, Vector3 seenDir, out float dist)
         {
             var f = Body.Flat(q); var o = seenDir; o.y = 0; o = o.normalized; var n = new Vector3(o.z, 0, -o.x);
             var v = Turn(phone - f * (Body.Back + (float)x[3]), x[0]);
             var h = v + new Vector3((float)x[1], 0, (float)x[2]); var d = h - eye; d.y = 0; dist = d.magnitude;
-            var ft = Turn(f, x[0]);
-            H = new double[] { n.x * v.z - n.z * v.x, n.x, n.z, -(n.x * ft.x + n.z * ft.z) };
+            var ft = Turn(f, x[0]); var vt = Turn(vel, x[0]);
+            H[0] = n.x * v.z - n.z * v.x; H[1] = n.x; H[2] = n.z; H[3] = -(n.x * ft.x + n.z * ft.z); H[4] = n.x * vt.x + n.z * vt.z;
             return n.x * d.x + n.z * d.z;
         }
-        double Var(double[] H) { double s = 0; for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) s += H[i] * P[i, j] * H[j]; return s; }
+        double Var() { double s = 0; for (int i = 0; i < D; i++) for (int j = 0; j < D; j++) s += H[i] * P[i, j] * H[j]; return s; }
         static double Noise(float dist, float speed) { double s = .045 + .008 * dist + .02 * speed; return s * s; }
 
-        // the camera saw this person at time t in direction seenDir from eye. False = didn't fit (someone else?)
-        public bool See(double t, Vector3 phone, Quaternion q, float speed, Vector3 eye, Vector3 seenDir)
+        // the camera saw this person at time t in direction seenDir from eye; phone: their pose at t + Lag, vel: how they moved.
+        // False = didn't fit (someone else?)
+        public bool See(double t, Vector3 phone, Quaternion q, Vector3 vel, Vector3 eye, Vector3 seenDir)
         {
-            if (last >= 0) { double el = Math.Min(20, Math.Max(0, t - last)); for (int i = 0; i < 4; i++) P[i, i] = Math.Max(P[i, i], Math.Min(P[i, i] + Drift[i] * Drift[i] * el, Prior[i] * Prior[i] * 1.5)); }      // only ever adds: taking away from the diagonal alone would break the matrix
+            if (last >= 0) { double el = Math.Min(20, Math.Max(0, t - last)); for (int i = 0; i < D; i++) P[i, i] = Math.Max(P[i, i], Math.Min(P[i, i] + Drift[i] * Drift[i] * el * (i < 3 ? restless : 1), Prior[i] * Prior[i] * 1.5)); }      // only ever adds: taking away from the diagonal alone would break the matrix
             last = t;
-            double[] H; float dist; double r = Measure(phone, q, eye, seenDir, out H, out dist);
+            double r = Measure(phone, q, vel, eye, seenDir, out float dist);
             if (dist < .7f) return false;
-            double S = Var(H) + Noise(dist, speed), lim = wide > 0 ? 6 : Math.Min(1.2, Math.Max(.22, 3 * Math.Sqrt(S))); if (wide > 0) wide--;
-            LastGap = (float)r;
+            double S = Var() + Noise(dist, vel.magnitude), lim = wide > 0 ? 6 : Math.Min(1.2, Math.Max(.22, 3 * Math.Sqrt(S))); if (wide > 0) wide--;
+            LastGap = (float)r; restless += (Math.Min(40, 1 + 12 * Math.Max(0, r * r / S - 1.3)) - restless) * .08;
             if (Math.Abs(r) > lim) { if (++refused > 20) Loosen(); return false; }
             refused = 0;
-            var K = new double[4]; for (int i = 0; i < 4; i++) { double s = 0; for (int j = 0; j < 4; j++) s += P[i, j] * H[j]; K[i] = s / S; }
-            for (int i = 0; i < 4; i++) x[i] -= K[i] * r;
-            x[3] = Math.Max(-.12, Math.Min(.35, x[3]));
-            var np = new double[4, 4];
-            for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) { double s = 0; for (int k = 0; k < 4; k++) s += ((i == k ? 1 : 0) - K[i] * H[k]) * P[k, j]; np[i, j] = s; }
-            for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) P[i, j] = (np[i, j] + np[j, i]) * .5;
+            for (int i = 0; i < D; i++) { double s = 0; for (int j = 0; j < D; j++) s += P[i, j] * H[j]; K[i] = s / S; }
+            for (int i = 0; i < D; i++) x[i] -= K[i] * r;
+            x[3] = Math.Max(-.12, Math.Min(.35, x[3])); x[4] = Math.Max(-.08, Math.Min(.08, x[4]));
+            for (int i = 0; i < D; i++) for (int j = 0; j < D; j++) { double s = 0; for (int k = 0; k < D; k++) s += ((i == k ? 1 : 0) - K[i] * H[k]) * P[k, j]; np[i, j] = s; }
+            for (int i = 0; i < D; i++) for (int j = 0; j < D; j++) P[i, j] = (np[i, j] + np[j, i]) * .5;
             Count++; LastAt = t; return true;
         }
         // the top of the person in the picture is at this height where they stand (metres, this phone's space)

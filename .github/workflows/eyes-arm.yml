@@ -1,0 +1,39 @@
+name: Check the person finder on a real ARM chip
+
+# Runs the app's own LiteRT library (arm64, Android) with both models: how long one look takes, and whether the answers are
+# right; then the game's own finder code (Eyes.cs) with a figure walking about. Runs on the eyes-check branch only.
+on:
+  push:
+    branches: [eyes-check]
+
+permissions:
+  contents: read
+
+jobs:
+  look:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Pictures and program
+        run: |
+          pip install --quiet --break-system-packages pillow
+          python3 - <<'PY'
+          from PIL import Image
+          p='tools/eyes/'; open(p+'person.raw','wb').write(Image.open(p+'person.png').convert('RGB').tobytes()); open(p+'room.raw','wb').write(Image.open(p+'room.jpg').convert('RGB').tobytes()); m=Image.open(p+'man.png').convert('RGBA'); open(p+'man.raw','wb').write(m.tobytes()); open(p+'man.txt','w').write('%d %d'%m.size)
+          PY
+          dotnet build -nologo -v q -o /tmp/looks tools/eyes/looks.csproj && mkdir -p tools/eyes/run && cp /tmp/looks/looks.dll /tmp/looks/looks.runtimeconfig.json tools/eyes/run/ && ls -la tools/eyes/run
+          lscpu | grep -E "Model name|^CPU"
+      - name: Run it inside Android's C library
+        run: |
+          docker run --rm --privileged -v "$PWD:/w" termux/termux-docker:aarch64 bash -c '
+            (apt-get update && apt-get install -yq clang) > $HOME/apt.txt 2>&1 || { tail -20 $HOME/apt.txt; exit 1; }
+            apt-cache search dotnet | head -20
+            (apt-get install -yq dotnet-runtime-8.0 || apt-get install -yq dotnet8.0 || apt-get install -yq dotnet-runtime-9.0 || apt-get install -yq dotnet-runtime-10.0) > $HOME/apt2.txt 2>&1 || tail -20 $HOME/apt2.txt
+            mkdir -p $HOME/t && cp /w/unity/Assets/Plugins/Android/libs/arm64-v8a/libtensorflowlite_jni.so /w/tools/eyes/run/* $HOME/t/
+            if [ ! -e /system/lib64/liblog.so ]; then printf "int __android_log_print(int p,const char*t,const char*f,...){return 0;} int __android_log_vprint(int p,const char*t,const char*f,void*a){return 0;} int __android_log_write(int p,const char*t,const char*m){return 0;}" > $HOME/t/log.c; clang -shared -fPIC -o $HOME/t/liblog.so $HOME/t/log.c; fi
+            R=/w/unity/Assets/Resources; E=/w/tools/eyes; cd $E && clang -O2 -Wall arm.c -o $HOME/t/arm -ldl -lm && cd $HOME/t && export LD_LIBRARY_PATH=$HOME/t && ./arm $HOME/t/libtensorflowlite_jni.so $R/people.bytes $R/outline.bytes $E/person.raw 2>/dev/null
+            echo "--- the finder code of the game"; dotnet looks.dll $E/room.raw $E/man.raw $(cat $E/man.txt) $R/people.bytes $R/outline.bytes 2>&1 | grep -v VERBOSE'

@@ -9,7 +9,7 @@ namespace UnityEngine {
   public static Vector3 operator-(Vector3 a)=>new Vector3(-a.x,-a.y,-a.z);
   public static Vector3 operator*(Vector3 a,float k)=>new Vector3(a.x*k,a.y*k,a.z*k); public static Vector3 operator*(float k,Vector3 a)=>a*k;
   public static Vector3 operator/(Vector3 a,float k)=>a*(1/k); public float this[int i]{get=>i==0?x:i==1?y:z;set{if(i==0)x=value;else if(i==1)y=value;else z=value;}}
-  public static float Dot(Vector3 a,Vector3 b)=>a.x*b.x+a.y*b.y+a.z*b.z; public static Vector3 Lerp(Vector3 a,Vector3 b,float k)=>a+(b-a)*Mathf.Clamp01(k);}
+  public static Vector3 ClampMagnitude(Vector3 v,float m)=>v.sqrMagnitude>m*m?v.normalized*m:v; public static float Dot(Vector3 a,Vector3 b)=>a.x*b.x+a.y*b.y+a.z*b.z; public static Vector3 Lerp(Vector3 a,Vector3 b,float k)=>a+(b-a)*Mathf.Clamp01(k);}
  public struct Quaternion { public float x,y,z,w; public Quaternion(float a,float b,float c,float d){x=a;y=b;z=c;w=d;} public static Quaternion identity=>new Quaternion(0,0,0,1);
   public static Quaternion operator*(Quaternion a,Quaternion b)=>new Quaternion(a.w*b.x+a.x*b.w+a.y*b.z-a.z*b.y,a.w*b.y+a.y*b.w+a.z*b.x-a.x*b.z,a.w*b.z+a.z*b.w+a.x*b.y-a.y*b.x,a.w*b.w-a.x*b.x-a.y*b.y-a.z*b.z);
   public static Quaternion Inverse(Quaternion q)=>new Quaternion(-q.x,-q.y,-q.z,q.w); static Quaternion Ax(float a,int i){double r=a*Math.PI/360;float s=(float)Math.Sin(r);return new Quaternion(i==0?s:0,i==1?s:0,i==2?s:0,(float)Math.Cos(r));} public static Quaternion Euler(float a,float b,float c)=>Ax(b,1)*Ax(a,0)*Ax(c,2);
