@@ -14,7 +14,7 @@ namespace TorchTag
         public const float HomeFov = 34, GunFov = 45; public static float Lens = HomeFov;        // a film chooses its own lens for every shot
         void LateUpdate()
         {
-            if (!main || !view) return;
+            TT.Step("late scripts"); if (!main || !view) return;
             if (Home) { view.projectionMatrix = Matrix4x4.Perspective(Lens, Screen.width / (float)Mathf.Max(1, Screen.height), view.nearClipPlane, view.farClipPlane); return; }
             // in the game the gun has its own, wider lens, like every top shooter: a phone camera's lens is so narrow that the
             // gun would fill the screen. Its middle is exactly the middle of the screen, where the crosshair is

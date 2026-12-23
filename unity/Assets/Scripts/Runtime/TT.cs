@@ -56,11 +56,13 @@ namespace TorchTag
 
     public static class TT
     {
-        // the build check measures with this where the time goes; the app itself doesn't contain the calls
-        [System.Diagnostics.Conditional("UNITY_EDITOR")] public static void Step(string what)
+        // what has just been done: the build check measures with this where the time goes, and on the phone the test report says what a late picture was busy with
+        public static void Step(string what)
         {
 #if UNITY_EDITOR
             if (Application.isPlaying) AutoPlay.Mark(what);
+#else
+            PhoneWork.Mark(what);
 #endif
         }
         public static readonly WeaponStats[] Weapons =

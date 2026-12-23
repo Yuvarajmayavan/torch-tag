@@ -37,3 +37,12 @@ jobs:
             if [ ! -e /system/lib64/liblog.so ]; then printf "int __android_log_print(int p,const char*t,const char*f,...){return 0;} int __android_log_vprint(int p,const char*t,const char*f,void*a){return 0;} int __android_log_write(int p,const char*t,const char*m){return 0;}" > $HOME/t/log.c; clang -shared -fPIC -o $HOME/t/liblog.so $HOME/t/log.c; fi
             R=/w/unity/Assets/Resources; E=/w/tools/eyes; cd $E && clang -O2 -Wall arm.c -o $HOME/t/arm -ldl -lm && cd $HOME/t && export LD_LIBRARY_PATH=$HOME/t && ./arm $HOME/t/libtensorflowlite_jni.so $R/people.bytes $R/outline.bytes $E/person.raw 2>/dev/null
             echo "--- the finder code of the game"; dotnet looks.dll $E/room.raw $E/man.raw $(cat $E/man.txt) $R/people.bytes $R/outline.bytes 2>&1 | grep -v VERBOSE'
+
+  android-names:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: The functions of Android that the game calls by name
+        run: |
+          B=$(ls -d "$ANDROID_NDK"/toolchains/llvm/prebuilt/linux-x86_64/bin | head -1); echo "$B"
+          for api in 24 33; do "$B/clang" --target=aarch64-linux-android$api -Wall -Werror -Wno-deprecated-declarations -o /tmp/names$api tools/ndk/names.c -landroid && echo "API $api: every name and every place is right"; done

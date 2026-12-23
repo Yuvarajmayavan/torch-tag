@@ -85,7 +85,7 @@ namespace TorchTag
             Loadout.Check(Weapon); Weapon.Take(0, true);
             LiveContent.I.LoadGuns(Weapon);
             fx.Floor = floor;
-            People = gameObject.AddComponent<People>(); People.Init(this); People.OnLate = Weapon.LateMan; RoomKeep.Make(this);
+            People = gameObject.AddComponent<People>(); People.Init(this); People.OnLate = Weapon.LateMan; RoomKeep.Make(this); SteadyView.Make(this); PhoneWork.Make(this);
             Mp = gameObject.AddComponent<Mp>();
             Mp.Init(this);
             Coop = new Coop(this);
@@ -140,7 +140,7 @@ namespace TorchTag
         {
             bool home = AtHome || state == State.Film;
             floor.SetCamera(!home); People.Playing = state == State.Play || state == State.Paused || (state == State.Mp && Mp.IsCoop);
-            ShowHome(OnStage, state == State.Film); TickWarm(); if (Stage) Stage.Tick(Time.unscaledDeltaTime); { bool fight = state == State.Play || state == State.Mp; if (smooth) smooth.Tick(fight); if (fight) Report.Frame(Time.unscaledDeltaTime); }
+            ShowHome(OnStage, state == State.Film); TickWarm(); if (Stage) Stage.Tick(Time.unscaledDeltaTime); { bool fight = state == State.Play || state == State.Mp; if (smooth) smooth.Tick(fight, floor.CamOn && state != State.Over); if (fight) Report.Frame(Time.unscaledDeltaTime); }
         }
         void ShowHome(bool stage, bool film = false)
         {
@@ -151,7 +151,7 @@ namespace TorchTag
         // a film takes the whole screen: no fight, no phone camera, no garage
         State before; public void FilmMode(bool on)
         {
-            if (on) { before = state == State.Film ? State.Menu : state; ClearArena(); state = State.Film; if (Weapon) { Weapon.ClearInput(); Weapon.SetPreview(false); } if (Stage) Stage.Show(false); if (sun) sun.enabled = false; QualitySettings.shadows = ShadowQuality.All; QualitySettings.shadowDistance = 14; ShowHome(false, true); }          // a film has its own lamps: the sun of the room would shine on the guns
+            if (on) { before = state == State.Film ? State.Menu : state; ClearArena(); state = State.Film; if (Weapon) { Weapon.ClearInput(); Weapon.SetPreview(false); } if (Stage) Stage.Show(false); if (sun) sun.enabled = false; QualitySettings.shadows = AutoSmooth.Home < 3 ? ShadowQuality.All : ShadowQuality.HardOnly; QualitySettings.shadowDistance = 14; ShowHome(false, true); }          // a film has its own lamps: the sun of the room would shine on the guns
             else { state = before == State.Play || before == State.Paused ? State.Over : before; if (sun) sun.enabled = !(Stage && Stage.On); if (floor) floor.ShadowsAgain(); }
         }
         // the light in the player's room turns orange when the night is over: a window's patch on the floor, warmer light on people and robots
@@ -378,7 +378,7 @@ namespace TorchTag
             switch (state)
             {
                 case State.Scan:
-                    Hud.Scan(floor.ScanProgress, floor.Hint);
+                    Hud.Scan(floor.ScanProgress, PhoneWork.Hint ?? floor.Hint);
                     if (floor.Ready) { Sfx.I.Play("confirm", .8f); BeginPlay(); }
                     break;
                 case State.Play: TickPlay(dt); break;

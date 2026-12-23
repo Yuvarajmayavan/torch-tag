@@ -70,7 +70,7 @@ namespace TorchTag
         public void ShadowsAgain() => ApplyShadows();
         void ApplyShadows()
         {
-            QualitySettings.shadows = Shadows ? ShadowQuality.HardOnly : ShadowQuality.Disable;
+            QualitySettings.shadows = Shadows && !AutoSmooth.NoShadows ? ShadowQuality.HardOnly : ShadowQuality.Disable;
             QualitySettings.shadowResolution = quality == 2 ? ShadowResolution.High : ShadowResolution.Medium;
             QualitySettings.shadowCascades = 0;
             QualitySettings.shadowDistance = 18;
@@ -106,7 +106,7 @@ namespace TorchTag
         static readonly Vector2[] Around = { Vector2.zero, new Vector2(.016f, 0), new Vector2(-.016f, 0), new Vector2(0, .03f), new Vector2(0, -.03f) }; int covAt = -1; float covFar, covMid; bool covOk; Vector2 covP;
         public bool Covered(Ray ray, float dist, out Vector3 at)
         {
-            at = Vector3.zero; if (!rays || !cam || !RealWorld || dist < 1.1f || RoomKeep.Lost || !Hides) return false; var v = cam.WorldToViewportPoint(ray.origin + ray.direction * 3); if (v.z <= 0 || v.x < .02f || v.x > .98f || v.y < .04f || v.y > .96f) return false;
+            at = Vector3.zero; if (!rays || !cam || !RealWorld || dist < 1.1f || RoomKeep.Lost || !Hides) return false; var v = SteadyView.InPicture(cam, ray.origin + ray.direction * 3); if (v.z <= 0 || v.x < .02f || v.x > .98f || v.y < .04f || v.y > .96f) return false;
             // the pellets of one shot ask once
             if (covAt != Time.frameCount || (covP - (Vector2)v).sqrMagnitude > .0009f)
             {
@@ -174,11 +174,13 @@ namespace TorchTag
         bool DepthRay(Ray ray, out Vector3 p, out Vector3 n, out float d)
         {
             p = n = Vector3.zero; d = float.MaxValue;
-            var sp = cam.WorldToScreenPoint(ray.origin + ray.direction * 3);
+            var sp = Dots(ray.origin + ray.direction * 3);
             if (sp.z <= 0 || sp.x <= 0 || sp.y <= 0 || sp.x >= Screen.width || sp.y >= Screen.height || !rays.Raycast(new Vector2(sp.x, sp.y), hits, TrackableType.Depth)) return false;
             foreach (var h in hits) { float x = Vector3.Dot(h.pose.position - ray.origin, ray.direction); if (x > .25f && x < d) { d = x; p = ray.origin + ray.direction * x; n = h.pose.up; } }
             return d < float.MaxValue;
         }
+        // where a place lies in the camera's own picture, in dots of the screen
+        Vector3 Dots(Vector3 at) { var v = SteadyView.InPicture(cam, at); return new Vector3(v.x * Screen.width, v.y * Screen.height, v.z); }
         // the phone's depth in a direction, 0 if it has none
         public float DepthAt(Vector3 from, Vector3 dir)
         {
@@ -200,7 +202,7 @@ namespace TorchTag
                 // depth hit along the same flat line, when it is on screen
                 if (cam && RealWorld)
                 {
-                    var sp = cam.WorldToScreenPoint(eye + dir * 3);
+                    var sp = Dots(eye + dir * 3);
                     if (sp.z > 0 && sp.x > 0 && sp.y > 0 && sp.x < Screen.width && sp.y < Screen.height &&
                         rays.Raycast(new Vector2(sp.x, sp.y), hits, TrackableType.Depth))
                         foreach (var h in hits) { var d = h.pose.position - eye; d.y = 0; if (d.magnitude > .5f) best = Mathf.Min(best, d.magnitude); }
@@ -229,7 +231,7 @@ namespace TorchTag
             if (camOn == on || !session) return;
             camOn = on; camOnAt = Time.unscaledTime; camLive = false;
             if (!camBack && camMgr) camBack = camMgr.GetComponent<ARCameraBackground>();
-            if (camBack) camBack.enabled = on;               // so the last picture of the old game never flashes up
+            if (on) SteadyView.Dress(camBack); if (camBack) camBack.enabled = on;               // so the last picture of the old game never flashes up
             session.enabled = on;
             if (on) return;
             Ready = false; Fallback = false; Scanning = false;
@@ -322,7 +324,7 @@ namespace TorchTag
             }
             if (shadowPlane && cam)
             {
-                bool show = Ready && Shadows;
+                bool show = Ready && Shadows && QualitySettings.shadows != ShadowQuality.Disable;       // (it would be drawn over the whole floor for nothing)
                 if (shadowPlane.gameObject.activeSelf != show) shadowPlane.gameObject.SetActive(show);
                 if (show) shadowPlane.position = new Vector3(cam.transform.position.x, Y + .002f, cam.transform.position.z);
             }
