@@ -6,6 +6,8 @@ APK=$1; PKG=$2; SECS=${3:-600}; mkdir -p phone; A="timeout 60 adb"
 echo "android $($A shell getprop ro.build.version.release), processors $($A shell getprop ro.product.cpu.abilist)"
 timeout 400 adb install -r -g "$APK" || exit 1
 $A logcat -G 16M
+# there is no graphics chip here: a smaller screen, or one picture takes a second
+$A shell wm size 720x1520; $A shell wm density 280
 # nothing may lie over the game: an app without the focus is not started by Unity
 $A shell settings put secure immersive_mode_confirmations confirmed; $A shell settings put global hide_error_dialogs 1
 $A shell svc power stayon true; $A shell input keyevent 82; sleep 20; $A shell input keyevent 3; sleep 5; $A logcat -c
@@ -19,5 +21,5 @@ while [ $(( $(date +%s) - T0 )) -lt "$SECS" ]; do
 done
 $A logcat -d > phone/log.txt; $A logcat -d -s Unity:V > phone/unity.txt; $A logcat -d -b crash > phone/crash.txt
 echo "--- what the app says"; grep -a "Room Wars check: " phone/unity.txt | sed 's/.*Room Wars check: //'
-echo "--- errors"; grep -aE " E Unity|Exception" phone/unity.txt | grep -av "Room Wars check" | cut -c1-300 | sort | uniq -c | sort -rn | head -30; head -40 phone/crash.txt
+echo "--- errors"; grep -aE " E Unity|Exception" phone/unity.txt | grep -av "Room Wars check" | sed 's/^.* [EWI] Unity *: //' | grep -av "^ *$\|^\[ line" | cut -c1-300 | sort | uniq -c | sort -rn | head -40; head -40 phone/crash.txt
 [ -n "$end" ] && ! grep -aq "Room Wars check: .*NOT " phone/unity.txt

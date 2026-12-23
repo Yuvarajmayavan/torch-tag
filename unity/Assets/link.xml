@@ -1,0 +1,9 @@
+<linker>
+  <!-- Unity's ready-made shapes bring these along by name, so nothing in the scripts shows that they are needed (found on the pretended phone, 0.9.40) -->
+  <assembly fullname="UnityEngine.PhysicsModule">
+    <type fullname="UnityEngine.CapsuleCollider" preserve="all" />
+    <type fullname="UnityEngine.SphereCollider" preserve="all" />
+    <type fullname="UnityEngine.BoxCollider" preserve="all" />
+    <type fullname="UnityEngine.MeshCollider" preserve="all" />
+  </assembly>
+</linker>

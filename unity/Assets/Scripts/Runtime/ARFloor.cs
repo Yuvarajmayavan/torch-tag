@@ -235,7 +235,7 @@ namespace TorchTag
         ARCameraBackground camBack;
         public void SetCamera(bool on)
         {
-            if (camOn == on || !session) return;
+            if (camOn == on || !session) return; if (SelfTest.On) { camOn = on; if (!on) Ready = Fallback = Scanning = false; return; }          // (a pretended phone has no camera and no Google AR)
             camOn = on; camOnAt = Time.unscaledTime; camLive = false;
             if (!camBack && camMgr) camBack = camMgr.GetComponent<ARCameraBackground>();
             if (on) SteadyView.Dress(camBack); if (camBack) camBack.enabled = on;               // so the last picture of the old game never flashes up

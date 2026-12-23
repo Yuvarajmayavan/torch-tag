@@ -58,9 +58,10 @@ namespace TorchTag
     {
         // Unity leaves out of the app what no script names. Its ready-made shapes bring these along: without the capsule every energy drink
         // wrote an error into the phone's log, with a search for where it came from, in the middle of the fight (until 0.9.38)
-        public static readonly System.Type[] Shapes = { typeof(CapsuleCollider), typeof(SphereCollider), typeof(BoxCollider), typeof(MeshCollider) };
+        // (link.xml names them for the builder; this line names them once more, and is never run)
+        static void Shapes(GameObject o) { o.AddComponent<CapsuleCollider>(); o.AddComponent<SphereCollider>(); o.AddComponent<BoxCollider>(); o.AddComponent<MeshCollider>(); }
         // a line in the log is a line, nobody has to find out where it came from: that takes a weak phone a millisecond or two
-        public static void QuietLog() { if (Application.isEditor || Shapes.Length < 4) return; Application.SetStackTraceLogType(LogType.Log, StackTraceLogType.None); Application.SetStackTraceLogType(LogType.Warning, StackTraceLogType.None); }
+        public static void QuietLog() { if (Application.isEditor) return; if (Time.frameCount < -5) Shapes(new GameObject()); Application.SetStackTraceLogType(LogType.Log, StackTraceLogType.None); Application.SetStackTraceLogType(LogType.Warning, StackTraceLogType.None); }
         // random numbers in a cube, for the grain and the camouflage of guns (Gun.shader). Never the filter for slanted pictures: it is of no use
         // here and takes many looks a dot (on the computer that builds the app one picture took 20 minutes with it)
         static Texture3D noise; public static void Noise()

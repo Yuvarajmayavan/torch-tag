@@ -167,6 +167,30 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  # the same once more in Android on an ARM computer: its processor is of a phone's kind, so the times of the main thread mean something.
+  # Only to look at, nothing waits for it
+  arm:
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: TorchTag-apk-${{ github.run_number }}
+      - name: Android in a container
+        run: bash tools/phone/arm.sh
+      - name: The app in it
+        run: bash tools/phone/start.sh TorchTag.apk com.yuvaraj.torchtag 900
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phone-arm-${{ github.run_number }}
+          path: phone
+          if-no-files-found: warn
+          retention-days: 14
+
   publish:
     needs: [build, phone]
     runs-on: ubuntu-latest
