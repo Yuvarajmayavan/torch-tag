@@ -26,6 +26,7 @@ namespace TorchTag
         public static int AimMode { get => I("aimmode", 1); set => PlayerPrefs.SetInt("sd-aimmode", value); }           // 0 hold, 1 tap
         public static bool Auto { get => I("auto", 0) == 1; set => PlayerPrefs.SetInt("sd-auto", value ? 1 : 0); }      // fires by itself when the crosshair is on an enemy
         public static int Level { get => I("level", 1); set => PlayerPrefs.SetInt("sd-level", value); }                 // 0 easy, 1 normal, 2 hard
+        public static int Rate { get => I("rate", 0); set => PlayerPrefs.SetInt("sd-rate", value); }                    // pictures a second: 0 by itself, 60, 90, 120
         public static int Layout { get => Mathf.Clamp(I("layout", 0), 0, 2); set => PlayerPrefs.SetInt("sd-layout", value); }
 
         static SdKeyPlace P(SdKeyId id, string name, int icon, float x, float y, float size, float alpha = .8f, bool on = true) => new SdKeyPlace { id = id, name = name, icon = icon, x = x, y = y, size = size, alpha = alpha, on = on };

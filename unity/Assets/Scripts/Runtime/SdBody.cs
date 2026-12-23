@@ -39,8 +39,12 @@ namespace TorchTag
                 for (int k = 0; k < s.subMeshCount; k++) { var q = mt.Length > 0 ? mt[Mathf.Min(k, mt.Length - 1)] : null; var cl = q && q.HasProperty("_Color") ? q.color : Color.grey; cl.a = q && q.HasProperty("_Gloss") ? Mathf.Clamp01(q.GetFloat("_Gloss") * .6f + (q.HasProperty("_Metal") ? q.GetFloat("_Metal") * .5f : 0)) : .3f; var tr = s.GetTriangles(k); for (int i = 0; i < tr.Length; i += 3) { t.Add(b + tr[i]); t.Add(b + tr[turn ? i + 2 : i + 1]); t.Add(b + tr[turn ? i + 1 : i + 2]); } foreach (int i in tr) col[i] = cl; }
                 for (int i = 0; i < sv.Length; i++) { v.Add(x.MultiplyPoint3x4(sv[i])); n.Add(nx.MultiplyVector(sn[i]).normalized); } c.AddRange(col);
             }
-            if (v.Count == 0) return null; var m = new Mesh { name = go.name }; if (v.Count > 65000) m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32; m.SetVertices(v); m.SetNormals(n); m.SetColors(c); m.SetTriangles(t, 0); m.RecalculateBounds(); if (float.IsNaN(m.bounds.size.x)) { Debug.Log("Room Wars: " + go.name + " could not be joined"); Object.Destroy(m); return null; } m.UploadMeshData(true); return m;
+            if (v.Count == 0) return null; SdThin.Make(v, n, c, t); var m = new Mesh { name = go.name }; if (v.Count > 65000) m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32; m.SetVertices(v); m.SetNormals(n); m.SetColors(c); m.SetTriangles(t, 0); m.RecalculateBounds(); if (float.IsNaN(m.bounds.size.x)) { Debug.Log("Room Wars: " + go.name + " could not be joined"); Object.Destroy(m); return null; } m.UploadMeshData(true); return m;
         }
+        // behind the loading picture everybody stands in front of the eye for a moment, with all that can shine on him: then nothing has to be
+        // prepared when he is seen for the first time in the fight
+        public void Rehearse(Vector3 p, Quaternion q) { if (!f) return; f.transform.SetPositionAndRotation(p, q); blob.position = p + Vector3.up * .02f; halo.SetPositionAndRotation(p + Vector3.up, q); flash.SetPositionAndRotation(p + Vector3.up * 1.4f, q); halo.gameObject.SetActive(true); flash.gameObject.SetActive(true); }
+        public void Place() { if (!f) return; at = was = m.p; yaw = m.yaw; f.transform.SetPositionAndRotation(at, Quaternion.Euler(0, yaw, 0)); halo.gameObject.SetActive(false); flash.gameObject.SetActive(false); }
         public static void Forget() { foreach (var m in whole.Values) if (m) Object.Destroy(m); whole.Clear(); }
         public void Shot(Vector3 to) { if (!f) return; f.Kick(); flashT = .05f; flash.localRotation = Quaternion.Euler(0, 0, Random.Range(0, 360)); flash.localScale = Vector3.one * Random.Range(.32f, .52f); }
         public Vector3 Muzzle => f ? f.MuzzleAt : m.Eye;

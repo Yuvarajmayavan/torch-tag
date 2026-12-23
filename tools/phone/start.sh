@@ -22,6 +22,7 @@ hands() {
     *"HAND still"*) s gyroscope 0:0:0 ;;
     *"HAND face down"*) s acceleration 0:0:-9.81 ;;
     *"HAND face up"*) s acceleration 9.81:0:0 ;;
+    *"HAND ask"*) i tap 592 193 ;;
     *"HAND pause"*) i tap 1469 48 ;;
     *"HAND controls"*) i tap 220 589 ;;
     *"HAND drag"*) i swipe 1300 500 1100 300 2500 ;;

@@ -15,7 +15,7 @@ namespace TorchTag
     {
         static PhoneWork I; Game g; double from, drawn = -1; int drawer = -1, heat = -1, heatMost = -1; int[] drawers = new int[0]; bool saver, fight; float heatAt, hintAt, nowMain, nowDraw; int hints; static string said = "";
         static readonly int[] mainMs = new int[101], drawMs = new int[101];          // half milliseconds
-        public static float Main { get; private set; } public static float Draw { get; private set; }
+        int openFor; public static int HeatNow => I ? I.heat : -1; public static float Main { get; private set; } public static float Draw { get; private set; }
 
         public static void Make(Game game) { if (I) return; I = game.gameObject.AddComponent<PhoneWork>(); I.g = game; }
         IEnumerator Start()
@@ -30,7 +30,7 @@ namespace TorchTag
         public static string Late => wasMain <= 0 ? "" : ", main thread " + Mathf.RoundToInt(wasMain) + (wasTop > 3 ? " (" + wasName + " " + Mathf.RoundToInt(wasTop) + ")" : "") + ", drawing " + Mathf.RoundToInt(wasDraw);
         void Update()
         {
-            from = Time.realtimeSinceStartupAsDouble; wasMain = nowMain; wasDraw = nowDraw; wasTop = top; wasName = topName; nowMain = nowDraw = top = 0; markAt = from; bool on = g && (g.Fighting || g.Doors && g.Doors.Live); if (on != fight) { fight = on; drawn = -1; if (on) { Busiest(); Open(); } else Close(); }
+            from = Time.realtimeSinceStartupAsDouble; wasMain = nowMain; wasDraw = nowDraw; wasTop = top; wasName = topName; nowMain = nowDraw = top = 0; markAt = from; bool on = g && (g.Fighting || g.Doors && g.Doors.Live); if (on != fight) { fight = on; drawn = -1; openFor = Pace.Target; if (on) { Busiest(); Open(); } else Close(); } else if (on && openFor != Pace.Target) { openFor = Pace.Target; Close(); Open(); }
             if (on && Time.unscaledTime - heatAt > 6) { heatAt = Time.unscaledTime; heat = Heat(); heatMost = Mathf.Max(heatMost, heat); }
         }
         // the helpers of the graphics driver carry the drawing thread's name too, and do nothing (five of them in Android 14 on an ARM computer:

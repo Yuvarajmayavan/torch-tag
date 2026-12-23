@@ -95,7 +95,7 @@ def pane(i,ti):
         s=np.linspace(0,1,9); v=np.array([0,.12,.30,.46,.50,.62,.80,.93,1.]); S,V=np.meshgrid(s,v); g=.085+.10*np.exp(-((V-.93)/.16)**2)+.07*np.exp(-((V-.44)/.14)**2); g*=.80+.20*np.cos((S-.5)*2.4); return s,v,np.broadcast_to(np.array((1.,.90,.72)),S.shape+(3,)).copy(),g
     if far:
         s=np.array([0,.465,.475,.525,.535,1.]); v=np.array([0,.30,.62,.63,.67,.68,1.]); S,V=np.meshgrid(s,v); k=R.uniform(.35,1.); g=(.07+.16*np.exp(-((V-.80)/.42)**2))*k; g*=1-.35*np.abs(S-R.uniform(.2,.8)); dark=((S>.47)&(S<.53))|((V>.625)&(V<.675)); g=np.where(dark,.004,g); t=t*np.array([1,R.uniform(.88,1.04),R.uniform(.75,1.05)]); c=np.broadcast_to(np.clip(t,0,1),S.shape+(3,)).copy(); c[dark]=(.12,.08,.06); return s,v,c,g
-    low=1. if t.max()>.5 else .42; t=t if low==1. else t/t.max(); n=max(4,round(w/.21)); s=np.linspace(0,1,n*6+1); v=np.array([0,.25,.55,.80,1.]); S,V=np.meshgrid(s,v); a,b=R.uniform(0,6.28,2); f=.5+.5*np.cos(6.283*n*S+a+.9*np.sin(6.283*2.3*S+b)); g=(.035+.105*f**1.3)*(.50+.62*np.exp(-((V-.74)/.36)**2)); g*=(1-.35*np.abs(S-.5)*2)*low
+    low=1. if t.max()>.5 else .42; t=t if low==1. else t/t.max(); n=max(4,round(w/.21)); s=np.linspace(0,1,n*6+1); v=np.array([0,.25,.55,.80,1.]); S,V=np.meshgrid(s,v); a,b=R.uniform(0,6.28,2); f=.5+.5*np.cos(6.283*n*S+a+.9*np.sin(6.283*2.3*S+b)); g=(.026+.076*f**1.3)*(.50+.62*np.exp(-((V-.74)/.36)**2)); g*=(1-.35*np.abs(S-.5)*2)*low
     c=t*np.array([1,.98,.90]); c=c[None,None]*(.80+.20*f[...,None]**.7); return s,v,np.clip(c,0,1),g
 def shapes():
     VT=np.dtype([('p','<f4',3),('n','i1',4),('t','i1',4),('c','u1',4),('u','<u2',4),('l','<u2',2)]); groups={}

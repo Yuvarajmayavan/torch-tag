@@ -25,10 +25,12 @@ namespace TorchTag
         }
         static bool Goes(float hz, int want) { float k = hz / want; int n = Mathf.RoundToInt(k); return n >= 1 && Mathf.Abs(k - n) < .025f; }
 
+        // the street (no camera, no room to find) can be faster than a fight in your room: 90 or 120, where the screen can. 0: as in the settings
+        public static int High; public static bool Can(int want) { if (!read) { read = true; Read(); } foreach (float f in rates) if (Goes(f, want)) return true; return false; }
         // called at the start, when a setting changes and before every fight
         public static void Set()
         {
-            if (!read) { read = true; Read(); } int want = Settings.Fps; if (want == 60 && Even && Can45) want = 45; int k = Fit(rates, want, out int t); Target = t; Want = Mathf.Min(want, t); if (Application.targetFrameRate != t) Application.targetFrameRate = t; int id = k < 0 ? 0 : ids[k]; if (id != asked) { asked = id; Ask(id); }
+            if (!read) { read = true; Read(); } int want = High > 0 ? High : Settings.Fps; if (want == 60 && Even && Can45) want = 45; int k = Fit(rates, want, out int t); Target = t; Want = Mathf.Min(want, t); if (Application.targetFrameRate != t) Application.targetFrameRate = t; int id = k < 0 ? 0 : ids[k]; if (id != asked) { asked = id; Ask(id); }
         }
         static bool Can45 { get { foreach (float f in rates) if (Goes(f, 45)) return true; return false; } }
         // no step of AutoSmooth came near 60. From the next fight on: an even 45, if this screen can do it
