@@ -31,6 +31,8 @@ namespace TorchTag
             var l = new System.Collections.Generic.List<Skin>(All); if (l.Count > builtIn) l.RemoveRange(builtIn, l.Count - builtIn);
             l.AddRange(add); All = l.ToArray();
         }
+        // the people of the story carry dark steel, never the white factory paint: black, Anitha carbon, Arjun woodland
+        public static int Story(string who) => who == "meera" ? 8 : who == "arjun" ? 3 : 1;
         public static int Of(string gunId) => Mathf.Clamp(PlayerPrefs.GetInt("rw-skin-" + gunId, 0), 0, All.Length - 1);
         public static void Set(string gunId, int i) => PlayerPrefs.SetInt("rw-skin-" + gunId, i);
         public static bool Unlocked(int i) => Progress.Level >= All[i].level || PlayerPrefs.GetInt("rw-own-" + All[i].name, 0) == 1;

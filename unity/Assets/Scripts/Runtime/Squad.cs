@@ -49,7 +49,7 @@ namespace TorchTag
         {
             var s = Make(game); s.boss = boss; s.ease = false; var eye = game.Cam.transform.position; var f = s.Ahead(eye); foreach (var (id, ang, r0) in Behind)
             {
-                if (id == "major" && !major) continue; var m = s.Add(id); if (m == null) continue; var d = Quaternion.Euler(0, ang, 0) * f; float r = s.Fit(eye, d, r0); m.goal = eye + d * r; m.goal.y = game.floor.Y; m.pos = m.goal + d * 1.8f; m.speed = 2.6f; m.walks = true; m.yaw = m.wantYaw = Quaternion.LookRotation(-d).eulerAngles.y; if (game.Weapon) m.f.Take(game.Weapon.Copy(guns[id], 0)); m.f.Play("run", 0); m.fire = 1.6f + Random.value; m.f.Mood = -.2f; s.Place(m);
+                if (id == "major" && !major) continue; var m = s.Add(id); if (m == null) continue; var d = Quaternion.Euler(0, ang, 0) * f; float r = s.Fit(eye, d, r0); m.goal = eye + d * r; m.goal.y = game.floor.Y; m.pos = m.goal + d * 1.8f; m.speed = 2.6f; m.walks = true; m.yaw = m.wantYaw = Quaternion.LookRotation(-d).eulerAngles.y; if (game.Weapon) m.f.Take(game.Weapon.Copy(guns[id], Skins.Story(id))); m.f.Play("run", 0); m.fire = 1.6f + Random.value; m.f.Mood = -.2f; s.Place(m);
             }
         }
         Vector3 Ahead(Vector3 eye) { var f = boss != null ? boss.Pos - eye : g.Cam.transform.forward; f.y = 0; return f.sqrMagnitude < .01f ? Vector3.forward : f.normalized; }
