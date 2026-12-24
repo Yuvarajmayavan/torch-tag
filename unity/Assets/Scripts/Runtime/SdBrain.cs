@@ -56,7 +56,7 @@ namespace TorchTag
             if (me.gold) { Go(spot, "door"); return; }
             if (me.keys > 0 && !M.Last) { bool now_ = me.keys >= need || me.keys >= 2 || me.hp < 70 || (me.p - spot).magnitude < 12 || F() < .55f; if (now_ && !(vis && foe != null && (foe.p - me.p).magnitude < 9 && me.hp > 50 && F() < .5f)) { Go(spot, "door"); return; } }
             // the nearest key, unless a friend is nearer
-            SdKey bk = null; float bd = M.Last ? 90 : 24; foreach (var k in M.keys) { if (k.fake && M.men[k.by].team == me.team) continue; if (k.fake && doubt[k.by]) continue; float d = (k.p - me.p).magnitude + Mathf.Abs(k.p.y - me.p.y) * 3; bool other = false; foreach (var o in M.men) if (o != me && o.team == me.team && o.Up && (o.p - k.p).magnitude + 1 < d && (o.bot || (o.p - k.p).magnitude < 4)) other = true; if (other && !k.gold) continue; if (other) d += 6; if (d < bd) { bd = d; bk = k; } }
+            SdKey bk = null; float bd = M.Last ? 90 : 24; foreach (var k in M.keys) { if (k.fake && M.men[k.by].team == me.team) continue; if (k.fake && doubt[k.by]) continue; float d = (k.p - me.p).magnitude + Mathf.Abs(k.p.y - me.p.y) * 3; bool other = false; foreach (var o in M.men) if (o != me && o.team == me.team && o.Up && (o.p - k.p).magnitude + 1 < d && (!o.Person || (o.p - k.p).magnitude < 4)) other = true; if (other && !k.gold) continue; if (other) d += 6; if (d < bd) { bd = d; bk = k; } }
             if (bk != null) { Go(bk.p, "key"); return; }
             if (me.hp < 55 && !vis) { int bt = -1; float td = 16; for (int i = 0; i < 3; i++) { float d = (SdMatch.TeaAt[i] - me.p).magnitude; if (M.tea[i] <= 1 && d < td) { td = d; bt = i; } } if (bt >= 0) { Go(SdMatch.TeaAt[bt], "tea"); return; } }
             // rule 1: hurt and unseen? then he falls over and waits for somebody to come for the key
@@ -141,7 +141,7 @@ namespace TorchTag
             if (me.me) { me.brain.Wants = .12f; return; }
             me.cool = Mathf.Max(me.cool, -dt) + s.rate; clickT = F(.19f, .34f); me.ammo--; int n = Mathf.Max(1, s.pellets); float sp = s.spread * (me.ads ? .5f : 1) + me.vel.magnitude * .0016f; SdMatch.Trace r = default; float sum = 0; SdMan got = null; Zone gz = Zone.Body; Vector3 ga = default;
             for (int i = 0; i < n; i++) { var dir = SdMatch.Dir(me.yaw + F(-1, 1) * sp * 57.3f, me.pitch + F(-1, 1) * sp * 57.3f); var tr = M.Line(me, me.Eye, dir, 0); if (i == 0 || tr.man != null) r = tr; if (tr.man != null) { got = tr.man; gz = tr.zone; ga = tr.end; sum += s.damage * SdMatch.FarK(s, (tr.end - me.Eye).magnitude) * SdMatch.ZoneK(tr.zone); } }
-            M.Shot(me, me.Eye, r); if (got != null) M.Hurt(got, me, sum / SdMatch.ZoneK(gz) * (got.me ? BotK : BotBot), gz, ga);
+            M.Shot(me, me.Eye, r); if (got != null) M.Hurt(got, me, sum / SdMatch.ZoneK(gz) * (got.me || got.remote ? BotK : BotBot), gz, ga);
         }
 
         /* ---------- playing dead ---------- */

@@ -15,7 +15,7 @@ Shader "RoomWars/SdStreet"
             #pragma multi_compile_local _ SD_PLAIN
             #include "UnityCG.cginc"
             #include "SdLight.cginc"
-            UNITY_DECLARE_TEX2DARRAY(_Tiles); UNITY_DECLARE_TEX2DARRAY(_Relief); UNITY_DECLARE_TEX2D(_Lit); UNITY_DECLARE_TEX2D(_Ways); half4 _Own;
+            UNITY_DECLARE_TEX2DARRAY(_Tiles); UNITY_DECLARE_TEX2DARRAY(_Relief); UNITY_DECLARE_TEX2D(_Lit); UNITY_DECLARE_TEX2D(_Ways); half4 _Own, _Leaf;
             struct ai { float4 p : POSITION; float4 n : NORMAL; float4 t : TANGENT; float4 c : COLOR; float4 u : TEXCOORD0; float2 l : TEXCOORD1; };
             struct v2f { float4 pos : SV_POSITION; float3 uv : TEXCOORD0; float2 lm : TEXCOORD1; half4 v : TEXCOORD2; half4 c : TEXCOORD3; half4 t : TEXCOORD4; half3 n : TEXCOORD5; half2 air : TEXCOORD6; };
             v2f vert (ai v)
@@ -25,7 +25,7 @@ Shader "RoomWars/SdStreet"
             }
             half4 frag (v2f i) : SV_Target
             {
-                half3 a = UNITY_SAMPLE_TEX2DARRAY(_Tiles, i.uv).rgb * i.c.rgb; a *= a; half3 l = UNITY_SAMPLE_TEX2D(_Lit, i.lm).rgb; l *= l * 6; half4 d = UNITY_SAMPLE_TEX2D(_Ways, i.lm); half3 n = i.n;
+                half3 a = UNITY_SAMPLE_TEX2DARRAY(_Tiles, i.uv).rgb * i.c.rgb; a *= a; half3 l = UNITY_SAMPLE_TEX2D(_Lit, i.lm).rgb; l *= l * 6; l += _Leaf.rgb * saturate(1 - dot(l, 6)); half4 d = UNITY_SAMPLE_TEX2D(_Ways, i.lm); half3 n = i.n;
                 #ifndef SD_PLAIN
                 half3 r = UNITY_SAMPLE_TEX2DARRAY(_Relief, i.uv).rgb, way = d.xyz * 4 - 2; half2 q = r.xy * 2 - 1; half3 b = cross(n, i.t.xyz) * i.t.w, dn = i.t.xyz * q.x + b * q.y; n = normalize(n + dn);
                 // the relief turns towards the light or away from it

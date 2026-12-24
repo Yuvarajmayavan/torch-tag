@@ -14,7 +14,7 @@ namespace TorchTag
     {
         public static SdStreet I; public SdWorld W; public float Part { get; private set; } public bool Ready { get; private set; } public string Broken { get; private set; }
         Material street, sky, glow, decal, gold; Texture2DArray tiles, relief; Texture2D lit, ways, skyT, sheet; readonly List<UnityEngine.Object> own = new List<UnityEngine.Object>();
-        public class Leaf { public Transform t; public float sign; } public readonly Leaf[,] leaves = new Leaf[8, 2]; readonly float[] open = new float[8], want = new float[8]; readonly MeshRenderer[] inside = new MeshRenderer[8]; readonly Material[] insideM = new Material[8];
+        public class Leaf { public Transform t; public MeshRenderer r; public float sign; } public readonly Leaf[,] leaves = new Leaf[8, 2]; readonly float[] open = new float[8], want = new float[8]; readonly MeshRenderer[] inside = new MeshRenderer[8]; readonly Material[] insideM = new Material[8];
         Vector4[] cube; int nx, ny, nz; static readonly float[] Levels = { .45f, 1.45f, 2.6f, 3.95f, 5.0f };
         Fireworks fire; Transform dome; Mesh lampM; Color[] lampC; MeshRenderer lampR; int lampDoor = -1; Material addM; Transform beam; Material beamM; float beamK, pulse; public Mesh KeyMesh { get; private set; } public Mesh GlassMesh { get; private set; } public Material Gold => gold; public Material Tea { get; private set; }
         static readonly int Rocket_ = Shader.PropertyToID("_SdRocket"), Flash_ = Shader.PropertyToID("_SdFlash"), FlashC_ = Shader.PropertyToID("_SdFlashC"), Kolam_ = Shader.PropertyToID("_SdKolam"), KolamAt_ = Shader.PropertyToID("_SdKolamAt"), Look_ = Shader.PropertyToID("_SdLook"), Own_ = Shader.PropertyToID("_Own");
@@ -61,7 +61,7 @@ namespace TorchTag
             for (int i = 0; i < parts; i++)
             {
                 string n = S(); var piv = V(); var lo = V(); var hi = V(); int nv = I32(), ni = I32(); o = o + 3 & ~3; var m = Keep(new Mesh { name = n }); m.SetVertexBufferParams(nv, Shape); m.SetVertexBufferData(d, o, 0, nv * 36, 0, quiet); o += nv * 36; m.SetIndexBufferParams(ni, IndexFormat.UInt16); m.SetIndexBufferData(d.GetSubArray(o, ni * 2).Reinterpret<ushort>(1), 0, 0, ni, quiet); o += ni * 2; m.subMeshCount = 1; var b = new Bounds((lo + hi) * .5f, hi - lo); m.SetSubMesh(0, new SubMeshDescriptor(0, ni) { bounds = b, vertexCount = nv }, quiet); m.bounds = b; m.UploadMeshData(true);
-                var t = Put(n, m, street, 0); t.position = piv; if (n.StartsWith("leaf")) { int k = n[4] - '0', side = n[5] == 'b' ? 1 : 0; var dr = W.doors[k - 1]; var mid = dr.p; var e = mid - piv; e.y = 0; leaves[k, side] = new Leaf { t = t, sign = Mathf.Sign(Vector3.SignedAngle(e, dr.o, Vector3.up)) }; }
+                var t = Put(n, m, street, 0); t.position = piv; if (n.StartsWith("leaf")) { int k = n[4] - '0', side = n[5] == 'b' ? 1 : 0; var dr = W.doors[k - 1]; var mid = dr.p; var e = mid - piv; e.y = 0; leaves[k, side] = new Leaf { t = t, r = t.GetComponent<MeshRenderer>(), sign = Mathf.Sign(Vector3.SignedAngle(e, dr.o, Vector3.up)) }; }
             }
             // halos
             int gl = U16(); var p = new List<Vector3>(); var c = new List<Color>(); var u = new List<Vector4>(); var u2 = new List<Vector4>(); var ix = new List<int>();
@@ -124,7 +124,9 @@ namespace TorchTag
         public void Lamps(int blue, int red, int need) { if (lampDoor < 0) return; for (int i = 0; i < 14; i++) { bool left = i < 7; int k = i % 7, n = left ? blue : red; var t = left ? Blue : Red; Color c = need == 1 ? (k == 2 ? Golden * .6f : Color.black) : k >= need ? Color.black : k < n ? t * 1.7f : t * .10f; c.a = 1; for (int j = 0; j < 4; j++) lampC[i * 4 + j] = c; } lampM.colors = lampC; }
         public void Open(int n, int team, bool on = true) { want[n] = on ? 1 : 0; insideM[n].SetColor("_Color", team == 2 ? Golden : Color.Lerp(Team(team), Color.white, .08f)); if (on) inside[n].enabled = true; }
         public void ShutAll() { for (int i = 1; i < 8; i++) { want[i] = open[i] = 0; inside[i].enabled = false; Turn(i); } Shine(null); }
-        void Turn(int i) { float k = open[i]; k = k < 1 ? 1 - Mathf.Pow(1 - k, 2.4f) : 1; for (int s = 0; s < 2; s++) { var l = leaves[i, s]; if (l != null) l.t.localRotation = Quaternion.Euler(0, l.sign * 104 * k * (s == 0 ? 1 : .97f), 0); } }
+        MaterialPropertyBlock leafB; static readonly int Leaf_ = Shader.PropertyToID("_Leaf");
+        // an open leaf shows its inner side, which no light worked out beforehand has reached: it takes the light of the place and of the way in
+        void Turn(int i) { float k = open[i]; k = k < 1 ? 1 - Mathf.Pow(1 - k, 2.4f) : 1; { var dr = W.doors[i - 1]; var a = At(dr.p + dr.o * 1.1f + Vector3.up * 1.3f); var way = insideM[i].GetColor("_Color") * .16f; if (leafB == null) leafB = new MaterialPropertyBlock(); leafB.SetVector(Leaf_, ((a.ax + a.bx + a.ay + a.by + a.az + a.bz) * .15f + (Vector4)a.key * .22f + (Vector4)way) * k); for (int s = 0; s < 2; s++) { var l = leaves[i, s]; if (l != null) l.r.SetPropertyBlock(k > 0 ? leafB : null); } } for (int s = 0; s < 2; s++) { var l = leaves[i, s]; if (l != null) l.t.localRotation = Quaternion.Euler(0, l.sign * 104 * k * (s == 0 ? 1 : .97f), 0); } }
 
         /* ---------- keys and tea ---------- */
         void Things()

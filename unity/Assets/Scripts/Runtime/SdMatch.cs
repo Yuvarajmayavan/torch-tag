@@ -20,7 +20,8 @@ namespace TorchTag
         public Vector3 p, vel; public float vy, yaw, pitch; public bool air, crouch, sprint, ads, lying; public float slide, stand = 1; public int ground;
         public float hp, hurtT = 99, safe, back, shown, noise, boost; public bool alive = true;
         public int keys, kills, deaths, assists, carried, opened, best, row; public float landed; public bool gold; public float putT;
-        public bool off; public WeaponStats gun; public int ammo; public float cool, reload;
+        public bool off; public bool remote, away; public int life; public bool Person => me || remote && !away;       // remote: a friend on another phone; away: he is lost for a moment, the computer plays for him
+        public WeaponStats gun; public int ammo; public float cool, reload;
         public readonly float[] owed = new float[8];             // how much each enemy has hurt him in this life
         public bool Up => alive && !lying; public float Tall => lying ? .5f : Mathf.Lerp(SdWorld.Low, SdWorld.Tall, stand);
         public Vector3 Eye => p + new Vector3(0, lying ? .32f : Mathf.Lerp(1.05f, 1.62f, stand), 0);
@@ -38,7 +39,7 @@ namespace TorchTag
         public SdRule rule; public float ruleT; readonly List<SdRule> bag = new List<SdRule>(); public readonly bool[] asked = new bool[2]; public string answer; public Vector3 answerAt; public float answerT; public int winner = -1, shots, hits; public float Limit = 660; int keyId;
         public SdDoor Door => at >= 0 && at < DoorN ? W.doors[order[at] - 1] : null; public bool Last => at == DoorN - 1 && !School; public int Need => Last || School ? 1 : Locks;
         public static readonly Vector3[] TeaAt = { new Vector3(-.2f, .14f, -4.3f), new Vector3(15.6f, .14f, 8.3f), new Vector3(-13.6f, .05f, -10.4f) }; public readonly float[] tea = new float[3];
-        public Action<SdMan, SdMan> Fell; public static int Us;       // the team of the person in front of this phone: always blue for him
+        public Action<SdMan, SdMan> Fell; public static int Us; public bool Mirror; public SdNet Net;       // the team of the person in front of this phone: always blue for him
 
         public static readonly string[] Who = { "kabir", "meera", "arjun", "vix", "ghost", "major", "seven", "ghost" }, Name = { "YUVA", "ANITHA", "ARJUN", "VEERA", "LEO", "MAJOR PANDI", "SEVEN", "SHADOW" };
         public static Vector3 Dir(float yaw, float pitch) { float a = yaw * Mathf.Deg2Rad, b = pitch * Mathf.Deg2Rad, c = Mathf.Cos(b); return new Vector3(Mathf.Sin(a) * c, -Mathf.Sin(b), Mathf.Cos(a) * c); }
@@ -113,7 +114,7 @@ namespace TorchTag
         // one bullet that has met somebody. Returns true when he falls
         public bool Hurt(SdMan m, SdMan by, float dmg, Zone z, Vector3 at)
         {
-            if (!m.alive || m.safe > 0 || phase != SdPhase.Play) return false; dmg *= ZoneK(z); m.hp -= dmg; m.hurtT = 0; m.owed[by.id] += dmg; Say(SdEv.Hurt, m.id, by.id, (int)z, dmg, at, by.p); if (m.brain != null) m.brain.Felt(by); if (m.lying && m.hp > 0) Rise(m); if (m.hp > 0) return false;
+            if (!m.alive || m.safe > 0 || phase != SdPhase.Play) return false; if (Mirror) { if (by.me) Net.Hurt(m, dmg, z, at); return false; } dmg *= ZoneK(z); m.hp -= dmg; m.hurtT = 0; m.owed[by.id] += dmg; Say(SdEv.Hurt, m.id, by.id, (int)z, dmg, at, by.p); if (m.brain != null) m.brain.Felt(by); if (m.lying && m.hp > 0) Rise(m); if (m.hp > 0) return false;
             m.hp = 0; m.alive = false; m.back = School ? 1e9f : BackIn; m.deaths++; by.kills++; by.best = Mathf.Max(by.best, ++by.row); m.row = 0; foreach (var o in men) if (o != by && o.team == by.team && m.owed[o.id] > 25) o.assists++; Say(SdEv.Kill, m.id, by.id, (int)z, (at - by.Eye).magnitude, m.p, by.p, by.gun?.id); int n = 1 + m.keys; bool gold = m.gold; m.keys = 0; m.gold = false; m.lying = false; m.sprint = m.ads = false; if (Last) n = 0;          // at the seventh door only the golden key counts
             for (int i = 0; i < n && keys.Count < 24; i++) Drop(m, i, n, false, false); if (gold) Drop(m, 0, 1, true, false); Array.Clear(m.owed, 0, 8); if (Fell != null) Fell(m, by); return true;
         }
@@ -124,25 +125,25 @@ namespace TorchTag
         }
 
         // a shot has been fired: everybody near hears it, and the enemy's map shows it for a moment (not while all guns are silenced)
-        public void Shot(SdMan m, Vector3 from, Trace r) { Say(SdEv.Shot, m.id, r.man != null ? r.man.id : -1, r.mat, 0, r.end, r.n); m.safe = 0; bool quiet = rule == SdRule.Shh || m.gun != null && m.gun.quiet; if (!quiet) m.shown = Mathf.Max(m.shown, 1.1f); foreach (var o in men) if (o.brain != null && o.team != m.team && o.Up) { float d = (o.p - m.p).magnitude; if (d < (quiet ? 7 : 30) && F() < .25f) o.brain.Heard(m, d); } }
+        public void Shot(SdMan m, Vector3 from, Trace r) { if (Mirror) { if (m.me) Net.Shot(r); return; } Say(SdEv.Shot, m.id, r.man != null ? r.man.id : -1, r.mat, 0, r.end, r.n); m.safe = 0; bool quiet = rule == SdRule.Shh || m.gun != null && m.gun.quiet; if (!quiet) m.shown = Mathf.Max(m.shown, 1.1f); foreach (var o in men) if (o.brain != null && o.team != m.team && o.Up) { float d = (o.p - m.p).magnitude; if (d < (quiet ? 7 : 30) && F() < .25f) o.brain.Heard(m, d); } }
         // what a team knows about each enemy: where he was, and when
         public readonly Vector3[,] lastAt = new Vector3[2, 8]; readonly float[,] lastT = new float[2, 8]; public int paths; public void Know(int team, SdMan o) { lastAt[team, o.id] = o.p; lastT[team, o.id] = clock + 1000; } public bool Knows(int team, int id, float within) => clock + 1000 - lastT[team, id] < within;
 
         /* ---------- rule 1: play dead ---------- */
         public bool CanLie(SdMan m) => rule == SdRule.Dead && phase == SdPhase.Play && m.alive && !m.lying && !m.air && !m.gold;
-        public void Lie(SdMan m) { if (!CanLie(m)) return; m.lying = true; m.sprint = m.ads = m.crouch = false; m.vel = Vector3.zero; m.slide = 0; Drop(m, 0, 1, false, true); Say(SdEv.Lie, m.id, -1, 0, 0, m.p); foreach (var o in men) if (o.brain != null && o.team != m.team) o.brain.SawFall(m); }
-        public void Rise(SdMan m) { if (!m.lying) return; m.lying = false; m.stand = 0; for (int i = keys.Count - 1; i >= 0; i--) if (keys[i].fake && keys[i].by == m.id) { Say(SdEv.Dust, keys[i].id, m.id, 0, 0, keys[i].p); keys.RemoveAt(i); } Say(SdEv.Rise, m.id, -1, 0, 0, m.p); }
+        public void Lie(SdMan m) { if (!CanLie(m)) return; if (Mirror) { Net.Lie(); return; } m.lying = true; m.sprint = m.ads = m.crouch = false; m.vel = Vector3.zero; m.slide = 0; Drop(m, 0, 1, false, true); Say(SdEv.Lie, m.id, -1, 0, 0, m.p); foreach (var o in men) if (o.brain != null && o.team != m.team) o.brain.SawFall(m); }
+        public void Rise(SdMan m) { if (!m.lying) return; if (Mirror) { Net.Rise(); return; } m.lying = false; m.stand = 0; for (int i = keys.Count - 1; i >= 0; i--) if (keys[i].fake && keys[i].by == m.id) { Say(SdEv.Dust, keys[i].id, m.id, 0, 0, keys[i].p); keys.RemoveAt(i); } Say(SdEv.Rise, m.id, -1, 0, 0, m.p); }
 
         /* ---------- rule 2: shh ---------- */
         // k: how loud it is around his real phone, 0..1
-        public void Loud(SdMan m, float k) { m.noise = k; if (rule != SdRule.Shh || !m.alive || k < .5f) return; if (m.shown < .6f) Say(SdEv.Loud, m.id, -1, 0, k, m.p); m.shown = 1.6f; }
+        public void Loud(SdMan m, float k) { m.noise = k; if (Mirror) { Net.Loud = Mathf.Max(Net.Loud, k); return; } if (rule != SdRule.Shh || !m.alive || k < .5f) return; if (m.shown < .6f) Say(SdEv.Loud, m.id, -1, 0, k, m.p); m.shown = 1.6f; }
 
         /* ---------- rule 3: ask Vedha ---------- */
         public static readonly string[] Questions = { "WHERE ARE THEIR KEYS?", "WHO IS NEAREST TO THE DOOR?", "WHERE IS THEIR BEST FIGHTER?", "WHERE ARE MOST OF THEM?" };
         public bool CanAsk(int team) => rule == SdRule.Ask && !asked[team] && phase == SdPhase.Play;
         public void Ask(int team, int q)
         {
-            if (!CanAsk(team)) return; asked[team] = true; SdMan b = null; float bk = -1e9f; int n = 0; foreach (var m in men) { if (m.team == team || !m.alive) continue; n++; float k = q == 0 ? (m.gold ? 50 : m.keys * 10) + F() : q == 1 ? -(m.p - Door.p).sqrMagnitude : q == 2 ? m.kills * 10 + m.carried * 4 + F() : 0; if (q == 3) foreach (var o in men) if (o.team == m.team && o.alive && (o.p - m.p).magnitude < 9) k++; if (k > bk) { bk = k; b = m; } }
+            if (!CanAsk(team)) return; if (Mirror) { Net.Ask(q); return; } asked[team] = true; SdMan b = null; float bk = -1e9f; int n = 0; foreach (var m in men) { if (m.team == team || !m.alive) continue; n++; float k = q == 0 ? (m.gold ? 50 : m.keys * 10) + F() : q == 1 ? -(m.p - Door.p).sqrMagnitude : q == 2 ? m.kills * 10 + m.carried * 4 + F() : 0; if (q == 3) foreach (var o in men) if (o.team == m.team && o.alive && (o.p - m.p).magnitude < 9) k++; if (k > bk) { bk = k; b = m; } }
             string s; if (b == null) s = "Nobody. All of them have fallen."; else { string at = W.Where(b.p), who = b.name == "SHADOW" ? "The shadow" : Nice(b.name); if (q == 0) s = b.gold ? who + " has the golden key, " + at + "." : b.keys > 0 ? who + " has " + (b.keys == 1 ? "one key" : b.keys + " keys") + ", " + at + "." : "They carry no key now."; else if (q == 3) { int c = 0; foreach (var o in men) if (o.team == b.team && o.alive && (o.p - b.p).magnitude < 9) c++; n = c; s = c <= 1 ? "They are all in different places. " + who + " is " + at + "." : (c == 2 ? "Two" : c == 3 ? "Three" : "All four") + " of them are " + at + "."; } else s = who + " is " + at + "."; } said = SdTalk.Answer(q, b, b == null ? "" : W.Where(b.p), n);
             answer = s; answerT = 7; answerAt = b != null ? b.p : Vector3.zero; bool shows = b != null && !(q == 0 && b.keys == 0 && !b.gold); if (shows) b.shown = 5; Say(SdEv.Answer, team, shows ? b.id : -1, q, 0, answerAt, default, s); foreach (var m in men) if (m.brain != null && shows && m.team == team) m.brain.Told(b);
         }
@@ -151,13 +152,13 @@ namespace TorchTag
         /* ---------- the clock ---------- */
         public void Tick(float dt)
         {
-            if (phase == SdPhase.Over) { over += dt; return; }
+            if (phase == SdPhase.Over) { over += dt; return; } if (Mirror) { Follow(dt); return; }
             if (phase == SdPhase.Ready) { wait -= dt; if (wait > 0) return; phase = SdPhase.Play; Shine(); }
             clock += dt; answerT = Mathf.Max(0, answerT - dt); if (shineIn > 0) { shineIn -= dt; if (shineIn <= 0) Shine(); }
             for (int i = 0; i < 3; i++) if (tea[i] > 0) tea[i] -= dt;
             foreach (var m in men)
             {
-                m.safe = Mathf.Max(0, m.safe - dt); m.shown = Mathf.Max(0, m.shown - dt); m.hurtT += dt; m.boost = Mathf.Max(0, m.boost - dt); if (!m.alive) { if (m.off) continue; m.back -= dt; if (m.back <= 0) { m.alive = true; m.hp = Hp; m.hurtT = 99; Put(m, m.id % 4); m.safe = 2; if (m.gun != null) m.ammo = m.gun.mag; m.reload = 0; if (m.brain != null) m.brain.Fresh(); Say(SdEv.Back, m.id, -1, 0, 0, m.p); } continue; }
+                m.safe = Mathf.Max(0, m.safe - dt); m.shown = Mathf.Max(0, m.shown - dt); m.hurtT += dt; m.boost = Mathf.Max(0, m.boost - dt); if (!m.alive) { if (m.off) continue; m.back -= dt; if (m.back <= 0) { m.alive = true; m.hp = Hp; m.hurtT = 99; Put(m, m.id % 4); m.safe = 2; if (m.gun != null) m.ammo = m.gun.mag; m.reload = 0; if (m.brain != null) m.brain.Fresh(); m.life++; Say(SdEv.Back, m.id, -1, m.life & 127, m.yaw, m.p); } continue; }
                 if (m.hurtT > 4.5f && m.hp < Hp) m.hp = Mathf.Min(Hp, m.hp + dt * 28);
                 if (m.lying) { foreach (var o in men) if (o.team != m.team && o.Up && (o.p - m.p).sqrMagnitude < 36) { nearT -= dt; if (nearT <= 0) { nearT = .5f; Say(SdEv.Near, m.id, o.id, 0, (o.p - m.p).magnitude); } } continue; }
                 // keys on the ground
@@ -167,11 +168,19 @@ namespace TorchTag
                 for (int i = 0; i < 3; i++) if (tea[i] <= 0 && (m.p - TeaAt[i]).sqrMagnitude < 1.1f && (m.hp < Hp - 5 || m.me)) { tea[i] = 24; m.hp = Hp; m.hurtT = 99; m.boost = 12; Say(SdEv.Tea, m.id, i, 0, 0, TeaAt[i]); }
             }
             for (int i = keys.Count - 1; i >= 0; i--) if (!keys[i].gold && !keys[i].fake && (keys[i].t -= dt) <= 0) { Say(SdEv.Dust, keys[i].id, -1, 2, 0, keys[i].p); keys.RemoveAt(i); }
-            if (rule != SdRule.None) { ruleT -= dt; if (rule == SdRule.Shh) foreach (var m in men) if (m.bot && m.alive && F() < dt * .035f) Loud(m, .8f); if (rule == SdRule.Ask && !asked[1] && men[4].bot && ruleT < askAt) Ask(1, R.Next(4)); if (rule == SdRule.Ask && !asked[0] && AllBots(0) && ruleT < askAt - 4) Ask(0, R.Next(4)); if (ruleT <= 0) EndRule(); }
-            paths = 1; foreach (var m in men) { if (m.shown > 0 && m.Up) Know(1 - m.team, m); if (m.brain != null && !m.off && !(School && m.team == 1)) m.brain.Tick(dt); }
+            if (rule != SdRule.None) { ruleT -= dt; if (rule == SdRule.Shh) foreach (var m in men) if (!m.Person && m.alive && F() < dt * .035f) Loud(m, .8f); if (rule == SdRule.Ask && !asked[1] && AllBots(1) && ruleT < askAt) Ask(1, R.Next(4)); if (rule == SdRule.Ask && !asked[0] && AllBots(0) && ruleT < askAt - 4) Ask(0, R.Next(4)); if (ruleT <= 0) EndRule(); }
+            paths = 1; foreach (var m in men) { if (m.shown > 0 && m.Up) Know(1 - m.team, m); if (m.brain != null && !m.off && !m.Person && !(School && m.team == 1)) m.brain.Tick(dt); }
             if (clock > Limit && !School && phase == SdPhase.Play && score[0] != score[1]) End(score[0] > score[1] ? 0 : 1);
         }
-        float nearT, askAt; bool AllBots(int t) { foreach (var m in men) if (m.team == t && !m.bot) return false; return true; }
+        // on a friend's phone the match only follows what the leading phone tells: here just the clocks run on
+        void Follow(float dt)
+        {
+            if (phase == SdPhase.Ready) { wait -= dt; return; } clock += dt; ruleT = Mathf.Max(0, ruleT - dt); answerT = Mathf.Max(0, answerT - dt); for (int i = 0; i < 3; i++) if (tea[i] > 0) tea[i] -= dt; foreach (var k in keys) k.t -= dt; paths = 1;
+            foreach (var m in men) { m.safe = Mathf.Max(0, m.safe - dt); m.shown = Mathf.Max(0, m.shown - dt); m.boost = Mathf.Max(0, m.boost - dt); m.hurtT += dt; if (!m.alive) m.back = Mathf.Max(0, m.back - dt); }
+        }
+        // somebody comes into a running match: his fighter starts afresh, in his own hands
+        public void Bring(SdMan m) { m.hp = Hp; m.alive = true; m.keys = 0; m.gold = false; Put(m, m.id % 4); m.safe = 2; m.life++; Say(SdEv.Back, m.id, -1, m.life & 127, m.yaw, m.p); }
+        float nearT, askAt; bool AllBots(int t) { foreach (var m in men) if (m.team == t && m.Person) return false; return true; }
         void PutKey(SdMan m, SdDoor d)
         {
             int t = m.team; if (Last) m.gold = false; else m.keys--; m.carried++; locks[t]++; Say(SdEv.In, d.n, m.id, locks[t], 0, d.p); if (locks[t] < Need) return;

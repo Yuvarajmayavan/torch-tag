@@ -23,7 +23,8 @@
   the FluidR3 GM sound bank by Frank Wen, MIT License; the Tamil drums and all story sounds in `Audio/` are made from scratch.
 - `Assets/Resources/Street/*` (SEVEN DOORS): the street, its houses, doors, vehicles, signs and light are the game's own, built by
   tools/street. Surfaces, small props and the evening sky ("belfast_sunset_puresky", changed) from Poly Haven
-  (https://polyhaven.com), CC0. Signs are set in Noto Sans Tamil and the game's own fonts (SIL Open Font License 1.1).
+  (https://polyhaven.com), CC0. Signs are set in Noto Sans Tamil and the game's own fonts (SIL Open Font License 1.1). The NammaVelai
+  boards show the logo of the maker's own project (nammavelai.in), set in Baloo Thambi 2 (SIL Open Font License 1.1).
 - `Assets/Resources/Fighters/sd_moves.bytes` (SEVEN DOORS): motions from the Universal Animation Library by Quaternius
   (https://quaternius.com), CC0, moved onto our own fighters by tools/fighters/ual.py.
 
