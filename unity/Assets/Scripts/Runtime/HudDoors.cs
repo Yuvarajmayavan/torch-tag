@@ -133,7 +133,7 @@ namespace TorchTag
 
         Vector2 SdPoint(Camera cam, Vector3 w, out bool front, out bool inside, float margin)
         {
-            var v = cam.WorldToViewportPoint(w); front = v.z > .1f; var size = canvas.rect.size; float side = SdSide; var p = new Vector2(v.x * size.x, v.y * size.y); if (!front) { p = size - p; p.y = Mathf.Min(p.y, size.y * .3f); } var q = new Vector2(Mathf.Clamp(p.x, margin + side, size.x - margin - side), Mathf.Clamp(p.y, 300, size.y - 250)); if (q.x < side + 370 && q.y > size.y - 340) q.x = side + 370;       // not over the map
+            var v = cam.WorldToViewportPoint(w); front = v.z > .1f; var size = canvas.rect.size; float side = SdSide; var p = new Vector2(v.x * size.x, v.y * size.y); if (!front) { p = size - p; p.y = Mathf.Min(p.y, size.y * .3f); } var q = new Vector2(Mathf.Clamp(p.x, margin + side, size.x - margin - side), Mathf.Clamp(p.y, 300, size.y - 250)); if (q.x < side + 370 && q.y > size.y - 340) q.x = side + 370; else if (Mathf.Abs(q.x - size.x * .5f) < 480 && q.y > size.y - 320) q.y = size.y - 320;       // not over the map, not over the help line
             inside = front && (q - p).sqrMagnitude < 1; return q - new Vector2(side, 0);
         }
         public float SdSide => play.GetComponent<RectTransform>().offsetMin.x; public Vector2 SdSize => canvas.rect.size;
