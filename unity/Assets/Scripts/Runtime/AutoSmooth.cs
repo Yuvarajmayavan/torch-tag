@@ -17,8 +17,8 @@ namespace TorchTag
         static bool Done { get => PlayerPrefs.GetInt("rw-auto-done", 0) == 1; set => PlayerPrefs.SetInt("rw-auto-done", value ? 1 : 0); }
         int w0, h0, used = -1, frames, judged, paint;       // paint: letters are painted for the new picture size, a few pictures after it changed
         float t, slow, quiet, sum; bool fight, low, judge, enough; readonly float[] ran = new float[5]; public float Fps { get; private set; }          // enough: nothing more to try in this fight
-        const int Kind = 2;                                   // raised when the game's own load has changed a lot: what a phone could not do before is tried again
-        Game g; void Awake() { I = this; g = GetComponent<Game>(); if (PlayerPrefs.GetInt("rw-auto-kind", 1) != Kind) { PlayerPrefs.SetInt("rw-auto-kind", Kind); Done = false; int k = Guess(SystemInfo.graphicsDeviceName); Step = Mathf.Max(k, Step - 1); Home = Mathf.Max(0, k - 1); } w0 = Mathf.Max(Screen.width, Screen.height); h0 = Mathf.Min(Screen.width, Screen.height); }
+        const int Kind = 3;                                   // raised when the game's own load has changed a lot: what a phone could not do before is tried again
+        Game g; void Awake() { I = this; g = GetComponent<Game>(); if (PlayerPrefs.GetInt("rw-auto-kind", 1) != Kind) { PlayerPrefs.SetInt("rw-auto-kind", Kind); Done = false; int k = Guess(SystemInfo.graphicsDeviceName); Step = k; Home = Mathf.Max(0, k - 1); PlayerPrefs.SetInt("rw-even45", 0); PlayerPrefs.DeleteKey("sd-step"); PlayerPrefs.DeleteKey("sd-rate-cap"); PlayerPrefs.DeleteKey("sd-done"); } w0 = Mathf.Max(Screen.width, Screen.height); h0 = Mathf.Min(Screen.width, Screen.height); }
         // where a phone starts, by the name of its graphics chip (how many times it can paint the screen, very roughly): 0 strong .. 3 weak
         public static int Guess(string chip)
         {

@@ -54,6 +54,7 @@ namespace TorchTag.EditorTools
                     for (int i = 0; i < w.Count; i++) if (w.IdOf(i) == id) { Shot(game, w, i, 0, Path.Combine(to, id + "_hip.png")); Shot(game, w, i, 1, Path.Combine(to, id + "_aim.png")); Shot(game, w, i, -1, Path.Combine(to, id + "_side.png")); }
                 foreach (var i in new[] { 4, 0, 8, 10, 7, w.Count - 1 }) foreach (var r in new[] { .08f, .2f, .5f, .61f, .69f, .83f }) if (i < w.Count) { w.CheckReload(i, r, r != .2f); Snap(game, Path.Combine(to, "reload_" + i + "_" + Mathf.RoundToInt(r * 100) + ".png"), 1066, 480, ViewSync.GunFov); }
                 w.CheckIdle(0, 5); Things(game, Path.Combine(to, "room.png"));
+                try { Poses(game, w, to); } catch (Exception e) { Debug.LogError("[StudioCheck] poses: " + e); }
                 People(game, w, to);
                 Screens(game, w, to);
             }
@@ -101,6 +102,19 @@ namespace TorchTag.EditorTools
             { g.Stage.People(new System.Collections.Generic.List<Stage.Person> { Who(0, true, face) }); g.Stage.Me.CheckAt("dance1", 3); Pic("people_dance", StageView.Home); }
             var all = new System.Collections.Generic.List<Stage.Person>(); for (int i = 0; i < 5; i++) all.Add(Who(i, i == 0, i == 1 ? face : null)); g.Stage.People(all); Pic("people_squad", StageView.Squad); Pic("people_squad_left", StageView.SquadLeft);
             var pt = Portraits.Get("kabir", null) as RenderTexture; if (pt) Save(pt, Path.Combine(to, "portrait.png")); g.Stage.Solo(); w.CheckHide(false); w.CheckHomeEnd(); g.CheckHome(false, 1);
+        }
+
+        // the poses for the pictures on the buttons (tools/art/keys.py cuts them out): SEVEN from the side with a rifle, dark on white
+        static void Poses(Game g, Weapon w, string to)
+        {
+            var at = new Vector3(0, -400, 0); var root = new GameObject("poses").transform; root.position = at; var cam = new GameObject("pose eye").AddComponent<Camera>(); cam.enabled = false; cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = Color.white; cam.nearClipPlane = .1f; cam.farClipPlane = 30; cam.cullingMask = 1; cam.orthographic = true; cam.orthographicSize = 1.15f; var rt = new RenderTexture(768, 768, 24) { antiAliasing = 4 }; cam.targetTexture = rt;
+            void One(string name, FightPose p, float s, float turn, float up = .95f)
+            {
+                var f = Fighter.MakeFor("seven", root, 0); if (!f) return; var h = w.Copy("rifle", 0); if (h != null) { f.Take(h); TT.SetLayer(h.go, 0); } f.transform.localPosition = Vector3.zero; f.transform.localRotation = Quaternion.identity; p.aim = f.transform.position + new Vector3(0, 1.45f, 9); p.gunUp = !p.sprint; for (float t = 0; t < s; t += .03f) f.Fight(.03f, p, true);
+                var c = at + Vector3.up * up; cam.transform.position = c + Quaternion.Euler(0, turn, 0) * Vector3.right * 8; cam.transform.LookAt(c); cam.Render(); Save(rt, Path.Combine(to, "pose_" + name + ".png")); UnityEngine.Object.DestroyImmediate(f.gameObject);
+            }
+            foreach (float a in new[] { 0f, -38f }) { string x = a == 0 ? "" : "_b"; One("stand" + x, new FightPose(), 2, a); One("crouch" + x, new FightPose { low = 1 }, 2, a); One("jump" + x, new FightPose { air = true }, 1, a); One("slide" + x, new FightPose { slide = true, speed = 5, low = 1 }, 1, a); One("lie" + x, new FightPose { lying = true }, 3.2f, a, .6f); for (int i = 0; i < 4; i++) One("run" + i + x, new FightPose { speed = 6, sprint = true }, 2 + i * .15f, a); }
+            cam.targetTexture = null; UnityEngine.Object.DestroyImmediate(rt); UnityEngine.Object.DestroyImmediate(cam.gameObject); UnityEngine.Object.DestroyImmediate(root.gameObject);
         }
 
         static void Shot(Game g, Weapon w, int i, int how, string file)

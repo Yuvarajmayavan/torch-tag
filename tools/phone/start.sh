@@ -34,9 +34,9 @@ hands() {
     *"HAND ask"*) i tap 592 251 ;;
     *"HAND skip"*) i tap 167 53 ;;
     *"HAND pause"*) i tap 1469 48 ;;
-    *"HAND controls"*) i tap 220 589 ;;
+    *"HAND controls"*) i tap 220 357 ;;
     *"HAND drag"*) i swipe 1300 500 1100 300 2500 ;;
-    *"HAND done"*) i tap 1167 41 ;;
+    *"HAND done"*) i tap 1200 41 ;;
     *"HAND resume"*) i tap 220 267 ;;
     *"HAND new fire"*) i swipe 1100 300 1100 302 4000 ;;
     # home: START, then FRIENDS NEARBY, then MAKE A ROOM. A slow phone needs its time for every page

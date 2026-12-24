@@ -52,6 +52,7 @@ namespace TorchTag
             Try(() => { Air(); Dome(); Doors(g); Things(); fire = new GameObject("fireworks").AddComponent<Fireworks>(); fire.transform.SetParent(transform, false); fire.transform.position = new Vector3(0, 0, 0); fire.Init(g, 0, new Vector3(30, 44, 10), new Vector3(150, 16, 150), 3.1f, true); fire.Eye = g.cam.transform; fire.On = true; fire.Every = 2.1f; fire.Volume = .55f; });
             if (bad != null) { Broken = bad.Message; Debug.LogError("Room Wars: street: " + bad); } Part = 1; Ready = bad == null;
         }
+        public void Flat(bool on) { if (on) street.EnableKeyword("SD_PLAIN"); else if (!Plain) street.DisableKeyword("SD_PLAIN"); }
         void OnDestroy() { foreach (var o in own) if (o) Destroy(o); own.Clear(); if (I == this) I = null; }
 
         void Shapes()

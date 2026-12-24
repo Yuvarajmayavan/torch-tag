@@ -471,6 +471,8 @@ namespace TorchTag
             if (gun.mag) { gun.mag.gameObject.SetActive(true); gun.mag.SetPositionAndRotation(gun.pivot.TransformPoint(gun.mag0), gun.pivot.rotation * gun.magR0); }
         }
 
+        // behind the loading picture of the street: the flash at the muzzle is drawn once, so the first shot does not stop the picture
+        public void RehearseFlash(bool on) { if (guns.Count == 0) return; var gun = G; if (on && starM[0]) { gun.flashF.sharedMesh = starM[0]; if (gun.jetF) gun.jetF.sharedMesh = jetM[0]; } gun.flashR.enabled = on; if (gun.jetR) gun.jetR.enabled = on; if (gun.light) gun.light.enabled = on; }
         public void SetPreview(bool on)
         {
             preview = on; if (!on) foreach (var x in guns) x.pivot.localPosition = Vector3.zero;

@@ -12,7 +12,7 @@ namespace TorchTag
     public partial class Hud
     {
         GameObject settings; readonly GameObject[] setPages = new GameObject[3]; readonly Image[] setTabs = new Image[3]; readonly Text[] setTabTxt = new Text[3];
-        int setTab;
+        int setTab; public Canvas Sheet => canvas.GetComponent<Canvas>();
         class Choice { public Image[] bg; public Text[] tx; public Func<int> get; }
         readonly List<Choice> choices = new List<Choice>();
         static readonly string[] Steps = { "OFF", "25", "50", "75", "100" };
@@ -39,7 +39,7 @@ namespace TorchTag
             }
             Img(settings.transform, "div", TT.SWhite, new Color(1, 1, 1, .08f), new Vector2(0, 0), new Vector2(0, 1), Vector2.zero, Vector2.zero).rectTransform.offsetMin = new Vector2(440, 80);
 
-            Label(settings.transform, "Something not right? Play one fight, then send its numbers (no pictures, no names).", 20, Dim, new Vector2(0, 0), new Vector2(230, 216), new Vector2(360, 100), TextAnchor.LowerCenter, true); Btn(settings.transform, "SEND TEST REPORT", new Vector2(0, 0), new Vector2(230, 116), new Vector2(360, 84), () => Report.Send(g)).fontSize = 24;
+            Label(settings.transform, "Something not right? Play one fight, then send its numbers (no pictures, no names).", 20, Dim, new Vector2(0, 0), new Vector2(230, 216), new Vector2(360, 100), TextAnchor.LowerCenter, true); Btn(settings.transform, "SEND TEST REPORT", new Vector2(0, 0), new Vector2(230, 116), new Vector2(360, 84), () => Report.Send(g)).fontSize = 24; Btn(settings.transform, "SPEED TEST  40 s", new Vector2(0, 0), new Vector2(230, 316), new Vector2(360, 72), () => { if (play.activeSelf) return; ShowSettings(false); SpeedTest.Run(g); }).fontSize = 22;
             var gp = setPages[0].transform;
             rowGap = 126; Row(gp, 0, "QUALITY", "SMOOTH keeps 60 fps on most phones. ULTRA looks best.", new[] { "SMOOTH", "BALANCED", "ULTRA" }, () => Settings.Quality, v => Settings.Quality = v);
             Row(gp, 1, "FRAME RATE", "60 is smoother, 30 saves battery.", new[] { "30 FPS", "60 FPS" }, () => Settings.Fps >= 60 ? 1 : 0, v => Settings.Fps = v == 1 ? 60 : 30);
@@ -55,11 +55,13 @@ namespace TorchTag
             Row(ap, 3, "VIBRATION", "The phone kicks with every shot and hit.", new[] { "OFF", "ON" }, () => Settings.Vibration ? 1 : 0, v => Settings.Vibration = v == 1);
 
             var cp = setPages[2].transform;
-            Row(cp, 0, "FIRE CONTROLS", "Split screen: hold right half to fire, left half to aim. Buttons: glass FIRE and AIM buttons that jump under your thumb and follow it.", new[] { "SPLIT SCREEN", "BUTTONS" }, () => Settings.Controls, v => Settings.Controls = v);
+            rowGap = 126; Row(cp, 0, "FIRE CONTROLS", "Split screen: hold right half to fire, left half to aim. Buttons: glass FIRE and AIM buttons that jump under your thumb and follow it.", new[] { "SPLIT SCREEN", "BUTTONS" }, () => Settings.Controls, v => Settings.Controls = v);
             Row(cp, 1, "HANDED", "Which side fires.", new[] { "RIGHT", "LEFT" }, () => Settings.LeftHanded ? 1 : 0, v => Settings.LeftHanded = v == 1);
             Row(cp, 2, "AIM ASSIST", "Near misses on robots still count.", new[] { "OFF", "ON" }, () => Settings.AimAssist ? 1 : 0, v => Settings.AimAssist = v == 1);
             Row(cp, 3, "CROSSHAIR", "Colour of the aim mark.", Settings.CrossNames, () => Settings.Crosshair, v => Settings.Crosshair = v);
             Row(cp, 4, "PEOPLE DETECTION", "Every mode: the camera sees people's exact shape, so hits land on the real body. Turn off only if the game lags.", new[] { "OFF", "ON" }, () => Settings.CameraLock ? 1 : 0, v => Settings.CameraLock = v == 1);
+            rowGap = 150;
+            { var b = Glass(cp, new Vector2(0, 0), new Vector2(880, 10), new Vector2(1720, 92), new Color(.86f, .42f, .12f, .92f)); Label(b.transform, "SEVEN DOORS:  MOVE, RESIZE AND FADE EVERY BUTTON", 32, Color.white, c, Vector2.zero, new Vector2(1680, 60)); Tap(b, () => { bool doors = g.InDoors; ShowSettings(false); if (doors) EditControls(); else EditControls(() => ShowSettings(true)); }); }
             settings.SetActive(false);
         }
 

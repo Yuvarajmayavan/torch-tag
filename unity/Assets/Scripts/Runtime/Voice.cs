@@ -15,6 +15,8 @@ namespace TorchTag
         void Awake() { I = this; src = gameObject.AddComponent<AudioSource>(); src.playOnAwake = false; src.spatialBlend = 0; src.priority = 8; src.rolloffMode = AudioRolloffMode.Linear; src.minDistance = 5; src.maxDistance = 60; src.dopplerLevel = 0; src.spread = 40; }
         public static uint Key(int who, string text) { uint h = 2166136261; unchecked { foreach (byte b in System.Text.Encoding.UTF8.GetBytes(who + "|" + text)) { h ^= b; h *= 16777619; } } return h; }
         AudioClip Clip(int who, string text) { uint k = Key(who, text); if (kept.TryGetValue(k, out var c)) return c; c = Resources.Load<AudioClip>("Voice/v_" + k.ToString("x8")); kept[k] = c; return c; }
+        // true: it had to be fetched
+        public bool Fetch(int who, string text) { if (kept.ContainsKey(Key(who, text))) return false; var c = Clip(who, text); if (c && c.loadState != AudioDataLoadState.Loaded) c.LoadAudioData(); return true; }
         // a story line: speaks at once, returns how long it takes (0 = no recording)
         public float Say(int who, string text) { after.Clear(); return Speak(who, text); }
         // one sentence out of several pieces, one after the other

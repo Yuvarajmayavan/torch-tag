@@ -14,9 +14,11 @@ namespace TorchTag
     public class PhoneWork : MonoBehaviour
     {
         static PhoneWork I; Game g; double from, drawn = -1; int drawer = -1, heat = -1, heatMost = -1; int[] drawers = new int[0]; bool saver, fight; float heatAt, hintAt, nowMain, nowDraw; int hints; static string said = "";
-        static readonly int[] mainMs = new int[101], drawMs = new int[101];          // half milliseconds
+        static readonly int[] mainMs = new int[101], drawMs = new int[101], cpuMs = new int[101]; double cpu0 = -1;          // half milliseconds
         int openFor; public static int HeatNow => I ? I.heat : -1; public static float Main { get; private set; } public static float Draw { get; private set; }
 
+        // how long the game's own thread has worked so far (ms), -1: not known
+        public static double Worked => I ? Cpu(I.Me) : -1;
         public static void Make(Game game) { if (I) return; I = game.gameObject.AddComponent<PhoneWork>(); I.g = game; }
         IEnumerator Start()
         {
@@ -30,7 +32,7 @@ namespace TorchTag
         public static string Late => wasMain <= 0 ? "" : ", main thread " + Mathf.RoundToInt(wasMain) + (wasTop > 3 ? " (" + wasName + " " + Mathf.RoundToInt(wasTop) + ")" : "") + ", drawing " + Mathf.RoundToInt(wasDraw);
         void Update()
         {
-            from = Time.realtimeSinceStartupAsDouble; wasMain = nowMain; wasDraw = nowDraw; wasTop = top; wasName = topName; nowMain = nowDraw = top = 0; markAt = from; bool on = g && (g.Fighting || g.Doors && g.Doors.Live); if (on != fight) { fight = on; drawn = -1; openFor = Pace.Target; if (on) { Busiest(); Open(); } else Close(); } else if (on && openFor != Pace.Target) { openFor = Pace.Target; Close(); Open(); }
+            from = Time.realtimeSinceStartupAsDouble; cpu0 = fight ? Cpu(Me) : -1; wasMain = nowMain; wasDraw = nowDraw; wasTop = top; wasName = topName; nowMain = nowDraw = top = 0; markAt = from; bool on = g && (g.Fighting || g.Doors && g.Doors.Live); if (on != fight) { fight = on; drawn = -1; openFor = Pace.Target; if (on) { Busiest(); Open(); } else Close(); } else if (on && openFor != Pace.Target) { openFor = Pace.Target; Close(); Open(); }
             if (on && Time.unscaledTime - heatAt > 6) { heatAt = Time.unscaledTime; heat = Heat(); heatMost = Mathf.Max(heatMost, heat); }
         }
         // the helpers of the graphics driver carry the drawing thread's name too, and do nothing (five of them in Android 14 on an ARM computer:
@@ -39,18 +41,18 @@ namespace TorchTag
         // everything is handed over: the rest of the picture's time is waiting
         void Done()
         {
-            if (!fight) return; TT.Step("drawing list"); float m = (float)(Time.realtimeSinceStartupAsDouble - from) * 1000, d = 0; double c = Cpu(drawer); if (drawn >= 0 && c >= 0) d = Mathf.Clamp((float)(c - drawn), 0, 100); drawn = c; nowMain = m; nowDraw = d; if (m > 200) return;
+            if (!fight) return; TT.Step("drawing list"); float m = (float)(Time.realtimeSinceStartupAsDouble - from) * 1000, d = 0; double c = Cpu(drawer); if (drawn >= 0 && c >= 0) d = Mathf.Clamp((float)(c - drawn), 0, 100); drawn = c; nowMain = m; nowDraw = d; if (m > 200) return; { double e = Cpu(Me); if (cpu0 >= 0 && e >= 0) cpuMs[Mathf.Clamp((int)((e - cpu0) * 2), 0, 100)]++; }
             Main = Mathf.Lerp(Main, m, .03f); Draw = Mathf.Lerp(Draw, d, .03f); mainMs[Mathf.Min(100, (int)(m * 2))]++; drawMs[Mathf.Min(100, (int)(d * 2))]++; Tell(Mathf.Max(m, d));
         }
         static int Part(int[] a, float part) { int n = 0, c = 0; foreach (int x in a) n += x; for (int i = 0; i < a.Length; i++) { c += a[i]; if (n > 0 && c >= n * part) return i; } return 0; }
         public static void Begin()
         {
-            Array.Clear(mainMs, 0, mainMs.Length); Array.Clear(drawMs, 0, drawMs.Length); if (!I) return; I.heatMost = -1; I.heatAt = 0; I.saver = Saving();
+            Array.Clear(mainMs, 0, mainMs.Length); Array.Clear(drawMs, 0, drawMs.Length); Array.Clear(cpuMs, 0, cpuMs.Length); if (!I) return; I.heatMost = -1; I.heatAt = 0; I.saver = Saving();
             if (I.saver) { I.hints++; I.hintAt = Time.unscaledTime; }
         }
         // while the floor is looked for, the first two games. Null: nothing to say
         public static string Hint => I && I.saver && I.hints < 3 && Time.unscaledTime - I.hintAt < 5 ? "BATTERY SAVER IS ON  \u00b7  SWITCH IT OFF FOR A SMOOTH GAME" : null;
-        public static string Info => "main thread " + (Part(mainMs, .5f) * .5f).ToString("0.0") + " ms (worst 5%: " + (Part(mainMs, .95f) * .5f).ToString("0.0") + "), drawing thread " + (Part(drawMs, .5f) * .5f).ToString("0.0") + " ms (worst 5%: " + (Part(drawMs, .95f) * .5f).ToString("0.0") + "). " + (said.Length > 0 ? said + ". " : "") + (I ? "Heat " + (I.heatMost < 0 ? "not known" : I.heatMost + " of 6") + ", battery saver " + (I.saver ? "ON" : "off") : "") + ". Beat: " + Pace.Info;
+        public static string Info => "main thread " + (Part(mainMs, .5f) * .5f).ToString("0.0") + " ms (worst 5%: " + (Part(mainMs, .95f) * .5f).ToString("0.0") + "), of it real work " + (Part(cpuMs, .5f) * .5f).ToString("0.0") + " ms (worst 5%: " + (Part(cpuMs, .95f) * .5f).ToString("0.0") + "), drawing thread " + (Part(drawMs, .5f) * .5f).ToString("0.0") + " ms (worst 5%: " + (Part(drawMs, .95f) * .5f).ToString("0.0") + "). " + (said.Length > 0 ? said + ". " : "") + (I ? "Heat " + (I.heatMost < 0 ? "not known" : I.heatMost + " of 6") + ", battery saver " + (I.saver ? "ON" : "off") : "") + ". Beat: " + Pace.Info;
 
 #if UNITY_ANDROID && !UNITY_EDITOR
         [StructLayout(LayoutKind.Sequential)] struct Span { public long s, ns; }
@@ -60,7 +62,7 @@ namespace TorchTag
         [DllImport("android")] static extern IntPtr APerformanceHint_createSession(IntPtr manager, int[] threads, UIntPtr n, long target);
         [DllImport("android")] static extern int APerformanceHint_reportActualWorkDuration(IntPtr session, long ns);
         [DllImport("android")] static extern void APerformanceHint_closeSession(IntPtr session);
-        IntPtr session; int me; bool can; static AndroidJavaObject power; static int sdk;
+        IntPtr session; int me; int Me => me; bool can; static AndroidJavaObject power; static int sdk;
         // how long a thread of this app has worked so far (ms)
         static double Cpu(int thread) { if (thread <= 0) return -1; try { return clock_gettime((~thread << 3) | 6, out var t) == 0 ? t.s * 1000.0 + t.ns * 1e-6 : -1; } catch { return -1; } }
         void Find()
@@ -88,7 +90,7 @@ namespace TorchTag
         static int Heat() { if (power == null || sdk < 29) return -1; try { return power.Call<int>("getCurrentThermalStatus"); } catch { return -1; } }
         static bool Saving() { try { return power != null && power.Call<bool>("isPowerSaveMode"); } catch { return false; } }
 #else
-        static double Cpu(int thread) => -1; void Find() { } void Open() { } void Tell(float ms) { } void Close() { } static int Heat() => -1; static bool Saving() => false;
+        int Me => -1; static double Cpu(int thread) => -1; void Find() { } void Open() { } void Tell(float ms) { } void Close() { } static int Heat() => -1; static bool Saving() => false;
 #endif
     }
 }

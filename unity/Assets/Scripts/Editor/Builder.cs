@@ -121,7 +121,8 @@ namespace TorchTag.EditorTools
             PlayerSettings.allowedAutorotateToLandscapeLeft = true; PlayerSettings.allowedAutorotateToLandscapeRight = true;
             PlayerSettings.allowedAutorotateToPortrait = false; PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
             PlayerSettings.Android.renderOutsideSafeArea = true;
-            PlayerSettings.Android.optimizedFramePacing = true;
+            // off: it only ever shows 60, 30, 20 or 15 pictures a second. A phone that needs 18 ms for a picture was held at 30, and no lighter picture helped (0.9.58)
+            PlayerSettings.Android.optimizedFramePacing = false;
             PlayerSettings.SetMobileMTRendering(BuildTargetGroup.Android, true);
             Debug.Log("[TorchTag] clean-up of memory in small steps was " + (PlayerSettings.gcIncremental ? "on" : "OFF")); PlayerSettings.gcIncremental = true;      // never one long stop in a fight
             PlayerSettings.SetManagedStrippingLevel(BuildTargetGroup.Android, ManagedStrippingLevel.Minimal);
@@ -202,7 +203,7 @@ namespace TorchTag.EditorTools
                 ti.SaveAndReimport(); Debug.Log("[TorchTag] poster import: " + p);
             }
             // interface and effect sheets: real size, see-through edges kept clean; small interface art uncompressed
-            foreach (var (n, mip, raw) in new[] { ("rw_icons.png", true, true), ("rw_panel.png", false, true), ("rw_edge.png", false, true), ("rw_faces.jpg", false, false), ("rw_modes.jpg", false, false), ("rw_guns.png", false, false), ("rw_marks.png", true, false), ("rw_boom.png", true, false), ("rw_smoke.png", true, false), ("rw_flash.png", true, false), ("rw_square.png", true, false), ("rw_logo.png", true, true), ("rw_logo2.png", true, true), ("Street/sd_icons.png", true, true), ("Street/map.png", true, false), ("Street/wide.jpg", false, false), ("Street/card.jpg", false, false), ("Street/steps.jpg", false, false), ("Street/where.jpg", false, false) })
+            foreach (var (n, mip, raw) in new[] { ("rw_icons.png", true, true), ("rw_panel.png", false, true), ("rw_edge.png", false, true), ("rw_faces.jpg", false, false), ("rw_modes.jpg", false, false), ("rw_guns.png", false, false), ("rw_marks.png", true, false), ("rw_boom.png", true, false), ("rw_smoke.png", true, false), ("rw_flash.png", true, false), ("rw_square.png", true, false), ("rw_logo.png", true, true), ("rw_logo2.png", true, true), ("Street/sd_icons.png", true, true), ("Street/sd_keys.png", true, true), ("Street/map.png", true, false), ("Street/wide.jpg", false, false), ("Street/card.jpg", false, false), ("Street/steps.jpg", false, false), ("Street/where.jpg", false, false) })
             {
                 var ti = AssetImporter.GetAtPath("Assets/Resources/" + n) as TextureImporter; if (!ti) { Debug.LogWarning("[TorchTag] art missing: " + n); continue; } var want = raw ? TextureImporterCompression.Uncompressed : TextureImporterCompression.CompressedHQ;
                 if (ti.npotScale == TextureImporterNPOTScale.None && ti.alphaIsTransparency && ti.mipmapEnabled == mip && ti.textureCompression == want && ti.wrapMode == TextureWrapMode.Clamp) continue;
