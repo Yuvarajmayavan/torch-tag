@@ -1,5 +1,5 @@
 // Somebody in the street as you see him: his body with the gun, the light of the place he stands in, his shadow, the flash of his gun, the
-// gold around a carrier of keys. Moved by the match (SdMatch), drawn between two steps so it always runs smoothly.
+// gold around a carrier of keys, the glow of his team (red: enemy, thin blue: yours). Moved by the match (SdMatch), drawn between two steps so it always runs smoothly.
 using System.Collections.Generic;
 using UnityEngine;
 
