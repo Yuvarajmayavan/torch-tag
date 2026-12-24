@@ -28,11 +28,19 @@
 - `Assets/Resources/Fighters/sd_moves.bytes` (SEVEN DOORS): motions from the Universal Animation Library by Quaternius
   (https://quaternius.com), CC0, moved onto our own fighters by tools/fighters/ual.py.
 
+- Friends online in SEVEN DOORS uses Photon Realtime by Exit Games (https://www.photonengine.com), free of charge up to 20 players at once,
+  only for development and tests. The kit is not part of this project (tools/photon/README.md).
+- `SdQr.cs` (the square for sending the game) follows the QR Code standard ISO/IEC 18004; written for the game.
+
 Licence text: https://www.apache.org/licenses/LICENSE-2.0 and https://opensource.org/license/mit
 
 In SEVEN DOORS the rule "Shh!" uses the microphone, only while that rule runs and only if the player allows it: the app works out one
 number, how loud it is, and forgets the sound at once. The sound is never recorded or sent; in a match with friends only that
 number goes to the phone that leads the match.
+
+In a match with friends the phones tell each other the player's name, his fighter, a random number that belongs to this phone (so a lost
+phone gets its seat back), and what his fighter does in the street. Nearby this goes from phone to phone; online it goes through Photon's
+servers in India. Faces, voices, contacts or places are not sent.
 
 The camera pictures are only looked at on the phone; they are never saved or sent. A face photo a player puts on their
 fighter stays in the app's private folder; it is sent only to phones in the same room game, over the local Wi-Fi.

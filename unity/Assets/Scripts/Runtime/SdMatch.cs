@@ -199,7 +199,7 @@ namespace TorchTag
             if (at < 0 || at + 1 == DoorN - 1) locks[0] = locks[1] = 0; else locks[lastWon] = 0; at++; shineIn = 0;
             // of a pair of doors the one nearer to the team behind comes first
             if ((at == 1 || at == 4) && score[0] != score[1]) { int a = order[at], b = order[at + 1]; bool west = W.doors[a - 1].p.x < 0, need = score[0] < score[1]; if (west != need) { order[at] = b; order[at + 1] = a; } }
-            Say(SdEv.Shine, order[at], -1, 0, 0, Door.p);
+            Say(SdEv.Shine, order[at], -1, at, 0, Door.p);
             if (Last && !School) { EndRule(); foreach (var m in men) m.keys = 0; keys.Clear(); var g = new SdKey { id = ++keyId, p = new Vector3(0, W.Floor(new Vector3(0, 4, -7.6f), 1, .1f, out _), -7.6f), t = 1e9f, gold = true }; keys.Add(g); Say(SdEv.Gold, g.id, -1, 0, 0, g.p); }
         }
         /* ---------- the lesson before the first match: one enemy who does not shoot, one key, one door ---------- */

@@ -13,7 +13,7 @@ namespace TorchTag
 
         void ShowRooms(string which)
         {
-            bool any = which == "sdwhere" || which == "sdfind" || which == "sdroom" || which == "sdonline"; if (!rmWhere) { if (!any) return; BuildRooms(); } FadeIn(rmWhere, which == "sdwhere"); FadeIn(rmFind, which == "sdfind"); FadeIn(rmRoom, which == "sdroom"); if (which == "sdonline" && !rmNet) BuildOnline(); if (rmNet) FadeIn(rmNet, which == "sdonline"); rmPad.SetActive(false); rmPad.transform.SetAsLastSibling(); if (rmSend && rmSend.activeSelf) CloseSend(); SdParty.Look(which == "sdfind"); rmT = 0; if (which == "sdfind") { rmHowT = 0; } if (which == "sdroom") foreach (var s in rmSeat) s.was = null; if (any) TickRooms(0);
+            bool any = which == "sdwhere" || which == "sdfind" || which == "sdroom" || which == "sdonline"; if (!rmWhere) { if (!any) return; BuildRooms(); } FadeIn(rmWhere, which == "sdwhere"); FadeIn(rmFind, which == "sdfind"); FadeIn(rmRoom, which == "sdroom"); if (which == "sdonline" && !rmNet) BuildOnline(); if (rmNet) FadeIn(rmNet, which == "sdonline"); rmPad.SetActive(false); rmPad.transform.SetAsLastSibling(); if (rmSend && rmSend.activeSelf) CloseSend(); SdParty.Look(which == "sdfind"); rmT = 0; if (which == "sdfind") { rmHowT = 0; } if (which == "sdroom") foreach (var s in rmSeat) s.was = null; if (any) { if (!SdStreet.I && Application.isPlaying) SdStreet.Make(g); TickRooms(0); }       // the street is loaded while you choose, so the match begins sooner
         }
         float rmHowT;
 
@@ -101,7 +101,7 @@ namespace TorchTag
         // every picture on these pages
         public void TickRooms(float dt)
         {
-            if (kb != null && kb.status != TouchScreenKeyboard.Status.Visible) { if (kb.status == TouchScreenKeyboard.Status.Done && kbFor == "name") Mp.MyName = kb.text; kb = null; } if (!rmWhere) return; TickSend(); var N = SdParty.N; if ((rmFind.activeSelf || rmNet && rmNet.activeSelf) && N != null && !SdParty.Joining && !SdParty.Opening) { Show("sdroom"); return; } if (rmRoom.activeSelf && N == null) { bool on = wasOnline; Show(on ? "sdonline" : "sdfind"); return; } wasOnline = SdParty.Online; rmT -= Time.unscaledDeltaTime; if (rmT > 0) return; rmT = .2f;
+            if (kb != null && kb.status != TouchScreenKeyboard.Status.Visible) { if (kb.status == TouchScreenKeyboard.Status.Done && kbFor == "name") Mp.MyName = kb.text; kb = null; } if (!rmWhere) return; if (SdStreet.I && SdStreet.I.Ready && SdStreet.I.gameObject.activeSelf) SdStreet.I.gameObject.SetActive(false); TickSend(); var N = SdParty.N; if ((rmFind.activeSelf || rmNet && rmNet.activeSelf) && N != null && !SdParty.Joining && !SdParty.Opening) { Show("sdroom"); return; } if (rmRoom.activeSelf && N == null) { bool on = wasOnline; Show(on ? "sdonline" : "sdfind"); return; } wasOnline = SdParty.Online; rmT -= Time.unscaledDeltaTime; if (rmT > 0) return; rmT = .2f;
             if (rmFind.activeSelf)
             {
                 SdParty.Fresh(.2f); rmName.text = "NAME: " + Mp.MyName; rmShown.Clear(); rmShown.AddRange(SdParty.Found); rmNone.enabled = rmShown.Count == 0; for (int i = 0; i < 4; i++) { bool on = i < rmShown.Count; var go = rmRooms[i].transform.parent.gameObject; if (go.activeSelf != on) go.SetActive(on); if (!on) continue; var r = rmShown[i]; rmRooms[i].text = r.name + "'S ROOM   <color=#ffb033>" + r.people + " / 8</color>   " + (r.other ? "<color=#ff7a5c>NEEDS THE SAME APP VERSION</color>" : r.playing ? "PLAYING NOW, YOU CAN JOIN" : "TAP TO JOIN"); }
