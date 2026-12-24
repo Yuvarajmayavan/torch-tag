@@ -1,5 +1,6 @@
-// SEVEN DOORS, the rules of the match. Two teams of four on one street. A shot enemy drops a key. Seven keys open the shining door:
-// one point, and a new rule for a minute. The seventh door needs the golden key and gives three points.
+// SEVEN DOORS, the rules of the match. Two teams of four on one street. A shot enemy drops a key. Five keys open the shining door. The
+// first team with four of the seven doors wins; at three doors each one golden key decides. The other team's keys stay for the next door.
+// Some doors start a special minute; a new player meets these rules one by one, one more in each match.
 // Plain C# (no scene, no physics): the phone that leads the match runs it, and the computer check plays whole matches in seconds.
 using System;
 using System.Collections.Generic;
@@ -19,25 +20,25 @@ namespace TorchTag
         public Vector3 p, vel; public float vy, yaw, pitch; public bool air, crouch, sprint, ads, lying; public float slide, stand = 1; public int ground;
         public float hp, hurtT = 99, safe, back, shown, noise, boost; public bool alive = true;
         public int keys, kills, deaths, assists, carried, opened, best, row; public float landed; public bool gold; public float putT;
-        public WeaponStats gun; public int ammo; public float cool, reload;
+        public bool off; public WeaponStats gun; public int ammo; public float cool, reload;
         public readonly float[] owed = new float[8];             // how much each enemy has hurt him in this life
         public bool Up => alive && !lying; public float Tall => lying ? .5f : Mathf.Lerp(SdWorld.Low, SdWorld.Tall, stand);
         public Vector3 Eye => p + new Vector3(0, lying ? .32f : Mathf.Lerp(1.05f, 1.62f, stand), 0);
         public Vector3 Chest => p + new Vector3(0, lying ? .22f : Mathf.Lerp(.82f, 1.25f, stand), 0);
         public Vector3 Look => SdMatch.Dir(yaw, pitch);
     }
-    public class SdKey { public int id; public Vector3 p; public float t; public bool gold, fake; public int by = -1; }
+    public class SdKey { public int id; public Vector3 p; public float t, born; public bool gold, fake; public int by = -1; }
 
     public class SdMatch
     {
-        public const float Hp = 130, BackIn = 5, RuleTime = 60, KeyLife = 40; public const int DoorN = 7; public static int Locks = 7;
+        public const float Hp = 130, BackIn = 5, RuleTime = 60, KeyLife = 40; public const int DoorN = 7, Win = 4; public static int Locks = 5;
         public static float Run = 4.4f, Sprint = 6.2f, Crouch = 2.2f, Slow = 2.7f, Jump = 5.6f;
         public readonly SdWorld W; public readonly SdMan[] men = new SdMan[8]; public readonly List<SdKey> keys = new List<SdKey>(); public readonly List<SdEvent> ev = new List<SdEvent>(); public readonly System.Random R;
         public SdPhase phase = SdPhase.Ready; public float clock, wait = 3, over; public readonly int[] score = new int[2], locks = new int[2]; public readonly int[] order = new int[DoorN], won = { -1, -1, -1, -1, -1, -1, -1 }; public int at = -1; float shineIn;
         public SdRule rule; public float ruleT; readonly List<SdRule> bag = new List<SdRule>(); public readonly bool[] asked = new bool[2]; public string answer; public Vector3 answerAt; public float answerT; public int winner = -1, shots, hits; public float Limit = 660; int keyId;
-        public SdDoor Door => at >= 0 && at < DoorN ? W.doors[order[at] - 1] : null; public bool Last => at == DoorN - 1; public int Need => Last ? 1 : Locks;
+        public SdDoor Door => at >= 0 && at < DoorN ? W.doors[order[at] - 1] : null; public bool Last => at == DoorN - 1 && !School; public int Need => Last || School ? 1 : Locks;
         public static readonly Vector3[] TeaAt = { new Vector3(-.2f, .14f, -4.3f), new Vector3(15.6f, .14f, 8.3f), new Vector3(-13.6f, .05f, -10.4f) }; public readonly float[] tea = new float[3];
-        public Action<SdMan, SdMan> Fell;
+        public Action<SdMan, SdMan> Fell; public static int Us;       // the team of the person in front of this phone: always blue for him
 
         public static readonly string[] Who = { "kabir", "meera", "arjun", "vix", "ghost", "major", "seven", "ghost" }, Name = { "YUVA", "ANITHA", "ARJUN", "VEERA", "LEO", "MAJOR PANDI", "SEVEN", "SHADOW" };
         public static Vector3 Dir(float yaw, float pitch) { float a = yaw * Mathf.Deg2Rad, b = pitch * Mathf.Deg2Rad, c = Mathf.Cos(b); return new Vector3(Mathf.Sin(a) * c, -Mathf.Sin(b), Mathf.Cos(a) * c); }
@@ -50,9 +51,10 @@ namespace TorchTag
         {
             W = w; R = new System.Random(seed); flip = R.Next(2) == 1; if (W.Nodes == 0) W.Map(); var c = cast ?? new[] { 0, 1, 2, 3, 4, 5, 6, 7 };
             for (int i = 0; i < 8; i++) { var m = men[i] = new SdMan { id = i, team = i < 4 ? 0 : 1, who = Who[c[i]], name = Name[c[i]], bot = i != me, me = i == me, hp = Hp }; Put(m, i % 4); if (m.bot) m.brain = new SdBrain(this, m, Mathf.Clamp01((m.team == 0 ? mates : skill) + F(-.14f, .14f))); }
-            // the order of the doors: middle, one near each side, middle, one near each side. Then the seventh
-            bool x = R.Next(2) == 0; order[0] = x ? 4 : 6; order[3] = x ? 6 : 4; bool y = R.Next(2) == 0; order[1] = y ? 3 : 5; order[2] = y ? 5 : 3; y = R.Next(2) == 0; order[4] = y ? 1 : 2; order[5] = y ? 2 : 1; order[6] = 7;
+            Order();
         }
+        // the order of the doors: middle, one near each side, middle, one near each side. Then the seventh
+        void Order() { bool x = R.Next(2) == 0; order[0] = x ? 4 : 6; order[3] = x ? 6 : 4; bool y = R.Next(2) == 0; order[1] = y ? 3 : 5; order[2] = y ? 5 : 3; y = R.Next(2) == 0; order[4] = y ? 1 : 2; order[5] = y ? 2 : 1; order[6] = 7; }
         void Put(SdMan m, int k)
         {
             // the start place of his own side that is furthest from the enemies
@@ -112,13 +114,13 @@ namespace TorchTag
         public bool Hurt(SdMan m, SdMan by, float dmg, Zone z, Vector3 at)
         {
             if (!m.alive || m.safe > 0 || phase != SdPhase.Play) return false; dmg *= ZoneK(z); m.hp -= dmg; m.hurtT = 0; m.owed[by.id] += dmg; Say(SdEv.Hurt, m.id, by.id, (int)z, dmg, at, by.p); if (m.brain != null) m.brain.Felt(by); if (m.lying && m.hp > 0) Rise(m); if (m.hp > 0) return false;
-            m.hp = 0; m.alive = false; m.back = BackIn; m.deaths++; by.kills++; by.best = Mathf.Max(by.best, ++by.row); m.row = 0; foreach (var o in men) if (o != by && o.team == by.team && m.owed[o.id] > 25) o.assists++; Say(SdEv.Kill, m.id, by.id, (int)z, (at - by.Eye).magnitude, m.p, by.p, by.gun?.id); int n = 1 + m.keys; bool gold = m.gold; m.keys = 0; m.gold = false; m.lying = false; m.sprint = m.ads = false; if (Last) n = 0;          // at the seventh door only the golden key counts
+            m.hp = 0; m.alive = false; m.back = School ? 1e9f : BackIn; m.deaths++; by.kills++; by.best = Mathf.Max(by.best, ++by.row); m.row = 0; foreach (var o in men) if (o != by && o.team == by.team && m.owed[o.id] > 25) o.assists++; Say(SdEv.Kill, m.id, by.id, (int)z, (at - by.Eye).magnitude, m.p, by.p, by.gun?.id); int n = 1 + m.keys; bool gold = m.gold; m.keys = 0; m.gold = false; m.lying = false; m.sprint = m.ads = false; if (Last) n = 0;          // at the seventh door only the golden key counts
             for (int i = 0; i < n && keys.Count < 24; i++) Drop(m, i, n, false, false); if (gold) Drop(m, 0, 1, true, false); Array.Clear(m.owed, 0, 8); if (Fell != null) Fell(m, by); return true;
         }
         void Drop(SdMan m, int i, int n, bool gold, bool fake)
         {
             var p = m.p; if (n > 1 || fake) { float a = i * 6.283f / Mathf.Max(1, n) + m.yaw * Mathf.Deg2Rad; var q = p + new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a)) * (fake ? .85f : .6f); if (W.Free(q, .2f, 1) && W.Sees(p + Vector3.up * .5f, q + Vector3.up * .5f)) p = q; } p.y = W.Floor(p + new Vector3(0, .1f, 0), .4f, .1f, out _);
-            var k = new SdKey { id = ++keyId, p = p, t = gold ? 1e9f : KeyLife, gold = gold, fake = fake, by = m.id }; keys.Add(k); Say(SdEv.Drop, k.id, m.id, gold ? 1 : 0, 0, p);
+            var k = new SdKey { id = ++keyId, p = p, t = gold || School ? 1e9f : KeyLife, born = clock, gold = gold, fake = fake, by = m.id }; keys.Add(k); Say(SdEv.Drop, k.id, m.id, gold ? 1 : 0, 0, p);
         }
 
         // a shot has been fired: everybody near hears it, and the enemy's map shows it for a moment (not while all guns are silenced)
@@ -155,40 +157,56 @@ namespace TorchTag
             for (int i = 0; i < 3; i++) if (tea[i] > 0) tea[i] -= dt;
             foreach (var m in men)
             {
-                m.safe = Mathf.Max(0, m.safe - dt); m.shown = Mathf.Max(0, m.shown - dt); m.hurtT += dt; m.boost = Mathf.Max(0, m.boost - dt); if (!m.alive) { m.back -= dt; if (m.back <= 0) { m.alive = true; m.hp = Hp; m.hurtT = 99; Put(m, m.id % 4); m.safe = 2; if (m.gun != null) m.ammo = m.gun.mag; m.reload = 0; if (m.brain != null) m.brain.Fresh(); Say(SdEv.Back, m.id, -1, 0, 0, m.p); } continue; }
+                m.safe = Mathf.Max(0, m.safe - dt); m.shown = Mathf.Max(0, m.shown - dt); m.hurtT += dt; m.boost = Mathf.Max(0, m.boost - dt); if (!m.alive) { if (m.off) continue; m.back -= dt; if (m.back <= 0) { m.alive = true; m.hp = Hp; m.hurtT = 99; Put(m, m.id % 4); m.safe = 2; if (m.gun != null) m.ammo = m.gun.mag; m.reload = 0; if (m.brain != null) m.brain.Fresh(); Say(SdEv.Back, m.id, -1, 0, 0, m.p); } continue; }
                 if (m.hurtT > 4.5f && m.hp < Hp) m.hp = Mathf.Min(Hp, m.hp + dt * 28);
                 if (m.lying) { foreach (var o in men) if (o.team != m.team && o.Up && (o.p - m.p).sqrMagnitude < 36) { nearT -= dt; if (nearT <= 0) { nearT = .5f; Say(SdEv.Near, m.id, o.id, 0, (o.p - m.p).magnitude); } } continue; }
                 // keys on the ground
-                for (int i = keys.Count - 1; i >= 0; i--) { var k = keys[i]; var d = k.p - m.p; if (d.x * d.x + d.z * d.z > 1.0f || Mathf.Abs(d.y) > 1.2f) continue; if (k.fake) { if (men[k.by].team == m.team) continue; Say(SdEv.Dust, k.id, k.by, 1, 0, k.p); keys.RemoveAt(i); continue; } if (KeyLife - k.t < .5f && !k.gold) continue; if (k.gold) m.gold = true; else m.keys++; Say(SdEv.Take, k.id, m.id, k.gold ? 1 : 0, 0, k.p); keys.RemoveAt(i); }
+                for (int i = keys.Count - 1; i >= 0; i--) { var k = keys[i]; var d = k.p - m.p; if (d.x * d.x + d.z * d.z > 1.0f || Mathf.Abs(d.y) > 1.2f) continue; if (k.fake) { if (men[k.by].team == m.team) continue; Say(SdEv.Dust, k.id, k.by, 1, 0, k.p); keys.RemoveAt(i); continue; } if (clock - k.born < .5f && !k.gold) continue; if (k.gold) m.gold = true; else m.keys++; Say(SdEv.Take, k.id, m.id, k.gold ? 1 : 0, 0, k.p); keys.RemoveAt(i); }
                 // the shining door takes keys one by one
                 var dr = Door; if (dr != null && shineIn <= 0 && (Last ? m.gold : m.keys > 0)) { var d = m.p - dr.p; float outw = Vector3.Dot(d, dr.o), side = Mathf.Sqrt(Mathf.Max(0, d.x * d.x + d.z * d.z - outw * outw)); if (outw > -.2f && outw < 1.75f && side < 1.15f && Mathf.Abs(d.y) < 1) { m.putT += dt; if (m.putT > (Last ? 2.2f : .42f)) { m.putT = 0; PutKey(m, dr); if (phase == SdPhase.Over) return; } } else m.putT = 0; } else m.putT = 0;
                 for (int i = 0; i < 3; i++) if (tea[i] <= 0 && (m.p - TeaAt[i]).sqrMagnitude < 1.1f && (m.hp < Hp - 5 || m.me)) { tea[i] = 24; m.hp = Hp; m.hurtT = 99; m.boost = 12; Say(SdEv.Tea, m.id, i, 0, 0, TeaAt[i]); }
             }
             for (int i = keys.Count - 1; i >= 0; i--) if (!keys[i].gold && !keys[i].fake && (keys[i].t -= dt) <= 0) { Say(SdEv.Dust, keys[i].id, -1, 2, 0, keys[i].p); keys.RemoveAt(i); }
             if (rule != SdRule.None) { ruleT -= dt; if (rule == SdRule.Shh) foreach (var m in men) if (m.bot && m.alive && F() < dt * .035f) Loud(m, .8f); if (rule == SdRule.Ask && !asked[1] && men[4].bot && ruleT < askAt) Ask(1, R.Next(4)); if (rule == SdRule.Ask && !asked[0] && AllBots(0) && ruleT < askAt - 4) Ask(0, R.Next(4)); if (ruleT <= 0) EndRule(); }
-            paths = 1; foreach (var m in men) { if (m.shown > 0 && m.Up) Know(1 - m.team, m); if (m.brain != null) m.brain.Tick(dt); }
-            if (clock > Limit && phase == SdPhase.Play && score[0] != score[1]) End(score[0] > score[1] ? 0 : 1);
+            paths = 1; foreach (var m in men) { if (m.shown > 0 && m.Up) Know(1 - m.team, m); if (m.brain != null && !m.off && !(School && m.team == 1)) m.brain.Tick(dt); }
+            if (clock > Limit && !School && phase == SdPhase.Play && score[0] != score[1]) End(score[0] > score[1] ? 0 : 1);
         }
         float nearT, askAt; bool AllBots(int t) { foreach (var m in men) if (m.team == t && !m.bot) return false; return true; }
         void PutKey(SdMan m, SdDoor d)
         {
             int t = m.team; if (Last) m.gold = false; else m.keys--; m.carried++; locks[t]++; Say(SdEv.In, d.n, m.id, locks[t], 0, d.p); if (locks[t] < Need) return;
-            won[d.n - 1] = t; m.opened++; int pts = Last ? 3 : 1; score[t] += pts; Say(SdEv.Open, d.n, m.id, t, pts, d.p); if (Last) { End(score[0] > score[1] ? 0 : score[1] > score[0] ? 1 : -1); return; }
-            EndRule(); if (bag.Count == 0) { bag.Add(SdRule.Dead); bag.Add(SdRule.Shh); bag.Add(SdRule.Ask); } int i = R.Next(bag.Count); if (at == 0 && FirstRule != SdRule.None && bag.Contains(FirstRule)) i = bag.IndexOf(FirstRule); rule = bag[i]; bag.RemoveAt(i); ruleT = RuleTime; asked[0] = asked[1] = false; askAt = F(40, 52); shineIn = 3.2f; Say(SdEv.Rule, (int)rule);
-            // nobody can catch up any more: the last door would change nothing
-            if (at == DoorN - 2 && Mathf.Abs(score[0] - score[1]) > 3) End(score[0] > score[1] ? 0 : 1);
+            won[d.n - 1] = t; lastWon = t; m.opened++; score[t]++; Say(SdEv.Open, d.n, m.id, t, 1, d.p); if (School) { phase = SdPhase.Ready; wait = 1e9f; return; } if (score[t] >= Win) { End(t); return; }
+            // a door can start a special minute: only when none is running, and not before the last door
+            shineIn = 3.2f; if (rule != SdRule.None || Rules.Count == 0 || at >= DoorN - 2) return; if (bag.Count == 0) bag.AddRange(Rules); int i = R.Next(bag.Count); if (bag.Contains(FirstRule)) i = bag.IndexOf(FirstRule); FirstRule = SdRule.None; rule = bag[i]; bag.RemoveAt(i); ruleT = RuleTime; asked[0] = asked[1] = false; askAt = F(40, 52); Say(SdEv.Rule, (int)rule);
         }
+        int lastWon; public readonly List<SdRule> Rules = new List<SdRule> { SdRule.Dead, SdRule.Shh, SdRule.Ask };       // the special rules of this match
         public SdRule FirstRule = SdRule.Dead;
         // for the check on a pretended phone
         public void Force(SdRule r) { EndRule(); rule = r; ruleT = RuleTime; asked[0] = asked[1] = false; askAt = 40; Say(SdEv.Rule, (int)r); }
         void EndRule() { if (rule == SdRule.None) return; foreach (var m in men) if (m.lying) Rise(m); var r = rule; rule = SdRule.None; ruleT = 0; Say(SdEv.RuleEnd, (int)r); }
         void Shine()
         {
-            at++; locks[0] = locks[1] = 0; shineIn = 0;
+            // whoever opened the last door starts again; the keys of the others stay
+            if (at < 0 || at + 1 == DoorN - 1) locks[0] = locks[1] = 0; else locks[lastWon] = 0; at++; shineIn = 0;
             // of a pair of doors the one nearer to the team behind comes first
             if ((at == 1 || at == 4) && score[0] != score[1]) { int a = order[at], b = order[at + 1]; bool west = W.doors[a - 1].p.x < 0, need = score[0] < score[1]; if (west != need) { order[at] = b; order[at + 1] = a; } }
             Say(SdEv.Shine, order[at], -1, 0, 0, Door.p);
-            if (Last) { EndRule(); foreach (var m in men) m.keys = 0; keys.Clear(); var g = new SdKey { id = ++keyId, p = new Vector3(0, W.Floor(new Vector3(0, 4, -7.6f), 1, .1f, out _), -7.6f), t = 1e9f, gold = true }; keys.Add(g); Say(SdEv.Gold, g.id, -1, 0, 0, g.p); }
+            if (Last && !School) { EndRule(); foreach (var m in men) m.keys = 0; keys.Clear(); var g = new SdKey { id = ++keyId, p = new Vector3(0, W.Floor(new Vector3(0, 4, -7.6f), 1, .1f, out _), -7.6f), t = 1e9f, gold = true }; keys.Add(g); Say(SdEv.Gold, g.id, -1, 0, 0, g.p); }
+        }
+        /* ---------- the lesson before the first match: one enemy who does not shoot, one key, one door ---------- */
+        public bool School { get; private set; }
+        public void Lesson(Vector3 me, float yaw, Vector3 foe, int door)
+        {
+            Clean(); School = true; for (int i = 0; i < 8; i++) { var m = men[i]; m.off = i != 0 && i != 4; m.alive = !m.off; if (m.off) m.p = new Vector3(0, -30, 0); } var a = men[0]; a.p = Stand(me); a.yaw = yaw; a.pitch = 0; a.safe = 0; var b = men[4]; b.p = Stand(foe); var d = a.p - b.p; b.yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg; b.hp = 70; b.safe = 0;
+            for (int i = 0; i < DoorN; i++) if (order[i] == door) { order[i] = order[0]; order[0] = door; } phase = SdPhase.Play; Shine();
+        }
+        Vector3 Stand(Vector3 p) { p = W.Out(p, SdWorld.R, SdWorld.Tall, SdWorld.Step, out _); p.y = W.Floor(p, 1, .1f, out _); return p; }
+        // the real match begins, whatever was before
+        public void Real(float after) { Clean(); School = false; Order(); foreach (var m in men) { m.off = false; m.alive = true; Put(m, m.id % 4); m.safe = 0; if (m.brain != null) m.brain.Fresh(); } phase = SdPhase.Ready; wait = after; }
+        void Clean()
+        {
+            keys.Clear(); ev.Clear(); bag.Clear(); rule = SdRule.None; ruleT = shineIn = clock = over = 0; at = winner = -1; shots = hits = 0; answerT = 0; for (int i = 0; i < 2; i++) { score[i] = locks[i] = 0; asked[i] = false; } for (int i = 0; i < DoorN; i++) won[i] = -1; for (int i = 0; i < 3; i++) tea[i] = 0;
+            foreach (var m in men) { m.hp = Hp; m.hurtT = 99; m.back = m.shown = m.noise = m.boost = m.putT = 0; m.keys = m.kills = m.deaths = m.assists = m.carried = m.opened = m.best = m.row = 0; m.gold = m.lying = m.crouch = m.sprint = m.ads = m.air = false; m.vel = Vector3.zero; m.vy = m.slide = 0; m.stand = 1; m.reload = m.cool = 0; Array.Clear(m.owed, 0, 8); }
         }
         public void Finish(int w) { if (phase != SdPhase.Over) End(w); }
         void End(int w) { EndRule(); phase = SdPhase.Over; winner = w; Say(SdEv.Over, w); }

@@ -13,7 +13,7 @@ namespace TorchTag
 
         public SdBody(SdMan man, SdStreet s, Game game, Transform on, int number)
         {
-            m = man; S = s; g = game; every = number; f = Fighter.MakeFor(m.who, on, 0); if (!f) return; var sh = Shader.Find("RoomWars/SdBody"); bool dark = m.name == "SHADOW"; rim = m.team == 0 ? new Color(.10f, .32f, .85f, .55f) : new Color(1f, .22f, .06f, .75f);
+            m = man; S = s; g = game; every = number; f = Fighter.MakeFor(m.who, on, 0); if (!f) return; var sh = Shader.Find("RoomWars/SdBody"); bool dark = m.name == "SHADOW"; rim = m.team == SdMatch.Us ? new Color(.10f, .32f, .85f, .55f) : new Color(1f, .22f, .06f, .75f);
             foreach (var x in f.Mats) { int q = x.renderQueue; float cut = x.HasProperty("_Cut") ? x.GetFloat("_Cut") : 0, gl = x.GetFloat("_Gloss"); x.shader = sh; x.SetFloat("_Cut", cut); x.SetFloat("_Gloss", gl); x.SetFloat("_Cull", cut > 0 ? 0 : 2); x.SetFloat("_Dark", dark ? .8f : 0); x.SetColor(Rim_, rim); x.renderQueue = cut > 0 ? 2460 : -1; mats.Add(x); }
             var go = GameObject.CreatePrimitive(PrimitiveType.Quad); Object.Destroy(go.GetComponent<Collider>()); go.name = "blob"; blob = go.transform; blob.SetParent(on, false); blob.rotation = Quaternion.Euler(90, 0, 0); blob.localScale = Vector3.one * 1.05f; var r = go.GetComponent<MeshRenderer>(); blobM = new Material(g.matAlpha) { mainTexture = TT.Shadow, color = new Color(1, 1, 1, .8f) }; r.sharedMaterial = blobM; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             Quad(ref halo, ref haloM, TT.Glow, on); Quad(ref flash, ref flashM, TT.Star, on); at = was = m.p; yaw = m.yaw; Arm();
@@ -45,6 +45,8 @@ namespace TorchTag
         // prepared when he is seen for the first time in the fight
         public void Rehearse(Vector3 p, Quaternion q) { if (!f) return; f.transform.SetPositionAndRotation(p, q); blob.position = p + Vector3.up * .02f; halo.SetPositionAndRotation(p + Vector3.up, q); flash.SetPositionAndRotation(p + Vector3.up * 1.4f, q); halo.gameObject.SetActive(true); flash.gameObject.SetActive(true); }
         public void Place() { if (!f) return; at = was = m.p; yaw = m.yaw; f.transform.SetPositionAndRotation(at, Quaternion.Euler(0, yaw, 0)); halo.gameObject.SetActive(false); flash.gameObject.SetActive(false); }
+        // everybody stands up again at a new place (after the lesson)
+        public void Again() { if (!f) return; dead = false; Drop(); gunId = null; Arm(); hurt = 0; fadeIn = 1; flashT = 0; Place(); }
         public static void Forget() { foreach (var m in whole.Values) if (m) Object.Destroy(m); whole.Clear(); }
         public void Shot(Vector3 to) { if (!f) return; f.Kick(); flashT = .05f; flash.localRotation = Quaternion.Euler(0, 0, Random.Range(0, 360)); flash.localScale = Vector3.one * Random.Range(.32f, .52f); }
         public Vector3 Muzzle => f ? f.MuzzleAt : m.Eye;
@@ -56,7 +58,7 @@ namespace TorchTag
         // cam: who looks. mine: this is you, seen from outside (fallen, or at the end)
         public void Tick(float dt, Camera cam, Plane[] view, Vector3 aim, bool hide)
         {
-            if (!f) return; if (loose != null && loose.go) { looseT += dt; looseV.y -= 11 * dt; looseP += looseV * dt; if (looseP.y < looseY) { looseP.y = looseY; looseV = looseV.y < -1.5f ? new Vector3(looseV.x * .4f, -looseV.y * .25f, looseV.z * .4f) : Vector3.zero; } looseQ = Quaternion.Slerp(looseQ, looseTo, Mathf.Min(1, dt * 7)); loose.go.transform.SetPositionAndRotation(looseP, looseQ); }
+            if (!f) return; hide |= m.off; if (loose != null && loose.go) { looseT += dt; looseV.y -= 11 * dt; looseP += looseV * dt; if (looseP.y < looseY) { looseP.y = looseY; looseV = looseV.y < -1.5f ? new Vector3(looseV.x * .4f, -looseV.y * .25f, looseV.z * .4f) : Vector3.zero; } looseQ = Quaternion.Slerp(looseQ, looseTo, Mathf.Min(1, dt * 7)); loose.go.transform.SetPositionAndRotation(looseP, looseQ); }
             if (shown == hide) { shown = !hide; f.gameObject.SetActive(shown); blob.gameObject.SetActive(shown); } if (hide) { fadeIn = 1; halo.gameObject.SetActive(false); flash.gameObject.SetActive(false); at = was = m.p; yaw = m.yaw; return; }
             var eye = cam.transform.position; Dist = (m.p - eye).magnitude; bool close = !m.me && new Vector2(m.p.x - eye.x, m.p.z - eye.z).sqrMagnitude < .30f && Mathf.Abs(m.p.y + .9f - eye.y) < 1.2f; if (close != tooClose) { tooClose = close; if (f.Skin) f.Skin.enabled = !close; if (f.Gun != null && f.Gun.go) f.Gun.go.SetActive(!close); } Visible = GeometryUtility.TestPlanesAABB(view, new Bounds(m.p + Vector3.up * .9f, new Vector3(2.4f, 2.4f, 2.4f)));
             if ((m.p - at).sqrMagnitude > 9) at = m.p; at = Vector3.Lerp(at, m.p, Mathf.Min(1, dt * 22)); yaw = Mathf.LerpAngle(yaw, m.yaw, Mathf.Min(1, dt * 18)); f.transform.SetPositionAndRotation(at, Quaternion.Euler(0, yaw, 0)); every++; rest += dt; if (hurt > 0) hurt = Mathf.Max(0, hurt - dt * 6); fadeIn = Mathf.MoveTowards(fadeIn, 1, dt * 3.2f); flashT -= dt;

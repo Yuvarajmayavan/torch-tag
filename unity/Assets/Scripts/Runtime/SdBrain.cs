@@ -12,7 +12,7 @@ namespace TorchTag
         readonly List<Vector3> way = new List<Vector3>(); int wi; Vector3 goal, wayTo; float wayT, thinkT, eyeT, now, stuckT; Vector3 was; SdMan foe; bool vis; float react, visT, lost = 99; float ey, ep, wy, wp, errT, tight; float burst, rest, side = 1, sideT, clickT; Vector3 noiseAt; float noiseT, glanceT, glance; int lane; float lieT, hideT, seekT; bool stop; readonly bool[] doubt = new bool[8];
         public static float BotK = .62f, BotBot = .7f, Loose = 2.3f, Slowly = 1.75f;      // how hard computer players hit people
         public SdBrain(SdMatch m, SdMan who, float s) { M = m; me = who; W = m.W; skill = s; R = m.R; eyeT = who.id * .017f; thinkT = who.id * .06f; me.gun = Pick(); me.ammo = me.gun.mag; lane = R.Next(4); }
-        WeaponStats Pick() { string[] g = { "rifle", "rifle", "smg", "burst", "lmg", "shotgun", "spectre", "dmr" }; return TT.Weapons[TT.WeaponIndex(g[(me.id * 3 + R.Next(3)) % g.Length])]; }
+        WeaponStats Pick() { string[] g = { "rifle", "rifle", "smg", "burst", "lmg", "shotgun", "spectre", "dmr" }; return TT.Weapons[TT.WeaponIndex(g[(me.id % 4 * 3 + R.Next(3)) % g.Length])]; }
         float F() => (float)R.NextDouble(); float F(float a, float b) => a + (b - a) * F();
         public void Fresh() { foe = null; vis = false; way.Clear(); goal = me.p; thinkT = F(0, .3f); lost = 99; noiseT = 0; hideT = lieT = fleeT = 0; lane = R.Next(4); if (F() < .35f) { me.gun = Pick(); me.ammo = me.gun.mag; } }
 
