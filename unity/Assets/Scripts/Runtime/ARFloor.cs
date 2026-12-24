@@ -33,7 +33,7 @@ namespace TorchTag
         Transform shadowPlane; MeshRenderer shadowR;
         ARRaycastManager rays;
         static readonly List<ARRaycastHit> hits = new List<ARRaycastHit>();
-        public bool RealWorld { get; private set; } = true; public bool DepthSeen { get; private set; }       // the phone really gave depth
+        public bool RealWorld { get; private set; } public bool DepthSeen { get; private set; }       // the phone really gave depth
         public bool Shadows { get; private set; } = true;
 
         void Awake()
@@ -48,7 +48,7 @@ namespace TorchTag
                 shadowPlane = sp.transform; sp.SetActive(false);
             }
             rays = FindObjectOfType<ARRaycastManager>();
-            RealWorld = PlayerPrefs.GetInt("tt-real", 1) == 1;
+            RealWorld = PlayerPrefs.GetInt("tt-real", 0) == 1;
             Shadows = PlayerPrefs.GetInt("tt-shadows", 1) == 1;
             ApplyRealWorld();
             ApplyShadows();

@@ -17,7 +17,7 @@ namespace TorchTag
         public static bool AimAssist { get => PlayerPrefs.GetInt("rw-assist", 1) == 1; set => PlayerPrefs.SetInt("rw-assist", value ? 1 : 0); }
         public static bool CameraLock { get => PlayerPrefs.GetInt("rw-lock", 1) == 1; set => PlayerPrefs.SetInt("rw-lock", value ? 1 : 0); }   // multiplayer: find people in the camera picture
         public static bool Steady { get => PlayerPrefs.GetInt("rw-steady", 1) == 1; set => PlayerPrefs.SetInt("rw-steady", value ? 1 : 0); }           // the room moves on between two camera pictures (SteadyView)
-        public static int Controls { get => PlayerPrefs.GetInt("rw-ctrl", 0); set => PlayerPrefs.SetInt("rw-ctrl", value); }                // 0 split screen, 1 buttons
+        public static int Controls { get => PlayerPrefs.GetInt("rw-ctrl", 1); set => PlayerPrefs.SetInt("rw-ctrl", value); }                // 0 split screen, 1 buttons (what a new player has)
         public static bool LeftHanded { get => PlayerPrefs.GetInt("rw-left", 0) == 1; set => PlayerPrefs.SetInt("rw-left", value ? 1 : 0); }
         public static int Crosshair { get => PlayerPrefs.GetInt("rw-cross", 0); set => PlayerPrefs.SetInt("rw-cross", value); }
         public static readonly Color[] CrossColors = { Color.white, new Color(.35f, 1f, .45f), new Color(1f, .3f, .35f), new Color(.3f, .9f, 1f), new Color(1f, .82f, .2f) };

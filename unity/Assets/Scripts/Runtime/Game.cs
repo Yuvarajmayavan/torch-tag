@@ -287,7 +287,7 @@ namespace TorchTag
             foreach (var t in TT.WaveList(wave, Training)) toSpawn.Enqueue(t); waveSize = toSpawn.Count;
             spawnT = 1.6f;
             Hud.SetWave(wave, Training);
-            if (Training) Hud.Banner("TRAINING", "LEFT HALF AIM  ·  RIGHT HALF FIRE", 3.2f);
+            if (Training) Hud.Banner("TRAINING", Settings.Controls == 1 ? "HOLD AIM  ·  HOLD FIRE" : Settings.LeftHanded ? "RIGHT HALF AIM  ·  LEFT HALF FIRE" : "LEFT HALF AIM  ·  RIGHT HALF FIRE", 3.2f);
             else Hud.Banner("WAVE " + wave, wave % 5 == 0 ? "TITAN INBOUND" : "", 2.2f);
             Sfx.I.Play("wave", .9f); if (!Training && wave > 1) Hud.Call(wave % 5 == 0 ? "boss" : "wave", 0); lastCall = false;
         }
