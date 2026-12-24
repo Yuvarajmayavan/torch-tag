@@ -120,7 +120,7 @@ namespace TorchTag
                         using (var itf = en.Call<AndroidJavaObject>("nextElement"))
                         {
                             if (!itf.Call<bool>("isUp") || itf.Call<bool>("isLoopback")) continue;
-                            string name = (itf.Call<string>("getName") ?? "").ToLowerInvariant();
+                            string name = (itf.Call<string>("getName") ?? "").ToLowerInvariant(); if (name.Contains("rmnet") || name.StartsWith("ccmni") || name.StartsWith("pdp") || name.StartsWith("dummy") || name.StartsWith("tun") || name.StartsWith("v4-") || name.StartsWith("clat") || name.StartsWith("seth_") || name.StartsWith("p2p")) continue;       // mobile data and the like: no friend is there
                             using (var addrs = itf.Call<AndroidJavaObject>("getInterfaceAddresses"))
                             {
                                 int count = addrs.Call<int>("size");
@@ -146,7 +146,7 @@ namespace TorchTag
                 }
             }
             catch (System.Exception e) { Debug.Log("Torch Tag: interfaces: " + e.Message); }
-            if (list.Count > 0) Wire.Cached = list;
+            Wire.Cached = list;
 #endif
         }
 

@@ -191,7 +191,7 @@ namespace TorchTag.Net
         public static List<KeyValuePair<IPAddress, IPAddress>> LocalAddrs()
         {
             var cached = Cached;
-            if (cached != null && cached.Count > 0) return new List<KeyValuePair<IPAddress, IPAddress>>(cached);
+            if (cached != null) return new List<KeyValuePair<IPAddress, IPAddress>>(cached);
             var list = new List<KeyValuePair<IPAddress, IPAddress>>();
             try
             {
