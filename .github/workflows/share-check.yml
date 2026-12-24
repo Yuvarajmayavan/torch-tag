@@ -1,0 +1,51 @@
+name: Open Android's sharing again and again (no build)
+
+# Looks for a freeze after SEND THE FILE, with an app that is built already. Runs on the share-check branch only.
+on:
+  push:
+    branches: [share-check]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  share:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        way: [plain, online]
+        turn: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: TorchTag-apk-55
+          run-id: 51531062660
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Let the emulator use the processor directly
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm; sleep 1; ls -la
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_4
+          cores: 4
+          ram-size: 5120M
+          disk-size: 8G
+          force-avd-creation: true
+          emulator-options: -no-snapshot -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back emulated
+          disable-animations: true
+          script: bash tools/phone/share.sh TorchTag.apk com.yuvaraj.torchtag ${{ matrix.way }} 1500
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: share-${{ matrix.way }}-${{ matrix.turn }}
+          path: phone
+          if-no-files-found: warn
+          retention-days: 7

@@ -14,7 +14,7 @@ namespace TorchTag
     {
         const byte Talk = 1, Lead = 2; public static string Region = "in"; public static ConnectionProtocol Way = ConnectionProtocol.Udp; public static bool OldPorts, Loud;       // for the check: other ways to the servers, and their words
         // some office and college networks let nothing but web pages through. There the same messages travel the way a web page does (port 443): found out by trying, and remembered for a while
-        static double webUntil; bool met, other; readonly ConnectionProtocol wish = Way; public bool Web => c != null && c.RealtimePeer != null && c.RealtimePeer.TransportProtocol == ConnectionProtocol.WebSocketSecure; const int Patience = 10000;
+        static double webUntil; double pumpAt, gap; bool met, other; readonly ConnectionProtocol wish = Way; public bool Web => c != null && c.RealtimePeer != null && c.RealtimePeer.TransportProtocol == ConnectionProtocol.WebSocketSecure; const int Patience = 10000;
         RealtimeClient c; string room; int host = -1; bool leaving, made; int tries; readonly int[] one = new int[1]; double upAt; public int Trip => c != null && c.RealtimePeer != null ? c.RealtimePeer.RoundTripTime : 0; public string State => c != null ? c.State.ToString() : "none"; public string Where => c != null ? c.CurrentRegion : "";
         // at most 500 messages a second may go through one room, so places are told 15 times a second instead of 30
         public override float Every => .066f;
@@ -25,7 +25,7 @@ namespace TorchTag
 
         void Connect()
         {
-            Lost = false; Up = false; host = -1; leaving = met = other = false; var way = wish == ConnectionProtocol.Udp && Now < webUntil ? ConnectionProtocol.WebSocketSecure : wish; c = new RealtimeClient(way); c.RealtimePeer.DisconnectTimeout = 6000; c.RealtimePeer.SocketImplementationConfig[ConnectionProtocol.WebSocketSecure] = typeof(SdWeb);
+            Lost = false; Up = false; host = -1; leaving = met = other = false; var way = wish == ConnectionProtocol.Udp && Now < webUntil ? ConnectionProtocol.WebSocketSecure : wish; c = new RealtimeClient(way); c.RealtimePeer.DisconnectTimeout = way == ConnectionProtocol.Udp ? 6000 : Patience; c.RealtimePeer.SocketImplementationConfig[ConnectionProtocol.WebSocketSecure] = typeof(SdWeb);
             if (OldPorts) c.ProtocolPorts.SetOldDefaults(); if (Loud) { c.LogLevel = LogLevel.Info; c.RealtimePeer.LogLevel = LogLevel.Info; } c.AddCallbackTarget(this); var s = new AppSettings { AppIdRealtime = SdCloudKey.Id, AppVersion = "street" + SdProto.Version, UseNameServer = true, FixedRegion = Region, AuthMode = AuthModeOption.Auth, Protocol = way, EnableProtocolFallback = false }; if (!c.ConnectUsingSettings(s)) { Error = "NO INTERNET"; Lost = true; }
         }
         RoomOptions Options() => new RoomOptions { MaxPlayers = 8, IsVisible = false, IsOpen = true, PlayerTtl = 0, EmptyRoomTtl = 60000, PublishUserId = false };
@@ -54,7 +54,8 @@ namespace TorchTag
         static double Now => Net.NetClock.Now; double againAt;
         public override void Pump()
         {
-            if (c == null) return; c.Service(); if (other && !leaving) { Fresh(); return; } if (Hosting && Lost && !Refused && !leaving && Now > againAt) { againAt = Now + 4; Fresh(); }       // the leading phone comes back into its own room by itself
+            // a phone that needs seconds for one picture gets more time for its first words with the server
+            double t = Now; if (pumpAt > 0) gap = Math.Max(gap * .98, Math.Min(5, t - pumpAt)); pumpAt = t; if (c == null) return; if (!met && gap > .75) c.RealtimePeer.DisconnectTimeout = Math.Max(c.RealtimePeer.DisconnectTimeout, (int)(gap * 8000)); c.Service(); if (other && !leaving) { Fresh(); return; } if (Hosting && Lost && !Refused && !leaving && Now > againAt) { againAt = Now + 4; Fresh(); }       // the leading phone comes back into its own room by itself
         }
         void Fresh() { var old = c; c = null; if (old != null) { old.RemoveCallbackTarget(this); if (old.IsConnected) old.Disconnect(); } Connect(); }
         public override void Again() { if (Hosting || leaving) return; while (In.TryDequeue(out _)) { } no = false; Fresh(); }
