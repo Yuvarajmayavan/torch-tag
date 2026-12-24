@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A tiny app that only plays the opening the way the game does, to look at it on pretended phones without building the whole game (film-check.yml) -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.yuvaraj.filmcheck" android:versionCode="1" android:versionName="1">
+    <application android:label="film check" android:hardwareAccelerated="false">
+        <activity android:name=".T" android:exported="true" android:launchMode="singleTask" android:screenOrientation="userLandscape" android:hardwareAccelerated="false" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity>
+    </application>
+</manifest>

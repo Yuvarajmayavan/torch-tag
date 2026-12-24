@@ -22,8 +22,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: TorchTag-apk-55
-          run-id: 51531062660
+          name: TorchTag-apk-56
+          run-id: 51541302564
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Let the emulator use the processor directly
         run: |
@@ -41,7 +41,7 @@ jobs:
           force-avd-creation: true
           emulator-options: -no-snapshot -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back emulated
           disable-animations: true
-          script: bash tools/phone/share.sh TorchTag.apk com.yuvaraj.torchtag ${{ matrix.way }} 1500
+          script: bash tools/phone/share.sh TorchTag.apk com.yuvaraj.torchtag ${{ matrix.way }} 1300 ${{ matrix.turn }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

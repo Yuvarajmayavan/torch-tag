@@ -23,6 +23,10 @@ namespace TorchTag
     {
         GameObject loading, profile; static void Alpha(GameObject go, float a) { var cg = go.GetComponent<CanvasGroup>(); if (!cg) cg = go.AddComponent<CanvasGroup>(); cg.alpha = a; cg.blocksRaycasts = a > .5f; }
         System.Collections.IEnumerator LoadOff() { for (float t = 0; t < 1; t += Time.unscaledDeltaTime / .55f) { Alpha(loading, 1 - t * t * (3 - 2 * t)); yield return null; } loading.SetActive(false); }
+        // while the opening film lies over the game: nothing but black below it; at its end the same light, which then goes away from the home screen
+        Image loadDark, bright; public void LoadDark(bool on) { if (on && !loadDark) loadDark = Img(loading.transform, "dark", TT.SWhite, Color.black, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero); if (loadDark) { loadDark.gameObject.SetActive(on); loadDark.transform.SetAsLastSibling(); } }
+        public void Bright(bool on) { if (on) { if (!bright) { bright = Img(loading.transform.parent, "bright", TT.SWhite, Opening.Light, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero); bright.raycastTarget = false; } bright.color = Opening.Light; bright.gameObject.SetActive(true); bright.transform.SetAsLastSibling(); } else if (bright && bright.gameObject.activeSelf) StartCoroutine(BrightOff()); }
+        System.Collections.IEnumerator BrightOff() { bright.transform.SetAsLastSibling(); for (float t = 0; t < 1; t += Mathf.Min(.05f, Time.unscaledDeltaTime) / 1.1f) { float a = 1 - t; var c = Opening.Light; c.a = a * a * (3 - 2 * a); bright.color = c; yield return null; } bright.gameObject.SetActive(false); }
         Image loadFill; Text loadTip, profName, chipName, chipInfo;
         static readonly string[] Tips =
         {

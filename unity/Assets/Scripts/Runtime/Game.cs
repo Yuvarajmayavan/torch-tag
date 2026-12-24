@@ -65,7 +65,7 @@ namespace TorchTag
             TT.QuietLog(); Screen.sleepTimeout = SleepTimeout.NeverSleep;
 #if UNITY_ANDROID && !UNITY_EDITOR
             // the camera is asked for at the first start, as always; the microphone only in SEVEN DOORS, with the reason (Hud.AskMic)
-            if (!SelfTest.On && !UnityEngine.Android.Permission.HasUserAuthorizedPermission(UnityEngine.Android.Permission.Camera)) UnityEngine.Android.Permission.RequestUserPermission(UnityEngine.Android.Permission.Camera);
+            if (!Opening.Can) AskCamera(); Opening.GuardSound();
 #endif
             Story.Fresh(); LiveContent.Boot(this);           // saved live update: balance, skins, poster (before anything is built)
             cam.allowMSAA = true; if (viewCam) viewCam.allowMSAA = true;
@@ -104,13 +104,23 @@ namespace TorchTag
             StartCoroutine(Boot());
         }
 
+        static void AskCamera()
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if (!SelfTest.On && !UnityEngine.Android.Permission.HasUserAuthorizedPermission(UnityEngine.Android.Permission.Camera)) UnityEngine.Android.Permission.RequestUserPermission(UnityEngine.Android.Permission.Camera);
+#endif
+        }
+        // on a phone: after the film, when the home screen is there
+        IEnumerator AskSoon() { yield return new WaitForSecondsRealtime(1.4f); AskCamera(); }
+        public string OpeningTell { get; private set; } = "not here";
         IEnumerator Boot()
         {
             // loading screen while Google AR checks the phone (at least 1.6 s, so the art is seen)
             state = State.Boot;
             Weapon.SetPreview(true);
             Hud.Show("loading");
-            Sfx.I.Music("menu");
+            // the opening film begins as soon as the engine's own sign is gone; the game loads underneath
+            bool film = Opening.Can; if (film) { Hud.LoadDark(true); float ts = Time.unscaledTime; while (!UnityEngine.Rendering.SplashScreen.isFinished && Time.unscaledTime - ts < 6) yield return null; film = Opening.Begin(); } if (!film) { Hud.LoadDark(false); Sfx.I.Music("menu"); }
             float t0 = Time.unscaledTime;
             if (ARSession.state == ARSessionState.None || ARSession.state == ARSessionState.CheckingAvailability)
             {
@@ -118,10 +128,14 @@ namespace TorchTag
                 while (chk.MoveNext()) { Hud.ShowLoading((Time.unscaledTime - t0) / 1.6f * .6f); yield return chk.Current; }
             }
             // everything a fight can show is drawn once now, so nothing stutters the first time it appears (never waits for ever)
-            StartCoroutine(Warm.Run(this)); float t1 = Time.unscaledTime; while (Time.unscaledTime - t0 < 1.6f || !Warm.Done && Time.unscaledTime - t1 < 20) { Hud.ShowLoading(Mathf.Max(.15f, Mathf.Min((Time.unscaledTime - t0) / 1.6f, Warm.Part))); yield return null; }
+            StartCoroutine(Warm.Run(this)); float t1 = Time.unscaledTime; while (Time.unscaledTime - t0 < 1.6f || !Warm.Done && Time.unscaledTime - t1 < 20) { float part = Mathf.Max(.15f, Mathf.Min((Time.unscaledTime - t0) / 1.6f, Warm.Part)); Hud.ShowLoading(part); if (film) { Opening.Part(part); if (Opening.State == 5) { film = false; OpeningTell = Opening.Tell; Hud.LoadDark(false); Sfx.I.Music("menu"); } } yield return null; }
             Hud.ShowLoading(1);
             yield return null;
-            ToMenu(); if (Stage) Stage.Arrive();
+            if (film)
+            {
+                Opening.Ready(); UnityEngine.Rendering.OnDemandRendering.renderFrameInterval = 3; float t2 = Time.unscaledTime; while (Opening.State < 4 && Time.unscaledTime - t2 < 40) yield return null; UnityEngine.Rendering.OnDemandRendering.renderFrameInterval = 1; Hud.LoadDark(false); Hud.Bright(true); yield return null;
+            }
+            ToMenu(); if (film) { OpeningTell = Opening.Tell; Sfx.I.MusicLater("menu", OpeningTell.Contains("skipped") ? .35f : 1.4f); yield return null; yield return null; Debug.Log("Room Wars: opening film: " + OpeningTell); Opening.Close(); Hud.Bright(false); } if (Opening.Can) StartCoroutine(AskSoon()); if (Stage) Stage.Arrive();
             if (!Hud.HasProfile) Hud.ShowProfile(); else if (!Film.Seen) Film.First(this);
             if (SelfTest.On) yield break; if (ARSession.state == ARSessionState.NeedsInstall) yield return ARSession.Install();
             if (ARSession.state == ARSessionState.Unsupported && !Application.isEditor)

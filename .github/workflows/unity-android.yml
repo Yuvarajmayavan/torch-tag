@@ -203,6 +203,8 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: TorchTag-apk-${{ github.run_number }}
+      - name: The file carries its version, so that nobody opens an old one by mistake
+        run: mv TorchTag.apk WARDOOR-0.9.${{ github.run_number }}.apk; ls -la *.apk
       - name: Publish APK as a release
         uses: softprops/action-gh-release@v2
         with:
@@ -211,8 +213,8 @@ jobs:
           target_commitish: ${{ github.sha }}
           body: |
             Android test build of WARDOOR (Unity + ARCore), ${{ needs.build.outputs.size }} MB.
-            Install: download TorchTag.apk on the phone, open it, allow installs from this source.
-          files: TorchTag.apk
+            Install: download WARDOOR-0.9.${{ github.run_number }}.apk on the phone, open it, allow installs from this source.
+          files: WARDOOR-0.9.${{ github.run_number }}.apk
           # a commit marked [test] is a build to try first: phones that look for updates do not see it
           prerelease: ${{ contains(github.event.head_commit.message, '[test]') }}
           make_latest: ${{ contains(github.event.head_commit.message, '[test]') && 'false' || 'true' }}
