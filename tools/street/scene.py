@@ -8,10 +8,10 @@ K=street.K; PH=os.environ.get('PH','/tmp/rb/ph/'); ST=os.environ.get('ST','/tmp/
 def image(n):
     if n in SRC: return PH+SRC[n]+'/diffuse.jpg'
     return ST+n+'.png'
-def made():       # surfaces made here: polished red floor, plain paint with a little dirt
+def made():       # surfaces made here: polished cement floor, plain paint with a little dirt
     from PIL import Image
     if not os.path.exists(ST+'oxide.png'):
-        a=np.asarray(Image.open(PH+'concrete_floor_worn_001/diffuse.jpg').convert('L').resize((1024,1024)),np.float32)/255; b=np.asarray(Image.open(PH+'plastered_wall_04/diffuse.jpg').convert('L').resize((1024,1024)),np.float32)/255; g=(a/a.mean())*.6+(b/b.mean())*.4; c=np.stack([g*.46,g*.105,g*.075],2); Image.fromarray((c.clip(0,1)*255).astype(np.uint8)).save(ST+'oxide.png')
+        a=np.asarray(Image.open(PH+'concrete_floor_worn_001/diffuse.jpg').convert('L').resize((1024,1024)),np.float32)/255; b=np.asarray(Image.open(PH+'plastered_wall_04/diffuse.jpg').convert('L').resize((1024,1024)),np.float32)/255; g=(a/a.mean())*.6+(b/b.mean())*.4; c=np.stack([g*.45,g*.415,g*.37],2); Image.fromarray((c.clip(0,1)*255).astype(np.uint8)).save(ST+'oxide.png')
         d=np.asarray(Image.open(PH+'plastered_wall_04/diffuse.jpg').convert('L').resize((1024,1024)),np.float32)/255; e=np.asarray(Image.open(PH+'concrete_floor_painted/diffuse.jpg').convert('L').resize((1024,1024)),np.float32)/255; h=(d/d.mean())**1.4*.97; h=h*(1-.16*((e-.45)*2.4).clip(0,1)); Image.fromarray((np.stack([h,h,h*.99],2).clip(0,1)*255).astype(np.uint8)).save(ST+'plain.png')
 def materials(lm=None):
     ms=[]

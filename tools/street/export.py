@@ -23,10 +23,21 @@ def rgba(a,al=255): return np.dstack([a[...,::-1],np.full(a.shape[:2],al,np.uint
 flip=lambda a:a[::-1]          # row 0 is the lowest one for OpenGL
 used=sorted({F[i][3] for i in sel}); RE={l:i for i,l in enumerate(used)}; NAMES=[TILE[l] for l in used]; say(len(used),'layers',NAMES)
 GLOSS={'asphalt':.35,'oxide':.95,'terrazzo':.75,'plain':.55,'wood':.6,'wood2':.45,'iron':.5,'green':.5,'floor2':.25,'mud':.12,'brick':.2,'tiles':.4,'sign0':.45,'sign1':.35,'sign2':.45}
+# calm: how much of its colour a surface keeps (1: all). The street is the background of a fight, the two teams are what must be seen.
+# The NammaVelai posters keep everything.
+CALM={'plain':.62,'pink':.45,'yellow':.60,'blue':.62,'brick':.60,'tiles':.55,'mud':.72,'sign0':.66,'sign1':.62,'sign2':.70,'green':.6,'iron':.7,'wood':.72,'wood2':.72}; EASY=.74; LAMP=.66
+POSTER={1:[(683,0,341,512),(341,512,342,512)],2:[(0,0,1024,480)]}
+def grey(a,k,w): g=(np.asarray(a,float)*np.array(w)).sum(-1,keepdims=True); return g+(a-g)*k
+def calm(n,a):
+    q=np.clip(np.round(grey(a.astype(np.float32),CALM.get(n,EASY),(.11,.59,.30))),0,255).astype(np.uint8)
+    if n[:4]=='sign':
+        for x,y,w,h in POSTER.get(int(n[4]),[]): q[y:y+h,x:x+w]=a[y:y+h,x:x+w]
+    return q
 def pictures():
     C=io.BytesIO(); R=io.BytesIO(); nm=0
     for n in NAMES:
         a=cv2.imread(scene.image(n)); a=cv2.resize(a,(1024,1024),interpolation=cv2.INTER_AREA) if a.shape[0]!=1024 else a
+        a=calm(n,a)
         if n not in SRC and n[:4] not in('sign','atla'): pass
         d,nm=astc(flip(rgba(a)),6); C.write(d)
         def one(*f):
@@ -65,14 +76,14 @@ def round_things(L,D):
 def soft(L,knee=.80,k=.42):
     l=(L.astype(np.float32)/255)**2*6; m=l.max(2); g=np.where(m>knee,knee*(np.maximum(m,1e-6)/knee)**k/np.maximum(m,1e-6),1); return np.clip(np.round(np.sqrt(l*g[...,None]/6)*255),0,255).astype(np.uint8)
 def light():
-    k=cv2.imread(ST+'decals.png',-1); d,m=astc(flip(rgba(k)),6); open(OUT+'/street_k.bytes','wb').write(struct.pack('<4i',1024,1,6,m)+d)
+    k=cv2.imread(ST+'decals.png',-1); k[...,:3]=np.clip(np.round(grey(k[...,:3].astype(np.float32),.5,(.11,.59,.30))),0,255).astype(np.uint8); d,m=astc(flip(rgba(k)),6); open(OUT+'/street_k.bytes','wb').write(struct.pack('<4i',1024,1,6,m)+d)
     L=np.fromfile(ST+'lm.raw',np.uint8).reshape(SIZE,SIZE,3); D=np.fromfile(ST+'ld.raw',np.uint8).reshape(SIZE,SIZE,4)
     own=np.full((SIZE,SIZE),-1,np.int32)
     for k in range(len(sel)): cv2.fillConvexPoly(own,np.round(UV[st[k]:st[k+1]]*256).astype(np.int32),k,cv2.LINE_8,8)
-    own.tofile(ST+'own.raw'); import subprocess; say(subprocess.run([ST+'dots',str(SIZE),ST+'lm.raw',ST+'own.raw',ST+'lm2.raw'],capture_output=True,text=True).stdout.strip()); say(subprocess.run([ST+'calm',str(SIZE),ST+'lm2.raw',ST+'ld.raw',ST+'own.raw',ST+'lm3.raw',ST+'ld3.raw'],capture_output=True,text=True).stdout.strip()); L=np.fromfile(ST+'lm3.raw',np.uint8).reshape(SIZE,SIZE,3); D=np.fromfile(ST+'ld3.raw',np.uint8).reshape(SIZE,SIZE,4); L,D=round_things(L,D); L=soft(L)
+    own.tofile(ST+'own.raw'); import subprocess; say(subprocess.run([ST+'dots',str(SIZE),ST+'lm.raw',ST+'own.raw',ST+'lm2.raw'],capture_output=True,text=True).stdout.strip()); say(subprocess.run([ST+'calm',str(SIZE),ST+'lm2.raw',ST+'ld.raw',ST+'own.raw',ST+'lm3.raw',ST+'ld3.raw'],capture_output=True,text=True).stdout.strip()); L=np.fromfile(ST+'lm3.raw',np.uint8).reshape(SIZE,SIZE,3); L=np.clip(np.round(grey(L.astype(np.float32),LAMP,(.30,.59,.11))),0,255).astype(np.uint8); D=np.fromfile(ST+'ld3.raw',np.uint8).reshape(SIZE,SIZE,4); L,D=round_things(L,D); L=soft(L)
     d,_=astc(np.dstack([L,np.full(L.shape[:2],255,np.uint8)]),5,mips=False); open(OUT+'/street_l.bytes','wb').write(struct.pack('<4i',SIZE,1,5,1)+d); say('light map',len(d)//1024,'KB')
     d,_=astc(D,6,mips=False); open(OUT+'/street_d.bytes','wb').write(struct.pack('<4i',SIZE,1,6,1)+d); say('directions',len(d)//1024,'KB')
-    s=cv2.imread(ST+'sky.jpg'); d,m=astc(flip(rgba(s)),6,mips=False); open(OUT+'/street_s.bytes','wb').write(struct.pack('<4i',s.shape[1],s.shape[0],6,1)+d); say('sky',len(d)//1024,'KB')
+    s=cv2.imread(ST+'sky.jpg'); s=np.clip(np.round(grey(s.astype(np.float32),.62,(.11,.59,.30))),0,255).astype(np.uint8); d,m=astc(flip(rgba(s)),6,mips=False); open(OUT+'/street_s.bytes','wb').write(struct.pack('<4i',s.shape[1],s.shape[0],6,1)+d); say('sky',len(d)//1024,'KB')
 # a picture can repeat sixteen times on one face: longer faces are cut (corner = place, normal, picture place, light place)
 def pieces(A):
     for ax in(6,7):
@@ -136,7 +147,7 @@ def shapes():
                 if nv+n>64000: chunks.append((np.concatenate(vs),np.array(ix,np.uint16))); vs=[];ix=[];nv=0
                 v=np.zeros(n,VT); v['p']=p-piv
                 for q in range(n): m=nn[q]/max(1e-9,np.linalg.norm(nn[q])); t=T-m*np.dot(T,m); t/=max(1e-9,np.linalg.norm(t)); sg=1 if np.dot(np.cross(m,t),B)>0 else -1; v['n'][q]=[*np.round(m*127),0]; v['t'][q]=[*np.round(t*127),127*sg]
-                name=TILE[l]; tc=np.clip(np.array(ti),0,2)/2; v['c']=[*np.round(tc*255),255 if e else 0]; gl=GLOSS.get(name,.3); v['u']=np.column_stack([np.minimum(65535,np.round(u*4096)),np.full(n,RE[l]*257),np.full(n,int(gl*65535))]); v['l']=np.round(A[:,8:10]*65535)
+                name=TILE[l]; tc=np.clip(grey(np.array(ti,float),CALM.get(name,EASY)**.5 if name!='plain' else CALM[name],(.30,.59,.11)),0,2)/2 if name[:4]!='sign' else np.clip(np.array(ti),0,2)/2; v['c']=[*np.round(tc*255),255 if e else 0]; gl=GLOSS.get(name,.3); v['u']=np.column_stack([np.minimum(65535,np.round(u*4096)),np.full(n,RE[l]*257),np.full(n,int(gl*65535))]); v['l']=np.round(A[:,8:10]*65535)
                 vs.append(v); ix+= [a for j in range(1,n-1) for a in(nv,nv+j,nv+j+1)]; nv+=n
         chunks.append((np.concatenate(vs),np.array(ix,np.uint16)))
         for j,(v,i) in enumerate(chunks): parts.append((g+('' if j==0 else '_%d'%j),piv,v,i)); tv+=len(v); tt+=len(i)//3
@@ -152,7 +163,7 @@ def shapes():
         acc=np.zeros_like(val); c=np.zeros(ok.shape)
         for ax,d in((2,1),(2,-1),(1,1),(1,-1),(0,1),(0,-1)): a=np.roll(ok,d,ax); v=np.roll(val,d,ax); m=a.copy(); sl=[slice(None)]*3; sl[ax]=0 if d>0 else -1; m[tuple(sl)]=False; acc+=v*m[...,None,None]; c+=m
         f=(~ok)&(c>0); val[f]=acc[f]/c[f][:,None,None]; ok|=f
-    w('3H',nx,ny,nz); e=np.zeros((ny,nz,nx,6,4),np.uint8); e[...,:3]=np.clip(np.sqrt(val[...,:3]/6)*255,0,255); e[...,3]=np.clip(val[...,3]*255,0,255); b.write(e.tobytes()); KN=0; print('  light for people: from %.3f to %.3f, middle %.3f'%(val[...,:3].min(),val[...,:3].max(),np.median(val[...,:3])))
+    w('3H',nx,ny,nz); e=np.zeros((ny,nz,nx,6,4),np.uint8); e[...,:3]=np.clip(grey(np.sqrt(val[...,:3]/6)*255,LAMP,(.30,.59,.11)),0,255); e[...,3]=np.clip(val[...,3]*255,0,255); b.write(e.tobytes()); KN=0; print('  light for people: from %.3f to %.3f, middle %.3f'%(val[...,:3].min(),val[...,:3].max(),np.median(val[...,:3])))
     D=q[n:].reshape(-1,16,5); w('H',len(K.decal)); KN=['kolam0','kolam1','paper','oil','crack']
     for c,l in zip(K.decal,D): w('B',KN.index(c['k'])); w('5f',*c['p'],c['w'],c['yaw']); b.write(np.clip(np.sqrt(l[:,:3]/6)*255,0,255).astype(np.uint8).tobytes())
     open(OUT+'/street.bytes','wb').write(b.getvalue()); say('street.bytes',len(b.getvalue())//1024,'KB,',tv,'corners,',tt,'triangles, widest picture',round(float(wide),1),'times'); world.pack(K,OUT+'/world.bytes')

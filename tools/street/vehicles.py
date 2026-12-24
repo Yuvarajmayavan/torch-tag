@@ -1,6 +1,6 @@
 # The yellow auto rickshaw and the water lorry of Chennai.  Forward is +z, the origin is on the ground in the middle.
 from street import *
-YEL=(.96,.70,.05); BLK=(.045,.045,.05); REX=(.50,.06,.07); CHR=(.62,.63,.66)
+YEL=(.86,.68,.24); BLK=(.045,.045,.05); REX=(.50,.06,.07); CHR=(.62,.63,.66)
 def rrect(w,y0,y1,z,r=.10,n=4,w0=None):       # a rounded section, seen from the front; w0 = half width at the bottom
     w0=w if w0 is None else w0; P=[]
     for cx,cy,a0 in((1,1,0),(-1,1,90),(-1,-1,180),(1,-1,270)):
@@ -50,7 +50,7 @@ def wheelx(r,w,n=16,hub=(.60,.61,.64)):       # a wheel that turns about the loc
     K.ring([[(math.cos(t)*q,r+math.sin(t)*q,d) for t in np.arange(n)*2*math.pi/n] for q,d in((r*.60,w/2),(r*.88,w/2),(r,w*.30),(r,-w*.30),(r*.88,-w/2),(r*.60,-w/2))],'plain',(.050,.050,.052),flip=False)
     for s in(-1,1): P=[(math.cos(t)*r*.62,r+math.sin(t)*r*.62,s*(w/2-.02)) for t in np.arange(n)*2*math.pi/n]; K.disc(P,'plain',hub,0,(0,0,s)); K.cyl((0,r,s*(w/2-.02)),(0,r,s*(w/2+.02)),r*.24,8,'plain',tuple(.7*c for c in hub))
 def lorry(x,y,z,yaw):
-    OR=(.86,.33,.05); CR=(.93,.86,.68); BL=(.09,.32,.60); DKG=(.12,.12,.13)
+    OR=(.72,.45,.26); CR=(.90,.85,.72); BL=(.34,.45,.54); DKG=(.12,.12,.13)
     with K.at(x,y,z,yaw):
         # chassis and wheels
         for s in(-1,1): K.box(s*.42-.05,.72,-3.1,s*.42+.05,.92,3.0,'rust',(.45,.36,.32),skip='')

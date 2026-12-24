@@ -220,6 +220,8 @@ namespace TorchTag
         public static Texture2D Shadow => shadow ? shadow : shadow = Make(64, 64, (u, v) => { float r = Vector2.Distance(new Vector2(u, v), new Vector2(.5f, .5f)) * 2; float a = Mathf.Clamp01(1 - r); return new Color(0, 0, 0, a * a * .75f); });
         public static Texture2D Ring => ring ? ring : ring = Make(128, 128, (u, v) => { float r = Vector2.Distance(new Vector2(u, v), new Vector2(.5f, .5f)) * 2; float a = Mathf.Exp(-Mathf.Pow((r - .8f) * 14, 2)) + Mathf.Clamp01((r - .95f) * 20) * 0; return new Color(1, 1, 1, Mathf.Clamp01(a)); });
         public static Texture2D Vignette => vignette ? vignette : vignette = Make(128, 128, (u, v) => { float x = (u - .5f) * 2, y = (v - .5f) * 2; float r = Mathf.Sqrt(x * x * .8f + y * y); float a = Mathf.Clamp01((r - .55f) * 1.6f); return new Color(1, 1, 1, a * a); });
+        // you are hit: red only along the edge of the screen, the middle stays clean
+        static Texture2D edge; static Sprite sEdge; public static Sprite SEdge => sEdge ? sEdge : sEdge = Spr(edge ? edge : edge = Make(128, 128, (u, v) => { float x = Mathf.Clamp01((Mathf.Abs(u - .5f) * 2 - .87f) / .13f), y = Mathf.Clamp01((Mathf.Abs(v - .5f) * 2 - .76f) / .24f); float a = Mathf.Clamp01(Mathf.Sqrt(x * x + y * y)); return new Color(1, 1, 1, a * a); }));
         public static Texture2D White => white ? white : white = Make(4, 4, (u, v) => Color.white);
 
         // glass panels (frosted look): soft light fill brighter at the top, a thin bright rim, rounded corners (9-sliced)

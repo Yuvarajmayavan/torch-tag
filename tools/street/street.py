@@ -95,7 +95,7 @@ def cloth(x0,x1,y,z,items,ax='x'):             # washing on a line
     f=(lambda a,b,c:(a,b,c)) if ax=='x' else (lambda a,b,c:(c,b,a)); cable(f(x0,y,z),f(x1,y,z),.10,.006)
     x=x0+.25
     for w,h,c in items:
-        ph=R.uniform(0,6)
+        ph=R.uniform(0,6); g=.3*c[0]+.59*c[1]+.11*c[2]; c=tuple(.62*g+.38*q+.06 for q in c)       # washed out: nothing on the line shines more than a fighter
         if x+w>x1-.1: break
         K.sheet(lambda u,v,x=x,w=w,h=h,ph=ph:f(x+u*w,y-.09-v*h,z+.05*math.sin(u*9+ph)*v+.03*math.sin(v*5+ph)),6,4,'plain',c,uvk=2); x+=w+R.uniform(.05,.2)
 # ---------------------------------------------------------------- one of the seven doors
@@ -104,7 +104,7 @@ def lantern(x,y,z,power,c=(1,.62,.26)):
     K.light('POINT',(x,y-.06,z),power,c,.08); K.glow.append(dict(p=[x,y+.09,z],c=list(c),r=.75,k=.7))
 def seven(n,face,wall,a,y,paint):
     w,h=1.5,2.35; f=.17; d=dict(n=n,face=face,wall=wall,a=a,y=y,p=list(on(face,wall,a,y,.0)),out=list(V(on(face,wall,a,y,1))-V(on(face,wall,a,y,0)))); K.doors.append(d)
-    t=(1.15,.78,.55)
+    t=(1.02,.90,.76)
     for s in(-1,1):      # posts with rings and a foot
         e=a+s*(w/2+f/2); wbox(face,wall,e-f/2,e+f/2,y,y+h,0,.17,'wood',t); wbox(face,wall,e-f/2-.03,e+f/2+.03,y,y+.32,0,.2,'wood',tuple(.8*c for c in t))
         for q in(.55,1.15,1.75): wbox(face,wall,e-f/2-.012,e+f/2+.012,y+q,y+q+.05,0,.185,'plain',(.72,.5,.16))
@@ -113,7 +113,7 @@ def seven(n,face,wall,a,y,paint):
     for i in(3,4,5): q=a-w/2-f+.05+(w+2*f-.1)*i/8; wbox(face,wall,q-.04,q+.04,y+h+.07,y+h+.19,.22,.245,'plain',(.72,.5,.16))
     pts=[on(face,wall,a+(w/2+f)*math.cos(q),y+h+.34+.42*math.sin(q),.12) for q in np.linspace(0,math.pi,11)]; K.tube(pts,.055,6,'wood',t); c=on(face,wall,a,y+h+.34,.05); ring=[on(face,wall,a+(w/2+f)*math.cos(q),y+h+.34+.42*math.sin(q),.05) for q in np.linspace(0,math.pi,11)]
     for p,q in zip(ring,ring[1:]): K.face([c,p,q],'wood',tuple(.62*v for v in t),n=V(on(face,wall,a,0,1))-V(on(face,wall,a,0,0)))
-    wbox(face,wall,a-w/2-.3,a+w/2+.3,y-.02,y+.045,0,.5,'conc',(.7,.35,.28)); garland(on(face,wall,a-w/2-f,y+h+.02,.26),on(face,wall,a+w/2+f,y+h+.02,.26),.2,n=17); leaves(face,wall,a-w/2,a+w/2,y+h-.0,.2,l=.15)
+    wbox(face,wall,a-w/2-.3,a+w/2+.3,y-.02,y+.045,0,.5,'conc',(.62,.54,.47)); garland(on(face,wall,a-w/2-f,y+h+.02,.26),on(face,wall,a+w/2+f,y+h+.02,.26),.2,n=17); leaves(face,wall,a-w/2,a+w/2,y+h-.0,.2,l=.15)
     for s in(-1,1): garland(on(face,wall,a+s*(w/2+f),y+h+.02,.26),on(face,wall,a+s*(w/2+f+.02),y+h-.75,.24),0,n=7); diya(*on(face,wall,a+s*(w/2+.36),y+.0,.36),.5)
     if n not in(4,7):
         for s in(-1,1): e=a+s*(w/2+f+.36); q=on(face,wall,e,y+2.12,.30); K.tube([on(face,wall,e,y+2.62,0),on(face,wall,e,y+2.66,.2),on(face,wall,e,y+2.60,.30),on(face,wall,e,y+2.40,.30)],.014,5,'plain',(.10,.09,.08)); lantern(*q,17,(1,.58,.24))

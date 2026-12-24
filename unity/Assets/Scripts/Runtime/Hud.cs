@@ -33,7 +33,7 @@ namespace TorchTag
             canvas = cgo.GetComponent<RectTransform>();
 
             // damage vignette and scope sit under everything
-            vignette = Img(canvas, "dmg", TT.SVignette, Red, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero); vignette.raycastTarget = false; vignette.color = new Color(1, .1f, .15f, 0);
+            vignette = Img(canvas, "dmg", TT.SEdge, Red, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero); vignette.raycastTarget = false; vignette.color = new Color(1, .1f, .15f, 0);
             scope = new GameObject("scope", typeof(RectTransform)); scope.transform.SetParent(canvas, false); Stretch(scope.GetComponent<RectTransform>());
             var sv = Img(scope.transform, "scopeVig", TT.SVignette, new Color(0, 0, 0, .92f), Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero); sv.raycastTarget = false;
             Img(scope.transform, "h", TT.SWhite, new Color(0, 0, 0, .8f), new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(900, 3)).raycastTarget = false;
