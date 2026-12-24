@@ -98,6 +98,9 @@ namespace TorchTag
             if (music.TryGetValue(name, out var c)) { musA.clip = c; musA.volume = 0; musA.Play(); }
             musFade = 0;
         }
+        // after the opening film: its last chord rings out first (unless something else has begun by then)
+        public void MusicLater(string name, float s) { Music("cut"); StartCoroutine(Later(name, s)); }
+        System.Collections.IEnumerator Later(string name, float s) { yield return new WaitForSecondsRealtime(s); if (musNow == "none") Music(name); }
         public void SetMusic(bool on)
         {
             musicOn = on; PlayerPrefs.SetInt("tt-music", on ? 1 : 0);

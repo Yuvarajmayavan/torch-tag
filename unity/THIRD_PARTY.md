@@ -28,6 +28,11 @@
 - `Assets/Resources/Fighters/sd_moves.bytes` (SEVEN DOORS): motions from the Universal Animation Library by Quaternius
   (https://quaternius.com), CC0, moved onto our own fighters by tools/fighters/ual.py.
 
+- `Assets/StreamingAssets/opening.mp4` (the opening): built and rendered for the game by tools/opening in Blender. The wood and the wall
+  are surfaces from Poly Haven (https://polyhaven.com), CC0; the man in the light is the game's own fighter SEVEN (Microsoft Rocketbox,
+  MIT); the Tamil seven is set in Noto Sans Tamil (SIL Open Font License 1.1). The music is written for these seconds
+  (tools/opening/music.py): FluidR3 GM sound bank by Frank Wen, MIT License, and drums made from scratch.
+
 - Friends online in SEVEN DOORS uses Photon Realtime by Exit Games (https://www.photonengine.com), free of charge up to 20 players at once,
   only for development and tests. The kit is not part of this project (tools/photon/README.md).
 - `SdQr.cs` (the square for sending the game) follows the QR Code standard ISO/IEC 18004; written for the game.
