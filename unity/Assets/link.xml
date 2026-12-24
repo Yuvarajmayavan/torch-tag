@@ -6,4 +6,7 @@
     <type fullname="UnityEngine.BoxCollider" preserve="all" />
     <type fullname="UnityEngine.MeshCollider" preserve="all" />
   </assembly>
+  <!-- friends online: the messages are unpacked by type; only there when the build has put the online part in -->
+  <assembly fullname="PhotonClient" preserve="all" ignoreIfMissing="1" />
+  <assembly fullname="Photon.Realtime" preserve="all" ignoreIfMissing="1" />
 </linker>

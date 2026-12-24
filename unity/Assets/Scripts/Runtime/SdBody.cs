@@ -13,7 +13,7 @@ namespace TorchTag
 
         public SdBody(SdMan man, SdStreet s, Game game, Transform on, int number)
         {
-            m = man; S = s; g = game; every = number; f = Fighter.MakeFor(m.who, on, 0); if (!f) return; var sh = Shader.Find("RoomWars/SdBody"); bool dark = m.name == "SHADOW"; rim = m.team == SdMatch.Us ? new Color(.10f, .32f, .85f, .55f) : new Color(1f, .22f, .06f, .75f);
+            m = man; S = s; g = game; every = number; f = Fighter.MakeFor(m.who, on, 0); if (!f) return; var sh = Shader.Find("RoomWars/SdBody"); bool dark = m.nick == "SHADOW"; rim = m.team == SdMatch.Us ? new Color(.10f, .32f, .85f, .55f) : new Color(1f, .22f, .06f, .75f);
             foreach (var x in f.Mats) { int q = x.renderQueue; float cut = x.HasProperty("_Cut") ? x.GetFloat("_Cut") : 0, gl = x.GetFloat("_Gloss"); x.shader = sh; x.SetFloat("_Cut", cut); x.SetFloat("_Gloss", gl); x.SetFloat("_Cull", cut > 0 ? 0 : 2); x.SetFloat("_Dark", dark ? .8f : 0); x.SetColor(Rim_, rim); x.renderQueue = cut > 0 ? 2460 : -1; mats.Add(x); }
             var go = GameObject.CreatePrimitive(PrimitiveType.Quad); Object.Destroy(go.GetComponent<Collider>()); go.name = "blob"; blob = go.transform; blob.SetParent(on, false); blob.rotation = Quaternion.Euler(90, 0, 0); blob.localScale = Vector3.one * 1.05f; var r = go.GetComponent<MeshRenderer>(); blobM = new Material(g.matAlpha) { mainTexture = TT.Shadow, color = new Color(1, 1, 1, .8f) }; r.sharedMaterial = blobM; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             Quad(ref halo, ref haloM, TT.Glow, on); Quad(ref flash, ref flashM, TT.Star, on); at = was = m.p; yaw = m.yaw; Arm();

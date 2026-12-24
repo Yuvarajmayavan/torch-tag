@@ -1,0 +1,25 @@
+name: Check friends online (no APK)
+
+# Eight players of SEVEN DOORS over the real internet servers, without Unity. Runs on the cloud-check branch only.
+on:
+  push:
+    branches: [cloud-check]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Put the online part in
+        env:
+          PHOTON_APP_ID: ${{ secrets.PHOTON_APP_ID }}
+        run: bash tools/photon/open.sh && test -f unity/Assets/csc.rsp
+      - name: Eight players online
+        run: |
+          cd tools/doors && dotnet build stub/UnityEngine.csproj -c Release -o /tmp/out 2>&1 | tail -3; dotnet build cloud.csproj -c Release -o /tmp/out 2>&1 | tail -4; W="$GITHUB_WORKSPACE/unity/Assets/Resources/Street/world.bytes"
+          getent hosts ns.photonengine.io; for p in 443 4533; do timeout 5 bash -c "</dev/tcp/ns.photonengine.io/$p" && echo "tcp $p open" || echo "tcp $p closed"; done; dig +short +time=3 +tries=1 @8.8.8.8 example.com | head -1
+          for way in "udp" "old loud" "tcp loud"; do timeout 200 dotnet /tmp/out/cloud.dll "$W" 60 $way && exit 0; done; exit 1

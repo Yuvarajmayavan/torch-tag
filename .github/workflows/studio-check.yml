@@ -34,6 +34,11 @@ jobs:
           restore-keys: |
             Library-Android-
 
+      - name: Friends online (Photon's kit, opened with this project's secret)
+        env:
+          PHOTON_APP_ID: ${{ secrets.PHOTON_APP_ID }}
+        run: bash tools/photon/open.sh
+
       - name: Pack Gun Studio into the app
         run: |
           rm -rf /tmp/gs unity/Assets/StreamingAssets/gunstudio
@@ -50,6 +55,9 @@ jobs:
       - name: SEVEN DOORS only (a whole match and its pictures)
         if: contains(github.event.head_commit.message, '[doors]')
         run: touch unity/doors.txt
+      - name: Only SEVEN DOORS with friends
+        if: contains(github.event.head_commit.message, '[net]')
+        run: touch unity/doors.txt unity/net.txt
 
       - name: Speed only (where the time of a slow picture goes)
         if: contains(github.event.head_commit.message, '[speed]')

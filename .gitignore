@@ -15,3 +15,11 @@ unity/Assets/StreamingAssets/gunstudio/
 build/
 __pycache__/
 *.pyc
+# the online part is put in by the build (tools/photon)
+unity/Assets/Photon/
+unity/Assets/csc.rsp
+unity/Assets/Scripts/Runtime/SdCloudKey.cs
+tools/doors/bin/
+tools/doors/obj/
+tools/doors/stub/bin/
+tools/doors/stub/obj/

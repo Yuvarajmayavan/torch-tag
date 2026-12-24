@@ -10,7 +10,7 @@ namespace TorchTag
     {
         public SdMatch M; public SdMan Me; public SdStreet S; Game g; Camera cam; SdPad pad; SdBody[] body; public bool Live { get; private set; } bool paused, left, over, intro = true, editing; public float Yaw { get; private set; } float pitch; public Vector3 EyeAt { get; private set; }
         public bool OnEnemy { get; private set; } public bool ActShown => M != null && Me.alive && (M.rule == SdRule.Dead || Me.lying); public SdBody BodyOf(int i) => body != null && i < body.Length ? body[i] : null; public SdPad Pad => pad; public static bool Demo;       // Demo: the computer plays for you (build check, self test)
-        public SdGuide Guide { get; private set; } int Mi => Me.id; public static bool LessonInCheck; public static bool NewPlayer => PlayerPrefs.GetInt("sd-lesson", 0) == 0; public string NameOf(SdMan m) => m == Me ? Mp.MyName : m.name;
+        public SdGuide Guide { get; private set; } int Mi => Me.id; public static bool LessonInCheck; public static bool NewPlayer => PlayerPrefs.GetInt("sd-lesson", 0) == 0; public string NameOf(SdMan m) => m == Me ? Mp.MyName : m.name; public SdNet Net { get; private set; }       // Net: friends on other phones
         MonoBehaviour tpd; CameraClearFlags clear0; float far0, near0, fov0; Color back0, sunC0; float sunI0; bool sun0; Quaternion sunR0; Color amb0; int mask0; Transform root; float fov = 54, eyeY, dip, dipV, roll, rollNow, step, shakeT, shakeK, introT, overT, recP, recY, recBack, startT; bool aimOn, wasFire; int stepN; SdMan aimMan; Vector3 aimDir; float aimT; Plane[] view = new Plane[6]; SdEar ear; AudioSource air; float fightT = 99, crackT = 4; int kills, lastKills, streak; float streakT;
         class KeyGo { public int id; public Transform t, h; public Material m; public bool gold, fake; public float born; public Vector3 p; } readonly List<KeyGo> keyGo = new List<KeyGo>(); readonly Transform[] teaGo = new Transform[3]; Vector3 deadLook; float deadT; float faceT, lastUp, downT; readonly System.Random rnd = new System.Random();
 
@@ -20,20 +20,34 @@ namespace TorchTag
         IEnumerator Run()
         {
             var H = g.Hud; H.DoorsMode(true); H.Show("doors"); H.DoorsLoading(0, Tips[Random.Range(0, Tips.Length)]); Sfx.I.Music("calm"); if (g.viewCam) g.viewCam.enabled = false; yield return null; yield return null;
-            S = SdStreet.I; if (!S || S.Broken != null) { if (S) Destroy(S.gameObject); S = SdStreet.Make(g); } while (!S.Ready && S.Broken == null) { H.DoorsLoading(S.Part * .55f); yield return null; }
+            S = SdStreet.I; if (S) S.gameObject.SetActive(true); Net = SdParty.InMatch ? SdParty.N : null; if (!S || S.Broken != null) { if (S) Destroy(S.gameObject); S = SdStreet.Make(g); } while (!S.Ready && S.Broken == null) { H.DoorsLoading(S.Part * .55f); yield return null; }
             if (S.Broken != null) { string why = S.Broken; g.ToMenu(); g.Hud.Message("The street could not be loaded (" + why + ")."); yield break; } S.ShutAll(); S.Mood(Color.black, 0); S.Quiet(false);
             Eye(true);
             // who plays: your own fighter is the first of the blue team
-            var ids = new List<int> { 0, 1, 2, 3, 4, 5, 6, 7 }; int mine = System.Array.IndexOf(SdMatch.Who, Loadout.Fighter); if (mine < 0) mine = 0; ids.Remove(mine); for (int i = ids.Count - 1; i > 0; i--) { int j = Random.Range(0, i + 1); int q = ids[i]; ids[i] = ids[j]; ids[j] = q; } ids.Insert(0, mine);
-            int lv = SdKeys.Level; SdBrain.BotK = lv == 0 ? .5f : lv == 1 ? .72f : 1; SdBrain.Loose = lv == 0 ? 2.7f : lv == 1 ? 2.2f : 1.5f; SdBrain.Slowly = lv == 0 ? 2.1f : lv == 1 ? 1.7f : 1.2f; SdBrain.BotBot = .7f; M = new SdMatch(S.W, System.Environment.TickCount, ids.ToArray(), Demo ? -1 : 0, lv == 0 ? .3f : lv == 1 ? .5f : .75f); M.wait = 4.2f; Me = M.men[0]; Me.me = true; SdMatch.Us = Me.team; Learned(M); Yaw = Me.yaw; eyeY = Me.p.y + 1.62f; EyeAt = Me.Eye;
+            var ids = new List<int> { 0, 1, 2, 3, 4, 5, 6, 7 }; int mine = System.Array.IndexOf(SdMatch.Who, Loadout.Fighter); if (mine < 0) mine = 0; ids.Remove(mine); for (int i = ids.Count - 1; i > 0; i--) { int j = Random.Range(0, i + 1); int q = ids[i]; ids[i] = ids[j]; ids[j] = q; } ids.Insert(0, mine); int seat = Demo ? -1 : 0; var cast = ids.ToArray(); if (Net != null) { seat = Net.My; cast = Net is SdHostNet h0 ? h0.Cast : ((SdGuestNet)Net).Cast; }
+            int lv = Net != null ? Net.Level : SdKeys.Level; SdBrain.BotK = lv == 0 ? .5f : lv == 1 ? .72f : 1; SdBrain.Loose = lv == 0 ? 2.7f : lv == 1 ? 2.2f : 1.5f; SdBrain.Slowly = lv == 0 ? 2.1f : lv == 1 ? 1.7f : 1.2f; SdBrain.BotBot = .7f; float sk = lv == 0 ? .3f : lv == 1 ? .5f : .75f; M = new SdMatch(S.W, System.Environment.TickCount, cast, seat, sk, Net != null ? sk : .5f); M.wait = 4.2f; Me = M.men[Mathf.Max(0, seat)]; Me.me = true; SdMatch.Us = Me.team; if (Net == null) Learned(M); else Share(); if (Demo && Net != null) Me.brain = new SdBrain(M, Me, .6f); Yaw = Me.yaw; eyeY = Me.p.y + 1.62f; EyeAt = Me.Eye;
             root = new GameObject("people").transform; body = new SdBody[8]; for (int i = 0; i < 8; i++) { body[i] = new SdBody(M.men[i], S, g, root, i); if (body[i].f == null) body[i] = null; H.DoorsLoading(.55f + .055f * (i + 1)); yield return null; }
             for (int i = 0; i < 3; i++) { var t = new GameObject("tea").transform; t.SetParent(root, false); t.gameObject.AddComponent<MeshFilter>().sharedMesh = S.GlassMesh; var r = t.gameObject.AddComponent<MeshRenderer>(); r.sharedMaterial = S.Tea; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; t.position = SdMatch.TeaAt[i] + Vector3.up * .9f; t.localScale = Vector3.one * 1.5f; teaGo[i] = t; }
             ear = new SdEar(); var W = g.Weapon; Fx.Walk = true; Fx.I.Marks.Clear(); W.Direct = true; W.Arena = Bullet; W.Take(0, true); W.RefillAll(); W.ClearInput(); W.SetPreview(false); W.Hide(false); g.Hp = g.HpMax; air = gameObject.AddComponent<AudioSource>(); air.clip = Resources.Load<AudioClip>("Audio/night_loop"); air.loop = true; air.volume = 0; air.Play(); yield return Rehearsal();
-            Guide = new SdGuide(this, root, g.matAlpha); H.WarmText(); H.DoorsLoading(1); if (!Demo && (!SelfTest.On || AskInCheck) && ear.MustAsk) { H.AskMic(); while (H.MicAnswer == 0) yield return null; if (H.MicAnswer == 1) { SdEar.Ask(); yield return new WaitForSecondsRealtime(.5f); while (!Application.isFocused) yield return null; } else PlayerPrefs.SetInt("sd-mic", 0); } float hold = Demo ? 0 : 1.2f; while (Time.unscaledTime - startT < hold + 1) yield return null; Report.Begin("seven doors"); SdSmooth.Begin(); H.DoorsPlay(); Live = true; SdTalk.Fresh(); Sfx.I.Music("none"); if (LessonInCheck || NewPlayer && !Demo && !SelfTest.On) Lesson(); else Flight();
+            Guide = new SdGuide(this, root, g.matAlpha); H.WarmText(); H.DoorsLoading(1); if (!Demo && (!SelfTest.On || AskInCheck) && ear.MustAsk) { H.AskMic(); while (H.MicAnswer == 0) yield return null; if (H.MicAnswer == 1) { SdEar.Ask(); yield return new WaitForSecondsRealtime(.5f); while (!Application.isFocused) yield return null; } else PlayerPrefs.SetInt("sd-mic", 0); } float hold = Demo ? 0 : 1.2f; while (Time.unscaledTime - startT < hold + 1) yield return null; if (Net != null) { Net.Ready(); while (M.phase == SdPhase.Ready && M.wait > 4.6f) { H.DoorsWait(Waiting()); yield return null; } } Report.Begin("seven doors"); SdSmooth.Begin(); H.DoorsPlay(); Live = true; SdTalk.Fresh(); Sfx.I.Music("none"); if (Net != null) { if (M.phase == SdPhase.Ready) { Yaw = Me.yaw; Flight(); } else { intro = false; Fresh(); H.DoorsFilm(false); } } else if (LessonInCheck || NewPlayer && !Demo && !SelfTest.On) Lesson(); else Flight();
         }
         // the first match is the plain game; after each match one more special rule joins in
         public static readonly SdRule[] RuleOrder = { SdRule.Dead, SdRule.Shh, SdRule.Ask }; public static int Played { get => PlayerPrefs.GetInt("sd-games", 0); set => PlayerPrefs.SetInt("sd-games", value); }
         static void Learned(SdMatch m) { int n = Demo ? 3 : Mathf.Min(3, Played); m.Rules.Clear(); for (int i = 0; i < n; i++) m.Rules.Add(RuleOrder[i]); m.FirstRule = Demo ? SdRule.Dead : n > 0 && Played <= 3 ? RuleOrder[n - 1] : SdRule.None; }
+        /* ---------- with friends on other phones ---------- */
+        // the leading phone runs the match with the rules; on the others it only follows
+        void Share()
+        {
+            foreach (var m in M.men) if (Net.seats[m.id].taken) m.name = Net.seats[m.id].name; if (Net is SdHostNet h) { M.Rules.Clear(); M.Rules.AddRange(h.Rules); M.FirstRule = h.First; h.Take(M); } else { M.Mirror = true; M.Net = Net; M.wait = 10; Net.M = M; ((SdGuestNet)Net).Moved = Placed; }
+        }
+        string Waiting() { if (Net is SdGuestNet g) return g.Off > .8f ? "THE CONNECTION IS WEAK. TRYING AGAIN" : "WAITING FOR THE OTHERS"; var s = ((SdHostNet)Net).Waiting; return s == null ? "HERE WE GO" : "WAITING FOR  " + s; }
+        // the leading phone has put you somewhere else
+        void Placed() { Yaw = Me.yaw; pitch = 0; eyeY = Me.p.y + 1.62f; recP = recY = 0; aimOn = false; }
+        // is the way to the others still there? Returns false when this match is over for this phone
+        bool Watch()
+        {
+            if (!(Net is SdGuestNet n)) return true; if (n.Closed || n.Off > 35) { string why = n.Closed && !string.IsNullOrEmpty(n.Note) ? n.Note : "THE CONNECTION TO THE ROOM IS GONE."; g.ToMenu(); g.Hud.Message(why); return false; } g.Hud.NetNote(over ? null : n.Off > .6f ? "NO CONNECTION  \u00b7  TRYING AGAIN" : n.Quiet > 1.1 ? "WEAK CONNECTION" : null); return true;
+        }
         // the flight over the street to the place where you start
         Vector3 flyA, flyB; void Flight() { SdFly.Plan(S.W, Me.Eye, Yaw, out flyA, out flyB); var H = g.Hud; intro = true; introT = 0; H.DoorsFilm(true); Sfx.I.Play("title_hit", .7f); H.Banner("SEVEN DOORS", "THE FIRST TEAM WITH " + SdMatch.Win + " DOORS WINS", 3.6f); Say("Seven doors. The first team with four doors wins."); }
         /* ---------- the lesson before the first match ---------- */
@@ -63,27 +77,28 @@ namespace TorchTag
         }
         public void Leave(bool forGood = true)
         {
-            if (left) return; if (M != null) told = Telling(); left = true; Live = false; StopAllCoroutines(); Time.timeScale = 1; var W = g.Weapon; Fx.Walk = false; Fx.I.Marks.Clear(); W.Direct = false; W.Arena = null; W.RunK = W.FallK = 0; W.wantAim = W.wantFire = false; if (clear0 != 0) Eye(false); if (g.viewCam) g.viewCam.enabled = true; ear?.Stop(); if (body != null) foreach (var b in body) b?.Kill(); foreach (var k in keyGo) Drop(k); keyGo.Clear(); if (root) Destroy(root.gameObject); if (air) Destroy(air); SdSmooth.End(); if (Input.gyro.enabled) Input.gyro.enabled = false; Guide?.End(); if (forGood) { FighterData.ForgetPlain(); SdBody.Forget(); } g.Hud.DoorsMode(false); if (forGood && SdStreet.I) Destroy(SdStreet.I.gameObject); Destroy(this);
+            if (left) return; if (M != null) told = Telling(); left = true; if (Net != null) { if (Net.M == M) Net.M = null; if (Net is SdGuestNet gn) gn.Moved = null; g.Hud.NetNote(null); } Live = false; StopAllCoroutines(); Time.timeScale = 1; var W = g.Weapon; Fx.Walk = false; Fx.I.Marks.Clear(); W.Direct = false; W.Arena = null; W.RunK = W.FallK = 0; W.wantAim = W.wantFire = false; if (clear0 != 0) Eye(false); if (g.viewCam) g.viewCam.enabled = true; ear?.Stop(); if (body != null) foreach (var b in body) b?.Kill(); foreach (var k in keyGo) Drop(k); keyGo.Clear(); if (root) Destroy(root.gameObject); if (air) Destroy(air); SdSmooth.End(); if (Input.gyro.enabled) Input.gyro.enabled = false; Guide?.End(); if (forGood) { FighterData.ForgetPlain(); SdBody.Forget(); } g.Hud.DoorsMode(false); if (forGood && SdStreet.I) Destroy(SdStreet.I.gameObject); Destroy(this);
         }
         void Drop(KeyGo k) { if (k.t) Destroy(k.t.gameObject); if (k.m) Destroy(k.m); }
 
-        public void Pause(bool on) { if (!Live || over) return; if (editing) { if (!on) g.Hud.EditDone(); return; } paused = on; Time.timeScale = on ? 0 : 1; pad.Clear(); g.Weapon.wantFire = false; if (on) { g.Hud.Show("pause"); g.Hud.DoorsHide(true); } else { g.Hud.DoorsPlay(); if (intro) g.Hud.DoorsFilm(true); pad.Reload(); } }
+        public void Pause(bool on) { if (!Live || over) return; if (editing) { if (!on) g.Hud.EditDone(); return; } paused = on; Time.timeScale = on && Net == null ? 0 : 1; pad.Clear(); g.Weapon.wantFire = false; if (on) { g.Hud.Show("pause"); g.Hud.DoorsHide(true); } else { g.Hud.DoorsPlay(); if (intro) g.Hud.DoorsFilm(true); pad.Reload(); } }
         public void Back() { if (over || !Live) return; if (editing) g.Hud.EditDone(); else Pause(!paused); }
         public void Edit(bool on) { editing = on; pad.Reload(); }
         public void AskNow(int k) { M.Ask(Me.team, k); }
         // for the test report: the match that is going on, or the last one
         static SevenDoors now; static string told = "Street: not played"; public static string Told { get { if (now && now.M != null) told = now.Telling(); return told; } }
-        string Telling() => "Street: " + SdSmooth.Info + ". Match " + M.score[Me.team] + ":" + M.score[1 - Me.team] + " after " + Mathf.RoundToInt(M.clock) + " s, door " + (M.at + 1) + ". Shots " + M.shots + ", hits " + M.hits + ", down " + Me.kills + ", fell " + Me.deaths + ", keys brought " + Me.carried + ". Enemies " + (SdKeys.Level == 0 ? "easy" : SdKeys.Level == 1 ? "normal" : "hard") + ", aim help " + (Settings.AimAssist ? "on" : "off") + ", gyro " + (SdKeys.GyroMode == 0 ? "off" : SdKeys.GyroMode == 1 ? "while aiming" : "always") + ", fire by itself " + (SdKeys.Auto ? "on" : "off") + ", microphone " + EarInfo;
+        string NetInfo => Net == null ? "" : Net is SdHostNet h ? ". Leading " + (h.People - 1) + " phones, hits taken " + h.Accepted + ", refused " + h.Refused : ". Friend's phone, round trip " + Mathf.RoundToInt(((SdGuestNet)Net).Rtt * 1000) + " ms, others shown " + Mathf.RoundToInt(((SdGuestNet)Net).DelayNow * 1000) + " ms late, " + (Net.L is SdLan l && !l.Fast ? "slow way" : "fast way");
+        string Telling() => "Street: " + SdSmooth.Info + ". Match " + M.score[Me.team] + ":" + M.score[1 - Me.team] + " after " + Mathf.RoundToInt(M.clock) + " s, door " + (M.at + 1) + ". Shots " + M.shots + ", hits " + M.hits + ", down " + Me.kills + ", fell " + Me.deaths + ", keys brought " + Me.carried + ". Enemies " + (SdKeys.Level == 0 ? "easy" : SdKeys.Level == 1 ? "normal" : "hard") + ", aim help " + (Settings.AimAssist ? "on" : "off") + ", gyro " + (SdKeys.GyroMode == 0 ? "off" : SdKeys.GyroMode == 1 ? "while aiming" : "always") + ", fire by itself " + (SdKeys.Auto ? "on" : "off") + ", microphone " + EarInfo + NetInfo;
         public static bool AskInCheck; public bool Paused => paused; public bool EarOn => ear != null && ear.Hears; public string EarInfo => ear == null ? "none" : ear.Info;
 
         /* ---------- one step ---------- */
         public void Tick(float dt)
         {
-            if (!Live || M == null) return; var H = g.Hud; if (paused) { return; } dt = Mathf.Min(dt, .05f); Report.Frame(Time.unscaledDeltaTime); SdSmooth.Tick(Time.unscaledDeltaTime); TT.Step("street input"); var W = g.Weapon; Me.gun = W.Stats;
+            if (!Live || M == null) return; var H = g.Hud; if (paused && Net == null) { return; } dt = Mathf.Min(dt, .05f); float ut = Mathf.Min(Time.unscaledDeltaTime, .05f); if (Net != null) { Net.Before(ut); if (!Watch() || left) return; TT.Step("street net"); } Report.Frame(Time.unscaledDeltaTime); SdSmooth.Tick(Time.unscaledDeltaTime); TT.Step("street input"); var W = g.Weapon; Me.gun = W.Stats;
             bool scope = W.Stats != null && W.Stats.scope && W.Aim > .6f; pad.Blocked = paused || over; pad.Read(dt, H.SdSize.x, H.SdSize.y, H.SdSide, ActShown, scope ? 2 : W.Aim > .4f ? 1 : 0);
             if (forceN > 0) { forceN--; pad.CheckMove(force); } var from0 = Me.p; if (Demo) Robot(dt); else Mine(dt, scope); Walked += (Me.p - from0).magnitude; TT.Step("street me");
             if (!Demo) g.Weapon.Tick(dt, M.phase == SdPhase.Play && Me.Up && !Me.sprint); else { W.Tick(dt, M.phase == SdPhase.Play && Me.Up); } TT.Step("weapon");
-            M.Tick(dt); TT.Step("street match"); for (int i = 0; i < M.ev.Count; i++) On(M.ev[i]); M.ev.Clear(); Listen(dt); TT.Step("street events");
+            M.Tick(dt); if (Net != null) Net.After(ut); TT.Step("street match"); for (int i = 0; i < M.ev.Count; i++) On(M.ev[i]); M.ev.Clear(); Listen(dt); TT.Step("street events");
             View(dt, scope); S.Tick(dt, cam); Keys(dt); GeometryUtility.CalculateFrustumPlanes(cam, view); bool first = !intro && !over && Me.Up; var aim = cam.transform.position + cam.transform.forward * 12; for (int i = 0; i < 8; i++) if (body[i] != null) { body[i].Tick(dt, cam, view, aim, i == Mi && first); TT.Step("street people"); }
             Steps(dt); Guide.Tick(dt, !intro && !over); g.Hp = Me.hp; H.Tick(dt, g); H.TickDoors(dt, this, pad); TT.Step("hud"); if (over) Ending(Time.unscaledDeltaTime);
         }
@@ -104,7 +119,7 @@ namespace TorchTag
             if (Me.landed > 3) { dipV -= Me.landed * .05f; Sfx.I.Play("step1", .7f, .8f); }
         }
         // the build check and the self test: a computer player walks and aims for you, your own gun does the shooting
-        void Robot(float dt) { Yaw = Me.yaw; pitch = Me.pitch; var b = Me.brain; bool f = b != null && b.Wants > 0 && Me.Up; if (f) b.Wants -= dt; g.Weapon.wantFire = f; g.Weapon.wantAim = Me.ads && Me.Up; }
+        void Robot(float dt) { if (Me.brain != null && Me.alive && M.phase == SdPhase.Play) Me.brain.Tick(dt); Yaw = Me.yaw; pitch = Me.pitch; var b = Me.brain; bool f = b != null && b.Wants > 0 && Me.Up; if (f) b.Wants -= dt; g.Weapon.wantFire = f; g.Weapon.wantAim = Me.ads && Me.Up; }
 
         void FindAim(float dt)
         {
@@ -152,7 +167,7 @@ namespace TorchTag
                 case SdEv.Tea: X.PlayAt("glass", e.p, .7f); if (e.a == me) { X.Play("heal", .8f); H.Popup("TEA", "HEALTHY AGAIN, FAST RELOAD"); g.Weapon.BoostLeft = 12; } break;
                 case SdEv.Loud: if (e.a == me) { H.Hint("<color=#ff7a5c>THEY HEARD YOU!</color>", 1.4f); TT.Vibrate(35); } break;
                 case SdEv.Near: if (e.a == me) TT.Vibrate(e.f < 3 ? 120 : 45); break;
-                case SdEv.Over: over = true; overT = 0; H.DoorsFilm(true); Time.timeScale = .35f; g.Weapon.wantFire = false; X.Music("none"); X.Play(e.a == us ? "victory" : "defeat", 1); H.Banner(e.a == us ? "YOU WON" : e.a < 0 ? "NOBODY WINS" : "YOU LOST", "DOORS  " + M.score[us] + " : " + M.score[1 - us], 3); Say(e.a == us ? "The street is yours tonight." : e.a < 0 ? "Nobody has won. That is rare." : "They were better tonight. Come back."); break;
+                case SdEv.Over: if (paused) { paused = false; editing = false; H.DoorsPlay(); pad.Reload(); } over = true; overT = 0; H.DoorsFilm(true); Time.timeScale = .35f; g.Weapon.wantFire = false; X.Music("none"); X.Play(e.a == us ? "victory" : "defeat", 1); H.Banner(e.a == us ? "YOU WON" : e.a < 0 ? "NOBODY WINS" : "YOU LOST", "DOORS  " + M.score[us] + " : " + M.score[1 - us], 3); Say(e.a == us ? "The street is yours tonight." : e.a < 0 ? "Nobody has won. That is rare." : "They were better tonight. Come back."); break;
             }
         }
         float ruleIn = -1; SdRule ruleNext; void Say(string s) { if (Voice.I) Voice.I.Say(4, s); }
@@ -166,7 +181,7 @@ namespace TorchTag
         // shots of the others: sound from their place, the line of the bullet, the mark on the wall
         void Theirs(SdEvent e)
         {
-            var m = M.men[e.a]; var b = body[e.a]; bool quiet = M.rule == SdRule.Shh || m.gun.quiet; var from = b != null ? b.Muzzle : m.Eye; if ((from - m.p).sqrMagnitude > 6) from = m.Eye; if (b != null) b.Shot(e.p); float d = (m.p - EyeAt).magnitude; string snd = quiet ? "spectre" : m.gun.Snd; Sfx.I.PlayAt("g_" + snd + Random.Range(1, 5), from, (quiet ? .35f : 1) * Mathf.Lerp(1, .55f, d / 40), Random.Range(.94f, 1.04f)); if (d < 26 && !quiet) fightT = Mathf.Min(fightT, 1);
+            var m = M.men[e.a]; var b = body[e.a]; if (m.gun == null) m.gun = TT.Weapons[TT.WeaponIndex("rifle")]; bool quiet = M.rule == SdRule.Shh || m.gun.quiet; var from = b != null ? b.Muzzle : m.Eye; if ((from - m.p).sqrMagnitude > 6) from = m.Eye; if (b != null) b.Shot(e.p); float d = (m.p - EyeAt).magnitude; string snd = quiet ? "spectre" : m.gun.Snd; Sfx.I.PlayAt("g_" + snd + Random.Range(1, 5), from, (quiet ? .35f : 1) * Mathf.Lerp(1, .55f, d / 40), Random.Range(.94f, 1.04f)); if (d < 26 && !quiet) fightT = Mathf.Min(fightT, 1);
             var dir = (e.p - from).normalized; if (d < 45) Fx.I.Tracer(from, e.p, new Color(1, .75f, .45f, .8f), .012f, .05f); if (e.b < 0 && (e.p - EyeAt).sqrMagnitude < 300 && !Gone(e.p)) Fx.I.Impact(Kind(e.c), e.p, e.q, (e.p - EyeAt).magnitude, .8f); else if (e.b >= 0) Blood(e.p, dir, Zone.Body);
             if (m.team != Me.team) { float k = Vector3.Dot(EyeAt - from, dir); if (k > 2 && k < (e.p - from).magnitude + .5f && (from + dir * k - EyeAt).sqrMagnitude < 1.4f && Random.value < .5f) Sfx.I.PlayAt("ric" + Random.Range(1, 4), from + dir * k, .5f, 1.3f); }
         }
@@ -232,7 +247,8 @@ namespace TorchTag
         bool shown; void Celebrate() { Sfx.I.Play("crackers_far", .5f); }
     }
 
-    // the Shh! rule: how loud it is around the phone. Only a number is taken from the microphone, nothing is kept and nothing is sent
+    // the Shh! rule: how loud it is around the phone. Only a number is taken from the microphone; the sound is not kept and not sent.
+    // In a match with friends that number (0 to 1) goes to the phone that leads
     public class SdEar
     {
         AudioClip clip; int pos; bool on; float quiet = .004f, k, t; readonly float[] buf = new float[2048], outB = new float[256]; float mine; public bool Hears => on && clip; public string Info => !May ? "not allowed" : !Hears ? "off" : "on, loudness " + k.ToString("0.00") + ", quiet is " + quiet.ToString("0.0000");

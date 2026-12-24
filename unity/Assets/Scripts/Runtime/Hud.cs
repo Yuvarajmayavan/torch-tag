@@ -135,7 +135,7 @@ namespace TorchTag
         {
             var row = new GameObject(name, typeof(RectTransform)); row.transform.SetParent(into, false); Stretch(row.GetComponent<RectTransform>()); var p = row.transform; float y = -372 - i * 86; Label(p, name, 25, Color.white, new Vector2(0, 1), new Vector2(170, y), new Vector2(240, 40), TextAnchor.MiddleLeft, true); var ch = new Choice { bg = new Image[o.Length], tx = new Text[o.Length], get = get }; float w = 890f / o.Length; for (int k = 0; k < o.Length; k++) { int v = k; var bg = Glass(p, new Vector2(0, 1), new Vector2(312 + w * (k + .5f), y), new Vector2(w - 10, 70)); Tap(bg, () => { set(v); RefreshSettings(); }); ch.bg[k] = bg; ch.tx[k] = Label(bg.transform, o[k], o.Length > 3 ? 21 : 24, Color.white, Mid, Vector2.zero, new Vector2(w - 14, 60)); } choices.Add(ch); return row;
         }
-        void OpenPause() { bool mp = g.Mp && g.Mp.Active; restartGo.SetActive(!mp); keysGo.SetActive(g.InDoors); fireRow.SetActive(!g.InDoors); autoRow.SetActive(g.InDoors); pauseTitle.text = mp ? "MENU" : "PAUSED"; pauseSub.text = mp ? "THE MATCH GOES ON WHILE THIS IS OPEN" : g.InDoors ? "SEVEN DOORS" : Story.On ? "MISSION " + (Story.Index + 1) + "  ·  " + Story.Now.title : g.Training ? "TRAINING" : "SURVIVAL"; foreach (var a in pauseLive) a(); RefreshSettings(); }
+        void OpenPause() { bool mp = g.Mp && g.Mp.Active; restartGo.SetActive(!mp && !(g.Doors && g.Doors.Net != null)); if (g.Doors && g.Doors.Net != null) mp = true; keysGo.SetActive(g.InDoors); fireRow.SetActive(!g.InDoors); autoRow.SetActive(g.InDoors); pauseTitle.text = mp ? "MENU" : "PAUSED"; pauseSub.text = mp ? "THE MATCH GOES ON WHILE THIS IS OPEN" : g.InDoors ? "SEVEN DOORS" : Story.On ? "MISSION " + (Story.Index + 1) + "  ·  " + Story.Now.title : g.Training ? "TRAINING" : "SURVIVAL"; foreach (var a in pauseLive) a(); RefreshSettings(); }
 
         /* ---------- api ---------- */
         void FadeIn(GameObject p, bool on)
@@ -159,7 +159,7 @@ namespace TorchTag
             if (settings) settings.SetActive(false);
             if (missionsPanel && which != "menu") missionsPanel.SetActive(false);
             filmBox.SetActive(which == "film"); if (which == "film") filmBox.transform.SetAsLastSibling(); if (cardBox.activeSelf) cardBox.transform.SetAsLastSibling(); ShowMp(which);
-            ShowFront(which);
+            ShowFront(which); ShowRooms(which);
         }
         // the gun on the turntable shows only in the armory
         public bool CoversGun => !ArmoryOpen;

@@ -15,7 +15,7 @@ namespace TorchTag
 
     public class SdMan
     {
-        public int id, team; public string who, name; public bool bot, me; public SdBrain brain;
+        public int id, team; public string who, name, nick; public bool bot, me; public SdBrain brain;
         // where he is and what he does
         public Vector3 p, vel; public float vy, yaw, pitch; public bool air, crouch, sprint, ads, lying; public float slide, stand = 1; public int ground;
         public float hp, hurtT = 99, safe, back, shown, noise, boost; public bool alive = true;
@@ -51,7 +51,7 @@ namespace TorchTag
         public SdMatch(SdWorld w, int seed, int[] cast = null, int me = -1, float skill = .5f, float mates = .5f)
         {
             W = w; R = new System.Random(seed); flip = R.Next(2) == 1; if (W.Nodes == 0) W.Map(); var c = cast ?? new[] { 0, 1, 2, 3, 4, 5, 6, 7 };
-            for (int i = 0; i < 8; i++) { var m = men[i] = new SdMan { id = i, team = i < 4 ? 0 : 1, who = Who[c[i]], name = Name[c[i]], bot = i != me, me = i == me, hp = Hp }; Put(m, i % 4); if (m.bot) m.brain = new SdBrain(this, m, Mathf.Clamp01((m.team == 0 ? mates : skill) + F(-.14f, .14f))); }
+            for (int i = 0; i < 8; i++) { var m = men[i] = new SdMan { id = i, team = i < 4 ? 0 : 1, who = Who[c[i]], name = Name[c[i]], nick = Name[c[i]], bot = i != me, me = i == me, hp = Hp }; Put(m, i % 4); if (m.bot) m.brain = new SdBrain(this, m, Mathf.Clamp01((m.team == 0 ? mates : skill) + F(-.14f, .14f))); }
             Order();
         }
         // the order of the doors: middle, one near each side, middle, one near each side. Then the seventh
@@ -165,7 +165,7 @@ namespace TorchTag
                 for (int i = keys.Count - 1; i >= 0; i--) { var k = keys[i]; var d = k.p - m.p; if (d.x * d.x + d.z * d.z > 1.0f || Mathf.Abs(d.y) > 1.2f) continue; if (k.fake) { if (men[k.by].team == m.team) continue; Say(SdEv.Dust, k.id, k.by, 1, 0, k.p); keys.RemoveAt(i); continue; } if (clock - k.born < .5f && !k.gold) continue; if (k.gold) m.gold = true; else m.keys++; Say(SdEv.Take, k.id, m.id, k.gold ? 1 : 0, 0, k.p); keys.RemoveAt(i); }
                 // the shining door takes keys one by one
                 var dr = Door; if (dr != null && shineIn <= 0 && (Last ? m.gold : m.keys > 0)) { var d = m.p - dr.p; float outw = Vector3.Dot(d, dr.o), side = Mathf.Sqrt(Mathf.Max(0, d.x * d.x + d.z * d.z - outw * outw)); if (outw > -.2f && outw < 1.75f && side < 1.15f && Mathf.Abs(d.y) < 1) { m.putT += dt; if (m.putT > (Last ? 2.2f : .42f)) { m.putT = 0; PutKey(m, dr); if (phase == SdPhase.Over) return; } } else m.putT = 0; } else m.putT = 0;
-                for (int i = 0; i < 3; i++) if (tea[i] <= 0 && (m.p - TeaAt[i]).sqrMagnitude < 1.1f && (m.hp < Hp - 5 || m.me)) { tea[i] = 24; m.hp = Hp; m.hurtT = 99; m.boost = 12; Say(SdEv.Tea, m.id, i, 0, 0, TeaAt[i]); }
+                for (int i = 0; i < 3; i++) if (tea[i] <= 0 && (m.p - TeaAt[i]).sqrMagnitude < 1.1f && (m.hp < Hp - 5 || m.Person)) { tea[i] = 24; m.hp = Hp; m.hurtT = 99; m.boost = 12; Say(SdEv.Tea, m.id, i, 0, 0, TeaAt[i]); }
             }
             for (int i = keys.Count - 1; i >= 0; i--) if (!keys[i].gold && !keys[i].fake && (keys[i].t -= dt) <= 0) { Say(SdEv.Dust, keys[i].id, -1, 2, 0, keys[i].p); keys.RemoveAt(i); }
             if (rule != SdRule.None) { ruleT -= dt; if (rule == SdRule.Shh) foreach (var m in men) if (!m.Person && m.alive && F() < dt * .035f) Loud(m, .8f); if (rule == SdRule.Ask && !asked[1] && AllBots(1) && ruleT < askAt) Ask(1, R.Next(4)); if (rule == SdRule.Ask && !asked[0] && AllBots(0) && ruleT < askAt - 4) Ask(0, R.Next(4)); if (ruleT <= 0) EndRule(); }

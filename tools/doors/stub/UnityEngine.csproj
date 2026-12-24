@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Photon's library for Unity asks for a few names of Unity; outside Unity these stand in for them -->
+  <PropertyGroup><TargetFramework>net8.0</TargetFramework><AssemblyName>UnityEngine</AssemblyName><AssemblyVersion>0.0.0.0</AssemblyVersion><ImplicitUsings>disable</ImplicitUsings><Nullable>disable</Nullable></PropertyGroup>
+</Project>

@@ -31,7 +31,8 @@
 Licence text: https://www.apache.org/licenses/LICENSE-2.0 and https://opensource.org/license/mit
 
 In SEVEN DOORS the rule "Shh!" uses the microphone, only while that rule runs and only if the player allows it: the app works out one
-number, how loud it is, and forgets the sound at once. Nothing is recorded and nothing is sent.
+number, how loud it is, and forgets the sound at once. The sound is never recorded or sent; in a match with friends only that
+number goes to the phone that leads the match.
 
 The camera pictures are only looked at on the phone; they are never saved or sent. A face photo a player puts on their
 fighter stays in the app's private folder; it is sent only to phones in the same room game, over the local Wi-Fi.

@@ -42,7 +42,7 @@ namespace TorchTag
             SteadyView.Listen(true); int h = TurnSensor.Heard; yield return new WaitForSecondsRealtime(4); Say("turn sensor: " + (TurnSensor.Heard - h) / 4 + " values a second" + (TurnSensor.Error != null ? (SystemInfo.supportsGyroscope ? ", NOT WORKING: " : ", none here: ") + TurnSensor.Error : "") + ", its last value is " + Age().ToString("0.0") + " ms old"); SteadyView.Listen(false);
             Say("camera picture: " + SteadyView.Info); g.floor.Pretend(); g.StartRun(true); Begin(); for (float t = 0; t < 25; t += Time.unscaledDeltaTime) { Aim(t); g.Weapon.buttonFire = t % 3 < 1.8f; yield return null; } g.Weapon.buttonFire = false; Say("fight: " + Fps + (g.Fighting ? "" : ", over before the end")); Say(Report.Text(g));
             g.ToMenu(); yield return new WaitForSecondsRealtime(3); g.floor.Pretend(); g.StartStory(1); Begin(); for (float t = 0; t < 25; t += Time.unscaledDeltaTime) { if (Film.On && t > 8) Film.I.Skip(); if (g.Fighting) { Aim(t); g.Weapon.buttonFire = t % 3 < 1.8f; } yield return null; } g.Weapon.buttonFire = false; Say("mission: " + Fps); g.ToMenu(); yield return new WaitForSecondsRealtime(3);
-            yield return Doors(); Say("errors in the log: " + wrong); Say("finished");
+            yield return Doors(); yield return Friends(); yield return Online(); yield return Sending(); Say("errors in the log: " + wrong); Say("finished");
         }
         // SEVEN DOORS, played by the computer
         IEnumerator Doors()
@@ -55,6 +55,35 @@ namespace TorchTag
             t0 = Time.realtimeSinceStartup; while (g.Doors && !(g.Doors.Live && g.Doors.M.phase == SdPhase.Play) && Time.realtimeSinceStartup - t0 < 150) yield return null; if (g.Doors) { D = g.Doors; Say("HAND fight, " + Screen.width + " x " + Screen.height); float turned = 0, yaw = D.Yaw; bool air = false, low = false, aim = false; int falls = D.Me.deaths; Begin(); for (float t = 0; t < 45 && g.Doors; t += Time.unscaledDeltaTime) { yield return null; turned += Mathf.Abs(Mathf.DeltaAngle(yaw, D.Yaw)); yaw = D.Yaw; air |= D.Me.air; low |= D.Me.crouch; aim |= g.Weapon.Aim > .3f; }
                 Say("fingers: " + Fps + ", walked " + D.Walked.ToString("0.0") + " m" + (D.Walked < 1.5f ? " NOT ENOUGH" : "") + ", turned " + turned.ToString("0") + " degrees" + (turned < 15 ? " NOT ENOUGH" : "") + ", " + D.M.shots + " shots" + (D.M.shots == 0 ? " NOT SHOOTING" : "") + (air ? ", jumped" : ", did not jump") + (low ? ", crouched" : ", did not crouch") + (aim ? ", aimed" : ", did not aim") + ", fell " + (D.Me.deaths - falls) + " times"); yield return Hands(D); }
             g.ToMenu(); yield return new WaitForSecondsRealtime(3); Say(SdStreet.I ? "the street is NOT gone" : "the street is gone");
+        }
+        // with friends: a room is opened by touch, three pretended phones come in over the real network code and this app leads; then somebody
+        // else leads and this app is a friend's phone; at last the leader goes away
+        IEnumerator Friends()
+        {
+            g.ToMenu(); yield return new WaitForSecondsRealtime(3); Say("HAND friends, " + (SdParty.Internet ? 3 : 2) + " cards"); yield return Until(() => SdParty.N != null, 60); bool touch = SdParty.N != null; if (!touch) { g.OpenStreet("sdfind"); if (!SdParty.Make()) { Say("room: NOT opened, " + SdParty.Note); g.ToMenu(); yield break; } g.Hud.Show("sdroom"); } var cr = SdCrowd.Come(g, 3); yield return Until(() => cr.AllIn, 40); Say("room: " + (touch ? "opened by touch" : "touch did not open it") + ", number " + SdParty.Number + ", " + SdParty.N.People + " people" + (cr.AllIn ? "" : ", NOT all came in")); yield return new WaitForSecondsRealtime(22);
+            for (int turn = 0; turn < 2; turn++)
+            {
+                SevenDoors.Demo = true; SdCrowd lead = null; if (turn == 0) { Say("HAND friends start"); yield return Until(() => SdParty.InMatch, 40); if (!SdParty.InMatch) { Say("START did not hear the touch"); SdParty.Start(); } }
+                else { lead = SdCrowd.Lead(g, 4); g.OpenStreet("sdfind"); yield return Until(() => SdParty.Found.Count > 0, 8); Say("rooms in the list: " + SdParty.Found.Count); SdParty.Join("127.0.0.1", SdCrowd.Port); yield return Until(() => !SdParty.Joining, 20); if (SdParty.N == null) { Say("friend's room: NOT inside, " + SdParty.Note); lead.Go(); break; } yield return Until(() => lead.AllIn, 20); yield return new WaitForSecondsRealtime(3); lead.Leader.Start(new System.Random(4)); }
+                float t0 = Time.realtimeSinceStartup; yield return Until(() => g.Doors && g.Doors.Live && g.Doors.M.phase == SdPhase.Play, 240); string what = turn == 0 ? "leading a match with friends" : "in a friend's match"; if (!g.Doors || !g.Doors.Live || g.Doors.M.phase != SdPhase.Play) { Say(what + ": NOT started"); if (lead) lead.Go(); break; } var D = g.Doors; Begin(); for (float t = 0; t < 30 && g.Doors; t += Time.unscaledDeltaTime) yield return null; var who = turn == 0 ? cr : lead; Say(what + ": " + Fps + ", " + D.M.score[0] + ":" + D.M.score[1] + ", " + SdParty.N?.People + " people, my kills " + D.Me.kills + ", falls " + D.Me.deaths + ", " + who.Tell); Say(SevenDoors.Told);
+                if (turn == 0) { D.M.Finish(0); yield return new WaitForSecondsRealtime(9); SdParty.ToRoom(); yield return new WaitForSecondsRealtime(4); Say("after the match: " + (SdParty.N != null ? "back in the room, " + SdParty.N.People + " people" : "NOT in the room")); cr.Go(); g.ToMenu(); yield return new WaitForSecondsRealtime(3); }
+                else { lead.Go(); yield return Until(() => !g.InDoors, 60); Say("the leader has gone: " + (g.InDoors ? "NOT back at home" : "back at home")); }
+            }
+            SevenDoors.Demo = false; g.ToMenu(); yield return new WaitForSecondsRealtime(3);
+        }
+        // over the internet, on the real servers: this app opens a room, two pretended phones come in by its number
+        IEnumerator Online()
+        {
+            if (!SdParty.Internet) { Say("friends online: not in this build"); yield break; } g.OpenStreet("sdonline"); yield return new WaitForSecondsRealtime(2); SdParty.MakeOnline(); float t0 = Time.realtimeSinceStartup; yield return Until(() => SdParty.N == null || !SdParty.Opening, 40); if (SdParty.N == null) { Say("friends online: no room here, " + SdParty.Note); g.ToMenu(); yield break; } Say("friends online: room open after " + (Time.realtimeSinceStartup - t0).ToString("0.0") + " s, number with " + SdParty.Number.Length + " digits");
+            var cr = SdCrowd.ComeOnline(g, SdParty.Number, 2); yield return Until(() => cr.AllIn, 40); Say("friends online: " + SdParty.N.People + " people" + (cr.AllIn ? "" : ", NOT all came in")); yield return new WaitForSecondsRealtime(3); SevenDoors.Demo = true; SdParty.Start(); yield return Until(() => g.Doors && g.Doors.Live && g.Doors.M.phase == SdPhase.Play, 240); if (!g.Doors || !g.Doors.Live) Say("friends online: match NOT started"); else { Begin(); for (float t = 0; t < 20 && g.Doors; t += Time.unscaledDeltaTime) yield return null; Say("friends online: " + Fps + ", " + (SdParty.N != null ? SdParty.N.People : 0) + " people, " + cr.Tell); }
+            cr.Go(); SevenDoors.Demo = false; g.ToMenu(); yield return new WaitForSecondsRealtime(3);
+        }
+        // sending the game: the little web page gives out this app's own file (the script beside the phone loads it and compares), and the copy for
+        // Android's sharing
+        IEnumerator Sending()
+        {
+            string apk = AndroidShare.Apk; if (apk == null) { Say("sending: no file of the app here"); yield break; } g.OpenStreet(); yield return new WaitForSecondsRealtime(2); g.Hud.CheckSend(); yield return new WaitForSecondsRealtime(2); Say("sending: " + g.Hud.SendTell); Say("HAND download"); yield return Until(() => g.Hud.SendDone > 0, 200); Say("sent over the network: " + (g.Hud.SendDone > 0 ? "yes" : "nobody has fetched it")); yield return new WaitForSecondsRealtime(20);
+            AndroidShare.Send(Application.version); yield return Until(() => !AndroidShare.Working || AndroidShare.Part >= 1, 200); Say("the copy for sharing: " + Mathf.RoundToInt(AndroidShare.Part * 100) + " %" + (AndroidShare.Trouble != null ? ", " + AndroidShare.Trouble : "")); Say("HAND share"); yield return new WaitForSecondsRealtime(25); g.ToMenu(); yield return new WaitForSecondsRealtime(2);
         }
         IEnumerator Until(Func<bool> f, float most) { float t = 0; while (!f() && t < most) { yield return null; t += Time.unscaledDeltaTime; } }
         // the phone in the hand: turned, tipped, laid on its face; then pause, the control editor and shooting with a button that has been moved.

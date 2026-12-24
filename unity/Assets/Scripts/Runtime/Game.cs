@@ -42,7 +42,7 @@ namespace TorchTag
         public Material ShadowMat, GlowMat, ShieldMat;
         Material boltMat;
 
-        enum State { Boot, Menu, Scan, Play, Paused, Over, MpMenu, Mp, Film, Doors }
+        enum State { Boot, Menu, Scan, Play, Paused, Over, MpMenu, Mp, Film, Doors, Rooms }
         State state = State.Boot; public bool Fighting => state == State.Play || state == State.Mp;
         public bool Training { get; private set; }
         public float Hp { get; set; } = TT.MaxHp;
@@ -135,7 +135,7 @@ namespace TorchTag
             catch (Exception e) { Debug.LogError("Room Wars: stage failed: " + e); }
         }
         // home, loading and the multiplayer start page: the picture behind the gun, phone camera off
-        public bool OnHome => state == State.Menu; bool AtHome => state == State.Menu || state == State.Boot || (state == State.MpMenu && (Mp.phase == Mp.Phase.Browse || Mp.phase == Mp.Phase.Off));
+        public bool OnHome => state == State.Menu; bool AtHome => state == State.Menu || state == State.Rooms || state == State.Boot || (state == State.MpMenu && (Mp.phase == Mp.Phase.Browse || Mp.phase == Mp.Phase.Off));
         // the lobby shows everybody on the stage too, but there the phone keeps looking around, so the lined-up places stay true.
         // A friend who still has to line up sees the camera instead
         AutoSmooth smooth;
@@ -200,7 +200,7 @@ namespace TorchTag
         /* ---------- flow ---------- */
         public void ToMenu()
         {
-            Time.timeScale = 1; EndDoors();
+            Time.timeScale = 1; EndDoors(); SdParty.Leave(); SdParty.Look(false);
             if (Mp && Mp.Active) Mp.Leave();
             AndroidNet.Release(); Story.Off();
             if (Hud) Hud.SetMpMode(false);
@@ -218,7 +218,14 @@ namespace TorchTag
         {
             Time.timeScale = 1; if (Mp && Mp.Active) Mp.Leave(); if (Doors) Doors.Leave(false); ClearArena(); Story.Off(); floor.EndScan(); Training = false; Score = 0; Combo = 1; state = State.Doors; Weapon.ClearInput(); Weapon.SetPreview(false); if (Voice.I) Voice.I.Stop(); Doors = gameObject.AddComponent<SevenDoors>(); Doors.Begin(this);
         }
-        void EndDoors() { if (Doors) { Doors.Leave(); Doors = null; } }
+        void EndDoors() { if (Doors) { Doors.Leave(); Doors = null; } else if (SdStreet.I) { FighterData.ForgetPlain(); SdBody.Forget(); Destroy(SdStreet.I.gameObject); } }
+        // how to play the street: alone, with friends near you, with friends far away; the list of rooms; the room
+        public void OpenStreet(string page = "sdwhere") { Time.timeScale = 1; if (Mp && Mp.Active) Mp.Leave(); state = State.Rooms; Weapon.ClearInput(); Weapon.SetPreview(false); Hud.Show(page); }
+        // back from a match into the room: the street stays in memory for the next match
+        public void ToRoom()
+        {
+            Time.timeScale = 1; if (Doors) { Doors.Leave(false); Doors = null; if (SdStreet.I) SdStreet.I.gameObject.SetActive(false); } ClearArena(); if (Voice.I) Voice.I.Stop(); state = State.Rooms; Weapon.ClearInput(); Weapon.SetPreview(false); Hud.Show("sdroom"); Sfx.I.Music("menu");
+        }
 
         // back to the home state (camera off, no fight) while the campaign map is shown
         public void HomeQuiet() { ToMenu(); }
@@ -386,8 +393,9 @@ namespace TorchTag
             var cp = cam.transform.position;
             if (dt > 0) CamSpeed = Mathf.Lerp(CamSpeed, (cp - lastCamPos).magnitude / dt, Mathf.Min(1, dt * 5));
             lastCamPos = cp;
-            if (Input.GetKeyDown(KeyCode.Escape)) { if (state == State.Play) Pause(true); else if (state == State.Paused) Pause(false); else if (state == State.Mp) Pause(!mpPaused); else if (state == State.Doors) { if (Doors) Doors.Back(); } else if (Film.On) Film.I.Skip(); else if (state != State.Menu) ToMenu(); }
+            if (Input.GetKeyDown(KeyCode.Escape)) { if (state == State.Play) Pause(true); else if (state == State.Paused) Pause(false); else if (state == State.Mp) Pause(!mpPaused); else if (state == State.Doors) { if (Doors) Doors.Back(); } else if (Film.On) Film.I.Skip(); else if (state == State.Rooms) { if (!Hud.RoomsBack()) ToMenu(); } else if (state != State.Menu) ToMenu(); }
 
+            if (SdParty.N != null) { if (!(state == State.Doors && Doors && Doors.Live)) SdParty.Tick(Mathf.Min(Time.unscaledDeltaTime, .05f)); SdParty.Do(this); }
             switch (state)
             {
                 case State.Scan:
@@ -403,6 +411,7 @@ namespace TorchTag
                     if (Coop.On) Coop.Tick(dt);
                     break;
                 case State.Doors: if (Doors) Doors.Tick(dt); break;
+                case State.Rooms: Hud.TickRooms(dt); break;
                 case State.Over:
                 case State.Paused:
                     break;

@@ -33,7 +33,7 @@ namespace TorchTag
             BuildProfileChip(t); IconBtn(t, Ico.Gear, new Vector2(1, 1), new Vector2(-92, -78), 96, () => ShowSettings(true));
 
             /* left: where to go */
-            float y0 = 640; NavBtn(t, Ico.Person, "CHARACTER", "YOUR FIGHTER AND YOUR FACE", new Vector2(0, 0), new Vector2(238, y0), new Vector2(400, 98), () => Show("hero"), .02f); NavBtn(t, Ico.Fire, "ARMORY", "TWO GUNS, SKINS, GUN STUDIO", new Vector2(0, 0), new Vector2(238, y0 - 112), new Vector2(400, 98), () => Show("armory"), .05f); NavBtn(t, Ico.Story, "STORY MAP", "THE SEVENTH DOOR", new Vector2(0, 0), new Vector2(238, y0 - 224), new Vector2(400, 98), () => Show("story"), .08f); NavBtn(t, Ico.Duo, "PLAY WITH FRIENDS", "HOST OR JOIN ON WI-FI", new Vector2(0, 0), new Vector2(238, y0 - 336), new Vector2(400, 98), () => g.OpenMultiplayer(), .11f);
+            float y0 = 640; NavBtn(t, Ico.Person, "CHARACTER", "YOUR FIGHTER AND YOUR FACE", new Vector2(0, 0), new Vector2(238, y0), new Vector2(400, 98), () => Show("hero"), .02f); NavBtn(t, Ico.Fire, "ARMORY", "TWO GUNS, SKINS, GUN STUDIO", new Vector2(0, 0), new Vector2(238, y0 - 112), new Vector2(400, 98), () => Show("armory"), .05f); NavBtn(t, Ico.Story, "STORY MAP", "THE SEVENTH DOOR", new Vector2(0, 0), new Vector2(238, y0 - 224), new Vector2(400, 98), () => Show("story"), .08f); NavBtn(t, Ico.Duo, "PLAY WITH FRIENDS", "HOST OR JOIN ON WI-FI", new Vector2(0, 0), new Vector2(238, y0 - 336), new Vector2(400, 98), Friends, .11f);
 
             /* right: what to play */
             var mc = Glass(t, new Vector2(1, 0), new Vector2(-330, 340), new Vector2(560, 236), new Color(.04f, .03f, .075f, .8f)); Slide(mc, new Vector2(170, 0), .06f); modePic = Img(mc.transform, "art", ModeArt(mode), Color.white, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero); modePic.rectTransform.offsetMin = new Vector2(4, 4); modePic.rectTransform.offsetMax = new Vector2(-4, -4); modePic.preserveAspect = false;
@@ -46,12 +46,14 @@ namespace TorchTag
             menuName = Label(t, "", 40, Color.white, new Vector2(.5f, 0), new Vector2(-60, 140), new Vector2(700, 50)); menuLevel = Label(t, "", 21, Sun, new Vector2(.5f, 0), new Vector2(-60, 106), new Vector2(700, 30), TextAnchor.MiddleCenter, true);
             string[] em = { "WAVE", "DANCE", "CHEER", "CLAP" }; for (int i = 0; i < 4; i++) { int k = i; var b = Glass(t, new Vector2(.5f, 0), new Vector2(-60 + (i - 1.5f) * 152, 48), new Vector2(142, 56), new Color(.04f, .03f, .075f, .55f)); Label(b.transform, em[i], 21, new Color(1, 1, 1, .85f), c, Vector2.zero, new Vector2(140, 50), TextAnchor.MiddleCenter, true); Tap(b, () => EmoteMe(k), "none"); }
             // empty places left and right of you: friends stand there
-            for (int i = 0; i < 2; i++) { var b = Img(t, "plus", TT.SRing, new Color(1, 1, 1, .55f), c, c, Vector2.zero, new Vector2(104, 104)); Pic(b.transform, Icon(Ico.Plus), Color.white, c, Vector2.zero, 46); Label(b.transform, "FRIEND", 18, new Color(1, 1, 1, .7f), new Vector2(.5f, 0), new Vector2(0, -20), new Vector2(160, 26), TextAnchor.MiddleCenter, true); Tap(b, () => g.OpenMultiplayer()); plus[i] = b.rectTransform; plusG[i] = b.gameObject.AddComponent<CanvasGroup>(); plusG[i].alpha = Application.isPlaying ? 0 : 1; }
+            for (int i = 0; i < 2; i++) { var b = Img(t, "plus", TT.SRing, new Color(1, 1, 1, .55f), c, c, Vector2.zero, new Vector2(104, 104)); Pic(b.transform, Icon(Ico.Plus), Color.white, c, Vector2.zero, 46); Label(b.transform, "FRIEND", 18, new Color(1, 1, 1, .7f), new Vector2(.5f, 0), new Vector2(0, -20), new Vector2(160, 26), TextAnchor.MiddleCenter, true); Tap(b, Friends); plus[i] = b.rectTransform; plusG[i] = b.gameObject.AddComponent<CanvasGroup>(); plusG[i].alpha = Application.isPlaying ? 0 : 1; }
             BuildMeta(t); BuildGift(t); BuildModes(); BuildArmory(); BuildHero(); BuildSettings();
         }
+        // friends: in the street when that is the chosen mode, otherwise in your own room
+        void Friends() { if (mode == 5) g.OpenStreet(); else g.OpenMultiplayer(); }
         void Go()
         {
-            if (mode == 5) g.StartDoors(); else if (mode == 0) g.StartStory(Story.Finished ? Story.All.Length - 1 : Story.NextUp); else if (mode == 3) { PlayerPrefs.SetInt("tt-mpmode", 2); g.OpenMultiplayer(); }
+            if (mode == 5) g.OpenStreet(); else if (mode == 0) g.StartStory(Story.Finished ? Story.All.Length - 1 : Story.NextUp); else if (mode == 3) { PlayerPrefs.SetInt("tt-mpmode", 2); g.OpenMultiplayer(); }
             else if (mode == 2) { if (PlayerPrefs.GetInt("tt-mpmode", 0) == 2) PlayerPrefs.SetInt("tt-mpmode", 0); g.OpenMultiplayer(); } else g.StartRun(mode == 4);
         }
         void EmoteMe(int k)

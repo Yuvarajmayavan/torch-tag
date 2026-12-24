@@ -13,6 +13,7 @@ $A shell settings put secure immersive_mode_confirmations confirmed; $A shell se
 $A shell svc power stayon true; $A shell input keyevent 82; sleep 20; $A shell input keyevent 3; sleep 5; $A logcat -c
 # SEVEN DOORS with real hands: the app says what is to be done ("HAND ..."). The screen lies on its side: 1520 wide, 720 high.
 # The turn sensor and gravity are set in the pretended phone (it is held with its long side level: gravity along x)
+CARD2=970
 hands() {
   # Android's own question: its button is looked for on the screen; not found: back, which means no
   allow() {
@@ -38,6 +39,12 @@ hands() {
     *"HAND done"*) i tap 1167 41 ;;
     *"HAND resume"*) i tap 220 267 ;;
     *"HAND new fire"*) i swipe 1100 300 1100 302 4000 ;;
+    # home: START, then FRIENDS NEARBY, then MAKE A ROOM. A slow phone needs its time for every page
+    *"HAND friends start"*) i tap 1300 647 ;;
+    *"HAND friends"*) case "$l" in *"3 cards"*) CARD2=760 ;; esac; i tap 1300 636; sleep 9; i tap $CARD2 380; sleep 9; i tap 300 201 ;;
+    # what the app sends to other phones must be the very file it was installed from
+    *"HAND download"*) timeout 20 adb forward tcp:47781 tcp:47781 < /dev/null; curl -s -m 180 -o /tmp/sent.apk http://127.0.0.1:47781/WARDOOR.apk; curl -s -m 20 http://127.0.0.1:47781/ | grep -o "DOWNLOAD &nbsp;[0-9]* MB" > phone/sent.txt; cmp /tmp/sent.apk "$APK" >> phone/sent.txt 2>&1 && echo "the sent file is the same" >> phone/sent.txt ;;
+    *"HAND share"*) sleep 8; timeout 40 adb exec-out screencap -p > phone/share.png < /dev/null; timeout 20 adb shell ls -l /sdcard/Download/WARDOOR/ < /dev/null > phone/copy.txt 2>&1; i keyevent 4; sleep 3; i keyevent 4 ;;
   esac; done
 }
 # (the microphone is not allowed yet, as on a new phone: the game has to ask for it)
@@ -53,5 +60,5 @@ while [ $(( $(date +%s) - T0 )) -lt "$SECS" ]; do
 done
 $A logcat -d > phone/log.txt; $A logcat -d -s Unity:V > phone/unity.txt; $A logcat -d -b crash > phone/crash.txt
 echo "--- what the app says"; grep -a "Room Wars check: " phone/unity.txt | sed 's/.*Room Wars check: //'
-echo "--- errors"; grep -aE " E Unity|Exception" phone/unity.txt | grep -av "Room Wars check" | sed 's/^.* [EWI] Unity *: //' | grep -av "^ *$\|^\[ line" | cut -c1-300 | sort | uniq -c | sort -rn | head -40; head -40 phone/crash.txt
+echo "--- the game sent to another phone"; cat phone/sent.txt phone/copy.txt 2>/dev/null; echo "--- errors"; grep -aE " E Unity|Exception" phone/unity.txt | grep -av "Room Wars check" | sed 's/^.* [EWI] Unity *: //' | grep -av "^ *$\|^\[ line" | cut -c1-300 | sort | uniq -c | sort -rn | head -40; head -40 phone/crash.txt
 [ -n "$end" ] && ! grep -aq "Room Wars check: .*NOT " phone/unity.txt

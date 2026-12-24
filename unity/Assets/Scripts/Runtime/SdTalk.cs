@@ -21,7 +21,7 @@ namespace TorchTag
         // her answer in pieces. q: the question, b: whom she names (null: nobody), n: how many are together
         public static string[] Answer(int q, SdMan b, string where, int n)
         {
-            if (b == null) return new[] { "Nobody. All of them have fallen." }; string who = b.name == "SHADOW" ? "The shadow." : SdMatch.Nice(b.name) + ".", at = Cap(where) + ".";
+            if (b == null) return new[] { "Nobody. All of them have fallen." }; string who = b.nick == "SHADOW" ? "The shadow." : SdMatch.Nice(b.nick) + ".", at = Cap(where) + ".";
             if (q == 0) return b.gold ? new[] { "The golden key.", who, at } : b.keys > 0 ? new[] { who, Many[Mathf.Min(7, b.keys)], at } : new[] { "They carry no key now." };
             if (q == 3) return n <= 1 ? new[] { "They are all in different places." } : new[] { n == 2 ? "Two of them." : n == 3 ? "Three of them." : "All four of them.", at };
             return new[] { who, at };
@@ -40,13 +40,13 @@ namespace TorchTag
         };
         static readonly Dictionary<string, float> last = new Dictionary<string, float>(); static float free;
         public static void Fresh() { last.Clear(); free = 0; }
-        static int VoiceOf(SdMan m) => m.name == "SHADOW" ? -1 : m.who == "kabir" ? 0 : m.who == "meera" ? 1 : m.who == "arjun" ? 2 : m.who == "vix" ? 3 : m.who == "ghost" ? 5 : m.who == "major" ? 6 : -1;
+        static int VoiceOf(SdMan m) => m.nick == "SHADOW" ? -1 : m.who == "kabir" ? 0 : m.who == "meera" ? 1 : m.who == "arjun" ? 2 : m.who == "vix" ? 3 : m.who == "ghost" ? 5 : m.who == "major" ? 6 : -1;
         // says it if nobody else speaks. gap: seconds before the same thing may be said again
         public static bool Say(string what, SdMan m, float gap)
         {
             if (!Voice.I || m == null || m.me || !m.alive && what != "nice") return false; int v = VoiceOf(m); if (v < 0) return false; float now = Time.unscaledTime; if (Voice.I.Speaking || now < free || last.TryGetValue(what, out float t) && now - t < gap) return false; foreach (var l in Team[what]) if (l.who == v) { last[what] = now; free = now + 3.5f; return Voice.I.Say(v, l.text) > 0; } return false;
         }
         // a friend who is near you and can speak
-        public static SdMan Near(SdMatch M, SdMan me) { SdMan b = null; float bk = 1e9f; foreach (var m in M.men) { if (m.team != me.team || m.me || !m.alive || VoiceOf(m) < 0) continue; float d = (m.p - me.p).sqrMagnitude; if (d < bk) { bk = d; b = m; } } return b; }
+        public static SdMan Near(SdMatch M, SdMan me) { SdMan b = null; float bk = 1e9f; foreach (var m in M.men) { if (m.team != me.team || m.me || !m.alive || VoiceOf(m) < 0) continue; float d = (m.p - me.p).sqrMagnitude + (m.remote ? 1e6f : 0); if (d < bk) { bk = d; b = m; } } return b; }
     }
 }

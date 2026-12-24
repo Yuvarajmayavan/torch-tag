@@ -66,7 +66,7 @@ namespace TorchTag
         // who plays: the friends in their seats, computer players in the empty ones
         public void Start(System.Random r)
         {
-            match = match % 250 + 1; Cast = new int[8]; var left = new List<int> { 0, 1, 2, 3, 4, 5, 6, 7 }; for (int i = 0; i < 8; i++) { Cast[i] = -1; if (!seats[i].taken) continue; int f = Mathf.Max(0, Array.IndexOf(SdMatch.Who, seats[i].fighter)); Cast[i] = f; left.Remove(f); } for (int i = 0; i < 8; i++) if (Cast[i] < 0) { int k = r.Next(left.Count); Cast[i] = left[k]; left.RemoveAt(k); if (left.Count == 0) left.AddRange(new[] { 0, 1, 2, 3 }); }
+            match = match % 250 + 1; M = null; ev.Clear(); show.Clear(); Cast = new int[8]; var left = new List<int> { 0, 1, 2, 3, 4, 5, 6, 7 }; for (int i = 0; i < 8; i++) { Cast[i] = -1; if (!seats[i].taken) continue; int f = Mathf.Max(0, Array.IndexOf(SdMatch.Who, seats[i].fighter)); Cast[i] = f; left.Remove(f); } for (int i = 0; i < 8; i++) if (Cast[i] < 0) { int k = r.Next(left.Count); Cast[i] = left[k]; left.RemoveAt(k); if (left.Count == 0) left.AddRange(new[] { 0, 1, 2, 3 }); }
             Playing = true; L.Open = true; counting = false; waited = 0; foreach (var s in seats) s.ready = s.host; foreach (var p in peers.Values) { p.trail.Clear(); p.life = -1; p.late = false; } TellStart(-1); TellSeats(); Begins?.Invoke();
         }
         void TellStart(int to) { w.Clear(); w.U8(P.Start); w.U8(match); for (int i = 0; i < 8; i++) { w.U8(Cast[i]); w.Str(seats[i].taken ? seats[i].name : ""); } w.U8(Rules.Count); foreach (var x in Rules) w.U8((int)x); w.U8(M != null && M.phase == SdPhase.Play ? 1 : 0); Send(to, true); }
@@ -79,7 +79,7 @@ namespace TorchTag
         /* ---------- every picture ---------- */
         public override void Before(float dt)
         {
-            double now = Clock(); L.Pump(); while (L.Gone.TryDequeue(out int g)) Left(g, false); while (L.In.TryDequeue(out var q)) { try { Read(q, now); } catch (Exception e) { Debug.Log("Room Wars: message: " + e.Message); } }
+            double now = Clock(); L.Pump(); while (L.In.TryDequeue(out var q)) { try { Read(q, now); } catch (Exception e) { Debug.Log("Room Wars: message: " + e.Message); } } while (L.Gone.TryDequeue(out int g)) Left(g, false);
             foreach (var p in peers.Values) { if (p.seat < 0) continue; var s = seats[p.seat]; bool away = now - p.heard > (Playing ? 3 : 12); if (away != s.away) { s.away = away; if (M != null) { M.men[p.seat].away = away || !s.ready; if (away && M.men[p.seat].brain != null) M.men[p.seat].brain.Fresh(); if (!away) { M.men[p.seat].life++; p.trail.Clear(); } } TellSeats(); } }
             if (M == null) return; if (!counting && M.phase == SdPhase.Ready) { waited += dt; if (Waiting == null || waited > WaitFor) { counting = true; M.wait = 4.2f; } }
             foreach (var p in peers.Values) { if (p.seat < 0) continue; var m = M.men[p.seat]; if (!m.Person || !m.alive) continue; if (p.trail.At(now, out var at, out var v, out float yaw, out float pitch)) { m.p = at; m.vel = v; m.yaw = yaw; m.pitch = pitch; } Limbs(m, dt); if (p.loud >= .5f) M.Loud(m, p.loud); }
@@ -150,12 +150,18 @@ namespace TorchTag
         void Greet() { w.Clear(); w.U8(P.Hello); w.U8(P.Version); w.Str(name); w.Str(fighter); w.U64(key); Send(0, true); }
         // the connection is back: the host knows the key and gives the same seat again
         public void Again() { hello = false; peer = 0; best = 9; synced = false; heard = Clock(); }
+        // how long this phone has been cut off (0: all is well). It tries again by itself
+        double lostAt = -1, againT; public float Off => lostAt < 0 ? 0 : (float)(Clock() - lostAt); public bool Seated => peer != 0 && My >= 0;
+        bool Line(double now)
+        {
+            if (Closed) return L.Up; bool dead = L.Lost || L.Up && hello && now - heard > (Playing ? 3.5 : 7); if (dead && lostAt < 0) { lostAt = now; againT = now + .2; } if (!dead && lostAt >= 0 && L.Up && peer != 0) lostAt = -1; if (dead && now >= againT) { againT = now + 4.5; Again(); L.Again(); } return L.Up;
+        }
 
         public override void Before(float dt)
         {
-            double now = Clock(); L.Pump(); if (!L.Up) return; if (!hello) { hello = true; helloT = now; Greet(); } else if (peer == 0 && now - helloT > 2) { helloT = now; Greet(); }
+            double now = Clock(); L.Pump(); while (L.In.TryDequeue(out var q)) { try { Read(q, now); } catch (Exception e) { Debug.Log("Room Wars: message: " + e.Message); } } if (!Line(now)) return; if (!hello) { hello = true; helloT = now; Greet(); } else if (peer == 0 && now - helloT > 2) { helloT = now; Greet(); }
             if (now >= pingT) { pingT = now + (synced && now - bestAt < 20 ? 1 : .2); w.Clear(); w.U8(P.Ping); w.U32((uint)(now * 1000)); Send(0, false); }
-            while (L.In.TryDequeue(out var q)) { try { Read(q, now); } catch (Exception e) { Debug.Log("Room Wars: message: " + e.Message); } } if (M == null) return; double h = HostNow;
+            if (M == null) return; double h = HostNow;
             foreach (var m in M.men) { if (m.id == My) continue; var s = last[m.id]; if (any[m.id] && trail[m.id].At(h, out var p, out var v, out float yaw, out float pitch)) { m.p = p; m.vel = m.alive ? v : Vector3.zero; m.yaw = yaw; m.pitch = pitch; } Limbs(m, dt); }
         }
         void Read(SdLink.Got q, double now)

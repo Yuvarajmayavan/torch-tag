@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><LangVersion>9.0</LangVersion><Nullable>disable</Nullable><ImplicitUsings>disable</ImplicitUsings><EnableDefaultItems>false</EnableDefaultItems><AllowUnsafeBlocks>true</AllowUnsafeBlocks><UseAppHost>false</UseAppHost><GenerateDependencyFile>false</GenerateDependencyFile><DefineConstants>WARDOOR_PHOTON;UNITY_ANDROID</DefineConstants><TreatWarningsAsErrors>false</TreatWarningsAsErrors><WarningLevel>0</WarningLevel><R>../../unity/Assets/Scripts/Runtime</R></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Cloud.cs;Shim2.cs;../tracktest/Shim.cs;$(R)/SdWorld.cs;$(R)/SdShell.cs;$(R)/SdMatch.cs;$(R)/SdBrain.cs;$(R)/SdTalk.cs;$(R)/SdWire.cs;$(R)/SdNet.cs;$(R)/Net.cs;$(R)/SdCloud.cs;$(R)/SdCloudKey.cs;../../unity/Assets/Photon/PhotonRealtime/Code/*.cs" />
+    <Reference Include="PhotonClient"><HintPath>../../unity/Assets/Photon/PhotonLibs/PhotonClient.dll</HintPath></Reference>
+  </ItemGroup>
+</Project>

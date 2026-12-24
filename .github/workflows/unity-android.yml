@@ -55,6 +55,11 @@ jobs:
           restore-keys: |
             Library-Android-
 
+      - name: Friends online (Photon's kit, opened with this project's secret)
+        env:
+          PHOTON_APP_ID: ${{ secrets.PHOTON_APP_ID }}
+        run: bash tools/photon/open.sh
+
       - name: Pack Gun Studio into the app
         run: |
           rm -rf /tmp/gs unity/Assets/StreamingAssets/gunstudio
@@ -136,7 +141,7 @@ jobs:
   phone:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -158,7 +163,7 @@ jobs:
           force-avd-creation: true
           emulator-options: -no-snapshot -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back emulated
           disable-animations: true
-          script: bash tools/phone/start.sh TorchTag.apk com.yuvaraj.torchtag 1200
+          script: bash tools/phone/start.sh TorchTag.apk com.yuvaraj.torchtag 2000
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -172,7 +177,7 @@ jobs:
   arm:
     needs: build
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 40
+    timeout-minutes: 60
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
@@ -182,7 +187,7 @@ jobs:
       - name: Android in a container
         run: bash tools/phone/arm.sh
       - name: The app in it
-        run: bash tools/phone/start.sh TorchTag.apk com.yuvaraj.torchtag 900
+        run: bash tools/phone/start.sh TorchTag.apk com.yuvaraj.torchtag 1600
       - uses: actions/upload-artifact@v4
         if: always()
         with:

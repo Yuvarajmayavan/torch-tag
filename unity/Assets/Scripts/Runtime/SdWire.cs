@@ -32,7 +32,8 @@ namespace TorchTag
         public bool Hosting; public volatile bool Up, Lost; public volatile string Error; public string Code = "";
         public virtual float Every => .033f;      // seconds between two messages about where everybody is
         public abstract void Send(int to, byte[] b, int len, bool sure);        // host: to whom (-1 all). Others: always the host
-        public virtual void Pump() { } public virtual void Close(int who) { } public virtual void Again() { } public virtual bool Open { get; set; } = true; public abstract void Dispose();
+        public virtual void Pump() { } public virtual void Close(int who) { } public virtual void Again() { } public virtual bool Open { get; set; } = true; public virtual bool Refused => false;       // Refused: somebody has said no, trying again would not help
+        public abstract void Dispose();
     }
 
     public static class SdProto
