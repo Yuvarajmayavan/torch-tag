@@ -212,7 +212,12 @@ jobs:
           name: WARDOOR 0.9.${{ github.run_number }}
           target_commitish: ${{ github.sha }}
           body: |
-            Android test build of WARDOOR (Unity + ARCore), ${{ needs.build.outputs.size }} MB.
+            WARDOOR for Android, 0.9.${{ github.run_number }}.
+
+            New: SEVEN DOORS, 4 against 4 in one Chennai street. Shoot an enemy, take his key, run to the door. The first team with 4 doors wins.
+            Play alone, with friends on one hotspot without internet, or online with a room number.
+            Also new: an opening film, buttons you can place where you want, and a smoother game.
+
             Install: download WARDOOR-0.9.${{ github.run_number }}.apk on the phone, open it, allow installs from this source.
           files: WARDOOR-0.9.${{ github.run_number }}.apk
           # a commit marked [test] is a build to try first: phones that look for updates do not see it
