@@ -13,6 +13,8 @@ namespace TorchTag
     public class SdCloud : SdLink, IConnectionCallbacks, IMatchmakingCallbacks, IInRoomCallbacks, IOnEventCallback
     {
         const byte Talk = 1, Lead = 2; public static string Region = "in"; public static ConnectionProtocol Way = ConnectionProtocol.Udp; public static bool OldPorts, Loud;       // for the check: other ways to the servers, and their words
+        // some office and college networks let nothing but web pages through. There the same messages travel the way a web page does (port 443): found out by trying, and remembered for a while
+        static double webUntil; bool met, other; readonly ConnectionProtocol wish = Way; public bool Web => c != null && c.RealtimePeer != null && c.RealtimePeer.TransportProtocol == ConnectionProtocol.WebSocketSecure; const int Patience = 10000;
         RealtimeClient c; string room; int host = -1; bool leaving, made; int tries; readonly int[] one = new int[1]; double upAt; public int Trip => c != null && c.RealtimePeer != null ? c.RealtimePeer.RoundTripTime : 0; public string State => c != null ? c.State.ToString() : "none"; public string Where => c != null ? c.CurrentRegion : "";
         // at most 500 messages a second may go through one room, so places are told 15 times a second instead of 30
         public override float Every => .066f;
@@ -23,12 +25,13 @@ namespace TorchTag
 
         void Connect()
         {
-            Lost = false; Up = false; host = -1; leaving = false; c = new RealtimeClient(Way); if (OldPorts) c.ProtocolPorts.SetOldDefaults(); if (Loud) { c.LogLevel = LogLevel.Info; c.RealtimePeer.LogLevel = LogLevel.Info; } c.AddCallbackTarget(this); var s = new AppSettings { AppIdRealtime = SdCloudKey.Id, AppVersion = "street" + SdProto.Version, UseNameServer = true, FixedRegion = Region, AuthMode = AuthModeOption.Auth, Protocol = Way, EnableProtocolFallback = Way == ConnectionProtocol.Udp }; if (!c.ConnectUsingSettings(s)) { Error = "NO INTERNET"; Lost = true; }
+            Lost = false; Up = false; host = -1; leaving = met = other = false; var way = wish == ConnectionProtocol.Udp && Now < webUntil ? ConnectionProtocol.WebSocketSecure : wish; c = new RealtimeClient(way); c.RealtimePeer.DisconnectTimeout = 6000; c.RealtimePeer.SocketImplementationConfig[ConnectionProtocol.WebSocketSecure] = typeof(SdWeb);
+            if (OldPorts) c.ProtocolPorts.SetOldDefaults(); if (Loud) { c.LogLevel = LogLevel.Info; c.RealtimePeer.LogLevel = LogLevel.Info; } c.AddCallbackTarget(this); var s = new AppSettings { AppIdRealtime = SdCloudKey.Id, AppVersion = "street" + SdProto.Version, UseNameServer = true, FixedRegion = Region, AuthMode = AuthModeOption.Auth, Protocol = way, EnableProtocolFallback = false }; if (!c.ConnectUsingSettings(s)) { Error = "NO INTERNET"; Lost = true; }
         }
         RoomOptions Options() => new RoomOptions { MaxPlayers = 8, IsVisible = false, IsOpen = true, PlayerTtl = 0, EmptyRoomTtl = 60000, PublishUserId = false };
         public void OnConnectedToMaster()
         {
-            if (leaving) return; var a = new EnterRoomArgs { RoomName = "sd" + room, RoomOptions = Options() }; if (Hosting) { if (made) c.OpJoinOrCreateRoom(a); else c.OpCreateRoom(a); } else c.OpJoinRoom(new EnterRoomArgs { RoomName = "sd" + room });
+            if (leaving) return; met = true; c.RealtimePeer.DisconnectTimeout = Patience; if (Web && wish == ConnectionProtocol.Udp) webUntil = Now + 1200; var a = new EnterRoomArgs { RoomName = "sd" + room, RoomOptions = Options() }; if (Hosting) { if (made) c.OpJoinOrCreateRoom(a); else c.OpCreateRoom(a); } else c.OpJoinRoom(new EnterRoomArgs { RoomName = "sd" + room });
         }
         public void OnCreateRoomFailed(short code, string message) { if (++tries < 6) { room = Number(); c.OpCreateRoom(new EnterRoomArgs { RoomName = "sd" + room, RoomOptions = Options() }); } else { Error = message; Lost = true; } }
         public void OnJoinRoomFailed(short code, string message) { Error = code == ErrorCode.GameDoesNotExist ? "THERE IS NO ROOM WITH THIS NUMBER" : code == ErrorCode.GameFull ? "THE ROOM IS FULL. EIGHT CAN PLAY." : "THE ROOM DID NOT OPEN (" + message + ")"; no = true; Lost = true; }
@@ -41,13 +44,17 @@ namespace TorchTag
         {
             if (e.Code == Lead) { if (!Hosting) { host = e.Sender; Up = true; Lost = false; } return; } if (e.Code != Talk || !Hosting && e.Sender != host) return; if (e.CustomData is byte[] b) In.Enqueue(new Got { from = Hosting ? e.Sender : 0, data = b, len = b.Length });
         }
-        public void OnDisconnected(DisconnectCause cause) { if (leaving) return; Up = false; Error = cause == DisconnectCause.MaxCcuReached ? "TOO MANY PLAYERS ARE ONLINE NOW (20 IN THE TEST PLAN)" : cause == DisconnectCause.InvalidAuthentication ? "THE SERVER DOES NOT KNOW THIS APP" : cause == DisconnectCause.ExceptionOnConnect || cause == DisconnectCause.DnsExceptionOnConnect ? "NO INTERNET" : cause.ToString(); if (cause == DisconnectCause.MaxCcuReached || cause == DisconnectCause.InvalidAuthentication) no = true; Lost = true; }
+        public void OnDisconnected(DisconnectCause cause)
+        {
+            if (leaving) return; bool no1 = cause == DisconnectCause.MaxCcuReached || cause == DisconnectCause.InvalidAuthentication; if (!met && !no1) { if (Web) webUntil = 0; else if (wish == ConnectionProtocol.Udp) { webUntil = Now + 30; other = true; return; } }       // no answer on the fast way: now the way of web pages
+            Up = false; Error = cause == DisconnectCause.MaxCcuReached ? "TOO MANY PLAYERS ARE ONLINE NOW (20 IN THE TEST PLAN)" : cause == DisconnectCause.InvalidAuthentication ? "THE SERVER DOES NOT KNOW THIS APP" : cause == DisconnectCause.ExceptionOnConnect || cause == DisconnectCause.DnsExceptionOnConnect ? "NO INTERNET" : cause.ToString(); no |= no1; Lost = true;
+        }
 
         /* ---------- every picture ---------- */
         static double Now => Net.NetClock.Now; double againAt;
         public override void Pump()
         {
-            if (c == null) return; c.Service(); if (Hosting && Lost && !Refused && !leaving && Now > againAt) { againAt = Now + 4; Fresh(); }       // the leading phone comes back into its own room by itself
+            if (c == null) return; c.Service(); if (other && !leaving) { Fresh(); return; } if (Hosting && Lost && !Refused && !leaving && Now > againAt) { againAt = Now + 4; Fresh(); }       // the leading phone comes back into its own room by itself
         }
         void Fresh() { var old = c; c = null; if (old != null) { old.RemoveCallbackTarget(this); if (old.IsConnected) old.Disconnect(); } Connect(); }
         public override void Again() { if (Hosting || leaving) return; while (In.TryDequeue(out _)) { } no = false; Fresh(); }

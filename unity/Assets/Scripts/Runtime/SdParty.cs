@@ -50,7 +50,7 @@ namespace TorchTag
         // every picture outside a match; in a match SevenDoors does it
         public static void Tick(float dt)
         {
-            if (N == null) return; N.Before(dt); N.After(dt); if (N.L.Refused) { Note = N.L.Error; Leave(); return; } if (!(N is SdGuestNet g)) { if (!Opening) return; joinT += Mathf.Min(.2f, Time.unscaledDeltaTime); if (joinT > 20) { Note = "NO ANSWER FROM THE SERVER. IS THE INTERNET ON?"; Leave(); } return; } if (g.Closed) { Note = g.Note; Leave(); return; } if (g.Seated) { joinT = 0; seated = true; return; } joinT += Mathf.Min(.2f, Time.unscaledDeltaTime); if (joinT > (seated ? 45 : Online ? 30 : 9) && !g.Playing) { Note = seated ? "THE CONNECTION TO THE ROOM IS GONE." : Online ? "NO ANSWER. IS THE INTERNET ON, AND IS YOUR FRIEND IN THE ROOM?" : "NOBODY ANSWERS. ARE BOTH PHONES IN THE SAME WI-FI OR HOTSPOT?"; Leave(); }
+            if (N == null) return; N.Before(dt); N.After(dt); if (N.L.Refused) { Note = N.L.Error; Leave(); return; } if (!(N is SdGuestNet g)) { if (!Opening) return; joinT += Mathf.Min(.2f, Time.unscaledDeltaTime); if (joinT > 30) { Note = "NO ANSWER FROM THE SERVER. IS THE INTERNET ON?"; Leave(); } return; } if (g.Closed) { Note = g.Note; Leave(); return; } if (g.Seated) { joinT = 0; seated = true; return; } joinT += Mathf.Min(.2f, Time.unscaledDeltaTime); if (joinT > (seated ? 45 : Online ? 40 : 9) && !g.Playing) { Note = seated ? "THE CONNECTION TO THE ROOM IS GONE." : Online ? "NO ANSWER. IS THE INTERNET ON, AND IS YOUR FRIEND IN THE ROOM?" : "NOBODY ANSWERS. ARE BOTH PHONES IN THE SAME WI-FI OR HOTSPOT?"; Leave(); }
         }
         public static void Do(Game g) { if (start) { start = room = false; g.StartDoors(); } else if (room) { room = false; g.ToRoom(); } }
     }

@@ -21,4 +21,9 @@ jobs:
       - name: Eight players online
         run: |
           cd tools/doors && dotnet build stub/UnityEngine.csproj -c Release -o /tmp/out 2>&1 | tail -3; dotnet build cloud.csproj -c Release -o /tmp/out 2>&1 | tail -4; W="$GITHUB_WORKSPACE/unity/Assets/Resources/Street/world.bytes"
-          timeout 200 dotnet /tmp/out/cloud.dll "$W" 45 && timeout 280 dotnet /tmp/out/cloud.dll "$W" 45 away
+          timeout 200 dotnet /tmp/out/cloud.dll "$W" 30 && timeout 200 dotnet /tmp/out/cloud.dll "$W" 30 web
+      - name: The same in networks that let only web pages through (no answers on the fast way; then not even a way out)
+        run: |
+          W="$GITHUB_WORKSPACE/unity/Assets/Resources/Street/world.bytes"; for p in 5055:5058 27000:27002; do sudo iptables -A INPUT -p udp --sport $p -j DROP; done
+          timeout 280 dotnet /tmp/out/cloud.dll "$W" 45 away; for p in 5055:5058 27000:27002; do sudo iptables -A OUTPUT -p udp --dport $p -j DROP; done
+          timeout 200 dotnet /tmp/out/cloud.dll "$W" 20

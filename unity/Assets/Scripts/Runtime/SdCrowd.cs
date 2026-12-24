@@ -13,9 +13,11 @@ namespace TorchTag
         // n friends come into the room of this app
         public static SdCrowd Come(Game g, int n) { var c = g.gameObject.AddComponent<SdCrowd>(); for (int i = 0; i < n; i++) c.Add(new SdGuestNet(SdLan.Join("127.0.0.1"), names[i], who[i], (ulong)(5000 + i))); return c; }
 #if WARDOOR_PHOTON
-        public static SdCrowd ComeOnline(Game g, string number, int n) { var c = g.gameObject.AddComponent<SdCrowd>(); for (int i = 0; i < n; i++) c.Add(new SdGuestNet(SdCloud.Join(number), names[i], who[i], (ulong)(6000 + i))); return c; }
+        // (the last one comes the way web pages do, as in an office that lets nothing else through)
+        public static SdCrowd ComeOnline(Game g, string number, int n) { var c = g.gameObject.AddComponent<SdCrowd>(); var way = SdCloud.Way; for (int i = 0; i < n; i++) { SdCloud.Way = i == n - 1 ? Photon.Client.ConnectionProtocol.WebSocketSecure : way; c.Add(new SdGuestNet(SdCloud.Join(number), names[i], who[i], (ulong)(6000 + i))); } SdCloud.Way = way; return c; }
+        public int Webs { get { int n = 0; foreach (var p in all) if (p.N.L is SdCloud k && k.Web && k.Up) n++; return n; } }
 #else
-        public static SdCrowd ComeOnline(Game g, string number, int n) => null;
+        public static SdCrowd ComeOnline(Game g, string number, int n) => null; public int Webs => 0;
 #endif
         // somebody else leads, on a second door of this computer; n - 1 others are there, too
         public static SdCrowd Lead(Game g, int n) { var c = g.gameObject.AddComponent<SdCrowd>(); var l = SdLan.Lead(names[0], Port); var h = new SdHostNet(l, names[0], who[0]); l.Call = () => h.People + "|" + (h.Playing ? 1 : 0) + "|" + h.Level; h.Rules.Add(SdRule.Dead); h.Rules.Add(SdRule.Shh); c.Add(h); for (int i = 1; i < n; i++) c.Add(new SdGuestNet(SdLan.Join("127.0.0.1", Port), names[i], who[i], (ulong)(5000 + i))); return c; }
