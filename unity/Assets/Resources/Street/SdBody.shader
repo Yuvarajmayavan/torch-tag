@@ -45,11 +45,11 @@ Shader "RoomWars/SdBody"
             }
             half4 frag (v2f i, half side : VFACE) : SV_Target
             {
-                half4 a = UNITY_SAMPLE_TEX2D(_MainTex, i.u); if (_Cut > .01) clip(a.a - _Cut); if (_Fade < .99) clip(_Fade - frac(dot(floor(i.pos.xy), float2(.754877, .569840)))); half3 m = UNITY_SAMPLE_TEX2D(_SpecMap, i.u).rgb; half3 c = a.rgb * lerp(half3(1, 1, 1), _SkinTint.rgb, m.g); { half o1 = dot(a.rgb, half3(.3, .59, .11)); c = lerp(c, _Team.rgb * (.50 + .75 * o1) + max(0, o1 - .55) * .5, _Team.a * (1 - m.g)); } c *= c;
+                half4 a = UNITY_SAMPLE_TEX2D(_MainTex, i.u); if (_Cut > .01) clip(a.a - _Cut); if (_Fade < .99) clip(_Fade - frac(dot(floor(i.pos.xy), float2(.754877, .569840)))); half3 m = UNITY_SAMPLE_TEX2D(_SpecMap, i.u).rgb; half3 c = a.rgb * lerp(half3(1, 1, 1), _SkinTint.rgb, m.g); { half o1 = dot(a.rgb, half3(.3, .59, .11)); half kc = _Team.a * (1 - m.g) * (.42 + .58 * smoothstep(.05, .17, o1)); c = lerp(c, _Team.rgb * (.20 + 1.45 * o1) + max(0, o1 - .5) * .45 + (c - o1) * .22, kc); } c *= c;
                 half3 x = UNITY_SAMPLE_TEX2D(_BumpMap, i.u).rgb * 2 - 1, n0 = normalize(i.n), n = normalize(i.t.xyz * x.x + cross(n0, i.t.xyz) * (i.t.w * x.y) + n0 * max(.25, x.z)); if (side < 0) n = -n;
                 half3 v = normalize(i.v), l = _Lamp.xyz; half d = dot(n, l), nv = saturate(dot(n, v)), fr = 1 - nv; fr *= fr; half3 wrap = lerp(half3(.1, .1, .1), half3(.42, .22, .16), m.g), key = saturate((d + wrap) / (1 + wrap));
                 half3 lit = i.amb * 1.3 + _SdLift.rgb * 1.6 + _LampC.rgb * key + SdGun(i.v, n); half g = saturate(_Gloss * .5 + m.r * .6), p = exp2(3 + 6 * g); half3 h = normalize(l + v); half s = exp2((dot(n, h) - 1) * p * 1.4) * (p * .05 + .2) * saturate(d * 3 + .2);
-                half3 o = c * lit + _LampC.rgb * (s * (.05 + m.r * .4)) + i.amb * (fr * fr * (.12 + m.r * .35)) + _Rim.rgb * (_Rim.a * fr * fr * saturate(n.y * .35 + .8)); o = lerp(o, o * .3, _Dark) + _Hurt.rgb * (_Hurt.a * (.2 + fr)) + _Team.rgb * _Team.rgb * (_Team.a * (1 - m.g) * .045); o = lerp(o, i.air.rgb, i.air.a * .8); return half4(SdFilm(o), 1);
+                half3 o = c * lit + _LampC.rgb * (s * (.05 + m.r * .4)) + i.amb * (fr * fr * (.12 + m.r * .35)) + _Rim.rgb * (_Rim.a * fr * fr * saturate(n.y * .35 + .8)); o = lerp(o, o * .3, _Dark) + _Hurt.rgb * (_Hurt.a * (.2 + fr)) + _Team.rgb * _Team.rgb * (_Team.a * (1 - m.g) * (.008 + .035 * dot(a.rgb, half3(.3, .59, .11)))); o = lerp(o, i.air.rgb, i.air.a * .8); return half4(SdFilm(o), 1);
             }
             ENDCG
         }
