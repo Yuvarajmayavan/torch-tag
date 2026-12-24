@@ -1,0 +1,50 @@
+name: Render the opening film (no APK)
+
+# The pictures of the opening are made in 3D on many machines at once. Runs on the opening-render branch only. The commit message says how:
+# [w=1920 s=32 step=1] width, samples, every how many pictures; [look] makes the finished pictures out of the raw ones, too
+on:
+  push:
+    branches: [opening-render]
+
+permissions:
+  contents: read
+
+jobs:
+  frames:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    env:
+      MSG: ${{ github.event.head_commit.message }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/opening
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Blender
+        run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq libxrender1 libxi6 libxkbcommon0 libsm6 libgl1 libegl1 libxxf86vm1 libxfixes3 > /dev/null
+          pip install -q bpy==5.3.1 --extra-index-url https://download.blender.org/pypi/ && pip install -q OpenEXR opencv-python-headless numpy; nproc
+      - name: Pictures
+        run: |
+          get() { echo "$MSG" | grep -o "$1=[0-9]*" | head -1 | cut -d= -f2; }; W=$(get w); S=$(get s); ST=$(get step); cd tools/opening
+          time python3 scene.py ../../raw $(( ${{ matrix.part }} * ST )) 9999 $(( 20 * ST )) $W $S 2>&1 | grep "frame\|Error\|rror:" | tail -40; ls ../../raw | wc -l
+          if echo "$MSG" | grep -q "\[look"; then python3 look.py ../../raw ../../done; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: raw-${{ matrix.part }}
+          path: raw
+          retention-days: 3
+          compression-level: 0
+      - uses: actions/upload-artifact@v4
+        if: contains(github.event.head_commit.message, '[look')
+        with:
+          name: done-${{ matrix.part }}
+          path: done
+          retention-days: 3
+          compression-level: 0
