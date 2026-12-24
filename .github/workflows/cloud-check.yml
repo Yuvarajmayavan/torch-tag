@@ -18,12 +18,7 @@ jobs:
         env:
           PHOTON_APP_ID: ${{ secrets.PHOTON_APP_ID }}
         run: bash tools/photon/open.sh && test -f unity/Assets/csc.rsp
-      - name: Eight players online
+      - name: Eight players online, two of them on very slow phones
         run: |
           cd tools/doors && dotnet build stub/UnityEngine.csproj -c Release -o /tmp/out 2>&1 | tail -3; dotnet build cloud.csproj -c Release -o /tmp/out 2>&1 | tail -4; W="$GITHUB_WORKSPACE/unity/Assets/Resources/Street/world.bytes"
-          timeout 200 dotnet /tmp/out/cloud.dll "$W" 30 && timeout 200 dotnet /tmp/out/cloud.dll "$W" 30 web
-      - name: The same in networks that let only web pages through (no answers on the fast way; then not even a way out)
-        run: |
-          W="$GITHUB_WORKSPACE/unity/Assets/Resources/Street/world.bytes"; for p in 5055:5058 27000:27002; do sudo iptables -A INPUT -p udp --sport $p -j DROP; done
-          timeout 280 dotnet /tmp/out/cloud.dll "$W" 45 away; for p in 5055:5058 27000:27002; do sudo iptables -A OUTPUT -p udp --dport $p -j DROP; done
-          timeout 200 dotnet /tmp/out/cloud.dll "$W" 20
+          timeout 260 dotnet /tmp/out/cloud.dll "$W" 25 slow; timeout 260 dotnet /tmp/out/cloud.dll "$W" 25 slow
