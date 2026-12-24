@@ -20,6 +20,22 @@ namespace TorchTag
 #endif
         public static string Info = "";        // what the multiplayer screen can show when something is wrong
 
+        // the phone's own page for the hotspot, or for the Wi-Fi: one tap instead of a search
+        public static void OpenSettings(bool hotspot)
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            try
+            {
+                using (var act = Activity())
+                {
+                    if (hotspot) try { using (var it = new AndroidJavaObject("android.content.Intent")) { it.Call<AndroidJavaObject>("setClassName", "com.android.settings", "com.android.settings.TetherSettings").Dispose(); act.Call("startActivity", it); return; } } catch (Exception e) { Debug.Log("Room Wars: hotspot page: " + e.Message); }
+                    using (var it = new AndroidJavaObject("android.content.Intent", hotspot ? "android.settings.WIRELESS_SETTINGS" : "android.settings.WIFI_SETTINGS")) act.Call("startActivity", it);
+                }
+            }
+            catch (Exception e) { Debug.Log("Room Wars: network page: " + e.Message); }
+#endif
+        }
+
         public static void Acquire()
         {
 #if UNITY_ANDROID && !UNITY_EDITOR
