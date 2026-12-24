@@ -36,7 +36,7 @@ Shader "RoomWars/SdStreet"
                 #else
                 half3 shine = 0;
                 #endif
-                l += _SdRocket.rgb * (d.a * saturate(n.y * .5 + .6)) + SdGun(i.v.xyz, n) + _Own.rgb + i.c.a * 3; half3 c = a * l + shine; c = lerp(c, lerp(_SdHazeA.rgb, _SdHazeB.rgb, i.air.x), i.air.y); return half4(SdFilm(c), 1);
+                l += _SdRocket.rgb * (d.a * saturate(n.y * .5 + .6)) + SdGun(i.v.xyz, n) + _Own.rgb + i.c.a * 3; l += _SdLift.rgb; half3 c = a * l + shine; c = lerp(c, lerp(_SdHazeA.rgb, _SdHazeB.rgb, i.air.x), i.air.y); return half4(SdFilm(c), 1);
             }
             ENDCG
         }

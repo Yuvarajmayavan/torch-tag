@@ -5,6 +5,7 @@ half4 _SdRocket;                     // a rocket high over the street lights eve
 half4 _SdFlash, _SdFlashC;            // the flash of a gun: from the eye to it, and 1 / reach squared; colour
 half4 _SdHazeA, _SdHazeB;            // the air: its colour, and towards the sunset (a: how thick at most)
 float4 _SdHazeK;                     // sunset direction (xz), 1 / distance
+half4 _SdLift;                       // a little light everywhere: nothing is black
 half _SdLook;                        // how open the eye is
 half3 SdFilm(half3 x) { x *= _SdLook; x = (x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14); return sqrt(saturate(x)); }
 half4 SdAir(float3 w)                // colour and amount of the air between the eye and w

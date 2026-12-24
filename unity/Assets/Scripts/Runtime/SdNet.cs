@@ -133,7 +133,7 @@ namespace TorchTag
         {
             w.Clear(); w.U8(P.Snap); w.U32((uint)(Clock() * 1000)); w.U8((int)M.phase | (M.rule != SdRule.None ? 4 : 0) | (M.asked[0] ? 8 : 0) | (M.asked[1] ? 16 : 0)); w.U16((int)(M.clock * 20)); w.Unit(Mathf.Clamp(M.wait, 0, 10), 0, 10, 255); w.U8(M.at + 1); int won = 0; for (int i = 0; i < 7; i++) won |= (M.won[i] + 1) << i * 2; w.U16(won); w.U8(M.locks[0] | M.locks[1] << 4); w.U8(M.score[0] | M.score[1] << 4); w.U8((int)M.rule); w.Unit(M.ruleT, 0, 64, 255); int or = 0; for (int i = 0; i < 7; i++) or |= M.order[i] << i * 3; w.U32((uint)or); for (int i = 0; i < 3; i++) w.Unit(Mathf.Max(0, M.tea[i]), 0, 30, 255);
             for (int i = 0; i < 8; i++) { var m = M.men[i]; P.Put(w, m, GunNo(m.gun)); } row = (row + 1) % 8; { var m = M.men[row]; w.U8(row); w.U8(m.kills); w.U8(m.deaths); w.U8(m.carried); w.U8(m.opened); }
-            int nk = Math.Min(24, M.keys.Count); w.U8(nk); for (int i = 0; i < nk; i++) { var x = M.keys[i]; w.U16(x.id); w.At(x.p); w.U8((x.gold ? 1 : 0) | (x.fake ? 2 : 0) | (x.by & 7) << 2); w.Unit(Mathf.Clamp(x.t, 0, 40), 0, 40, 255); }
+            int nk = Math.Min(24, M.keys.Count); w.U8(nk); for (int i = 0; i < nk; i++) { var x = M.keys[i]; w.U16(x.id); w.At(x.p); w.U8((x.gold ? 1 : 0) | (x.fake ? 2 : 0) | (x.by & 7) << 2 | ((x.ownT > 0 && x.own >= 0 ? x.own : x.by) & 7) << 5); w.Unit(Mathf.Clamp(x.t, 0, 40), 0, 40, 255); }
             int ns = Math.Min(12, show.Count); w.U8(ns); for (int i = show.Count - ns; i < show.Count; i++) P.Put(w, show[i]); show.Clear();
         }
         // your own deeds: here is where the match is
@@ -198,7 +198,7 @@ namespace TorchTag
                 if (mine) { if (s.life != (m.life & 255)) { m.life = s.life; m.p = s.p; m.yaw = s.yaw; m.vel = Vector3.zero; m.vy = 0; Moved?.Invoke(); } m.alive = s.alive; continue; }
                 if (s.life != (m.life & 255)) { m.life = s.life; trail[i].Clear(); } m.alive = s.alive; Pose(m, s); any[i] = true; trail[i].Add(t, hn, s.p, s.vel, s.yaw, s.pitch, L.Every);
             }
-            { var m = M.men[r.U8() & 7]; m.kills = r.U8(); m.deaths = r.U8(); m.carried = r.U8(); m.opened = r.U8(); } int nk = r.U8(); for (int i = 0; i < nk; i++) { var x = i < M.keys.Count ? M.keys[i] : null; if (x == null) M.keys.Add(x = new SdKey()); x.id = r.U16(); x.p = r.At(); int kf = r.U8(); x.gold = (kf & 1) != 0; x.fake = (kf & 2) != 0; x.by = kf >> 2 & 7; x.t = r.Unit(0, 40, 255); if (x.gold) x.t = 1e9f; } if (M.keys.Count > nk) M.keys.RemoveRange(nk, M.keys.Count - nk);
+            { var m = M.men[r.U8() & 7]; m.kills = r.U8(); m.deaths = r.U8(); m.carried = r.U8(); m.opened = r.U8(); } int nk = r.U8(); for (int i = 0; i < nk; i++) { var x = i < M.keys.Count ? M.keys[i] : null; if (x == null) M.keys.Add(x = new SdKey()); x.id = r.U16(); x.p = r.At(); int kf = r.U8(); x.gold = (kf & 1) != 0; x.fake = (kf & 2) != 0; x.by = kf >> 2 & 7; { int ow = kf >> 5; bool has = ow != x.by; x.own = has ? ow : -1; x.ownT = has ? 1 : 0; } x.t = r.Unit(0, 40, 255); if (x.gold) x.t = 1e9f; } if (M.keys.Count > nk) M.keys.RemoveRange(nk, M.keys.Count - nk);
             int ns = r.U8(); for (int i = 0; i < ns && !r.Bad; i++) { var e = P.Event(r); if (!r.Bad && e.a != My && e.a >= 0 && e.a < 8) M.ev.Add(e); }
         }
         public Action Moved;       // the host has put me somewhere else

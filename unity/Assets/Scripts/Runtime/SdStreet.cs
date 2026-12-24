@@ -84,9 +84,12 @@ namespace TorchTag
         Transform Put(string n, Mesh m, Material mat, int layer, Transform on = null) { var go = new GameObject(n); go.transform.SetParent(on ? on : transform, false); go.layer = layer; go.AddComponent<MeshFilter>().sharedMesh = m; var r = go.AddComponent<MeshRenderer>(); r.sharedMaterial = mat; r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false; r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off; return go.transform; }
 
         /* ---------- air, sky ---------- */
-        public static float Look = 2.0f; static void Air()
+        // how bright the street is: the player's own choice on top (settings, pause)
+        public static float Look => 3.1f * Mathf.Lerp(.55f, 1.6f, Settings.Bright); static readonly int Lift_ = Shader.PropertyToID("_SdLift");
+        public static void Bright() { Shader.SetGlobalFloat(Look_, Look); float k = .045f * Mathf.Lerp(.3f, 1.8f, Settings.Bright); Shader.SetGlobalVector(Lift_, new Vector4(k * .95f, k * .97f, k * 1.12f, 0)); }
+        static void Air()
         {
-            float a = Sunset * Mathf.Deg2Rad; Shader.SetGlobalVector("_SdHazeA", new Vector4(.040f, .038f, .092f, .34f)); Shader.SetGlobalVector("_SdHazeB", new Vector4(.30f, .11f, .08f, 1)); Shader.SetGlobalVector("_SdHazeK", new Vector4(Mathf.Sin(a), Mathf.Cos(a), 1 / 34f, 0)); Shader.SetGlobalFloat(Look_, Look); Shader.SetGlobalVector(Rocket_, Vector4.zero); Shader.SetGlobalVector(Flash_, new Vector4(0, -99, 0, .05f)); Shader.SetGlobalVector(FlashC_, Vector4.zero); Shader.SetGlobalVector(Kolam_, Vector4.zero);
+            float a = Sunset * Mathf.Deg2Rad; Shader.SetGlobalVector("_SdHazeA", new Vector4(.040f, .038f, .092f, .34f)); Shader.SetGlobalVector("_SdHazeB", new Vector4(.30f, .11f, .08f, 1)); Shader.SetGlobalVector("_SdHazeK", new Vector4(Mathf.Sin(a), Mathf.Cos(a), 1 / 34f, 0)); Bright(); Shader.SetGlobalVector(Rocket_, Vector4.zero); Shader.SetGlobalVector(Flash_, new Vector4(0, -99, 0, .05f)); Shader.SetGlobalVector(FlashC_, Vector4.zero); Shader.SetGlobalVector(Kolam_, Vector4.zero);
         }
         void Dome()
         {

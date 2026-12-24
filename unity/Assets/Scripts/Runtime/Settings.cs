@@ -12,6 +12,7 @@ namespace TorchTag
         public static float SoundVol { get => PlayerPrefs.GetFloat("rw-svol", 1); set { PlayerPrefs.SetFloat("rw-svol", value); Apply(); } }
         public static float MusicVol { get => PlayerPrefs.GetFloat("rw-mvol", .55f); set { PlayerPrefs.SetFloat("rw-mvol", value); Apply(); } }
         public static float VoiceVol { get => PlayerPrefs.GetFloat("rw-vvol", 1); set { PlayerPrefs.SetFloat("rw-vvol", value); Apply(); } }
+        public static float Bright { get => PlayerPrefs.GetFloat("rw-bright", .43f); set { PlayerPrefs.SetFloat("rw-bright", value); SdStreet.Bright(); } }        // SEVEN DOORS: 0 dark .. 1 very bright
         public static bool Vibration { get => PlayerPrefs.GetInt("rw-vib", 1) == 1; set { PlayerPrefs.SetInt("rw-vib", value ? 1 : 0); Apply(); } }
         public static bool AimAssist { get => PlayerPrefs.GetInt("rw-assist", 1) == 1; set => PlayerPrefs.SetInt("rw-assist", value ? 1 : 0); }
         public static bool CameraLock { get => PlayerPrefs.GetInt("rw-lock", 1) == 1; set => PlayerPrefs.SetInt("rw-lock", value ? 1 : 0); }   // multiplayer: find people in the camera picture

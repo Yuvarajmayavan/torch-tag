@@ -20,7 +20,7 @@ Shader "RoomWars/SdGun"
             half4 frag (v2f i) : SV_Target
             {
                 half3 n = normalize(i.n), v = normalize(i.v), l = _Lamp.xyz, h = normalize(l + v); half d = saturate(dot(n, l)), f = 1 - saturate(dot(n, v)); f *= f; half s = exp2((dot(n, h) - 1) * (12 + 60 * i.c.a)) * (.3 + i.c.a);
-                half3 o = i.c.rgb * (i.amb + _LampC.rgb * d + SdGun(i.v, n)) + (_LampC.rgb + i.amb) * (s * .35 + f * f * .22); return half4(SdFilm(lerp(o, i.air.rgb, i.air.a * .8)), 1);
+                half3 o = i.c.rgb * (i.amb + _SdLift.rgb * 1.5 + _LampC.rgb * d + SdGun(i.v, n)) + (_LampC.rgb + i.amb) * (s * .35 + f * f * .22); return half4(SdFilm(lerp(o, i.air.rgb, i.air.a * .8)), 1);
             }
             ENDCG
         }

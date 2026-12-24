@@ -26,7 +26,7 @@ namespace TorchTag
         // the longest pictures and what had just happened (something new on the screen is the usual reason)
         static readonly float[] top = new float[6]; static readonly string[] topWhy = new string[6]; static readonly string[] did = new string[4]; static readonly float[] didAt = new float[4]; static int didN;
         public static void Note(string what) { didN = (didN + 1) % did.Length; did[didN] = what; didAt[didN] = Time.unscaledTime; }
-        static void Long(float dt) { int w = 0; for (int i = 1; i < top.Length; i++) if (top[i] < top[w]) w = i; if (dt <= top[w]) return; string why = Mathf.RoundToInt(time) + " s"; for (int i = 0; i < did.Length; i++) { int k = (didN - i + did.Length) % did.Length; if (did[k] != null && Time.unscaledTime - didAt[k] < .35f + dt) why += ", " + did[k]; } top[w] = dt; topWhy[w] = why + PhoneWork.Late; }
+        static int cleaned; static void Long(float dt) { int gc = System.GC.CollectionCount(0); bool clean = gc != cleaned; cleaned = gc; int w = 0; for (int i = 1; i < top.Length; i++) if (top[i] < top[w]) w = i; if (dt <= top[w]) return; string why = Mathf.RoundToInt(time) + " s" + (clean ? ", memory cleaned" : ""); for (int i = 0; i < did.Length; i++) { int k = (didN - i + did.Length) % did.Length; if (did[k] != null && Time.unscaledTime - didAt[k] < .35f + dt) why += ", " + did[k]; } top[w] = dt; topWhy[w] = why + PhoneWork.Late; }
         public static void Fired() { fired++; }
         public static void Robot(float d, bool ok) { if (ok) { hit[Bin(d)]++; shotNear = Mathf.Min(shotNear, d); } else covered[Bin(d)]++; }
         // the phone lost the room for a while; a wall was not believed; a shot at the room left its mark (guess: nothing was measured there)

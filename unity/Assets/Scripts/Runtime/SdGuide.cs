@@ -55,8 +55,8 @@ namespace TorchTag
             }
             if (me.keys > 0) { Set(SdDo.Door, "RUN TO THE DOOR", dr.Front, true); return; }
             // the nearest key that no friend is about to take (a false key looks like any other)
-            SdKey b = null; float bd = 24; foreach (var k in M.keys) { if (k.fake && M.men[k.by].team == me.team) continue; float d = (k.p - me.p).magnitude + Mathf.Abs(k.p.y - me.p.y) * 3; if (d > 7) { bool friend = false; foreach (var m in M.men) if (m != me && m.team == me.team && m.Up && (m.p - k.p).magnitude + 2 < d) friend = true; if (friend) continue; } if (k.id == key) d -= 4; if (d < bd) { bd = d; b = k; } }
-            if (b != null) { key = b.id; Set(SdDo.Key, "TAKE THE KEY", b.p, true); return; } key = -1; seen = D.OnEnemy ? 2.5f : seen; Set(SdDo.Shoot, "SHOOT AN ENEMY  \u00b7  HE DROPS A KEY", dr.Front, seen <= 0 && (dr.Front - me.p).magnitude > 9);
+            SdKey b = null; float bd = 24; foreach (var k in M.keys) { if (k.fake && M.men[k.by].team == me.team) continue; float d = (k.p - me.p).magnitude + Mathf.Abs(k.p.y - me.p.y) * 3; if (d > 7) { bool friend = false; if (!k.Mine(me.id)) foreach (var m in M.men) if (m != me && m.team == me.team && m.Up && (m.p - k.p).magnitude + 2 < d) friend = true; if (friend) continue; } if (k.id == key) d -= 4; if (k.Mine(me.id)) d -= 14; if (d < bd) { bd = d; b = k; } }
+            if (b != null) { key = b.id; Set(SdDo.Key, b.Mine(me.id) ? "TAKE YOUR KEY" : "TAKE THE KEY", b.p, true); return; } key = -1; seen = D.OnEnemy ? 2.5f : seen; Set(SdDo.Shoot, "SHOOT AN ENEMY  \u00b7  HE DROPS A KEY", dr.Front, seen <= 0 && (dr.Front - me.p).magnitude > 9);
         }
 
         public void Tick(float dt, bool on)

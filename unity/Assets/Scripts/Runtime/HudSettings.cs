@@ -41,11 +41,12 @@ namespace TorchTag
 
             Label(settings.transform, "Something not right? Play one fight, then send its numbers (no pictures, no names).", 20, Dim, new Vector2(0, 0), new Vector2(230, 216), new Vector2(360, 100), TextAnchor.LowerCenter, true); Btn(settings.transform, "SEND TEST REPORT", new Vector2(0, 0), new Vector2(230, 116), new Vector2(360, 84), () => Report.Send(g)).fontSize = 24; Btn(settings.transform, "SPEED TEST  40 s", new Vector2(0, 0), new Vector2(230, 316), new Vector2(360, 72), () => { if (play.activeSelf) return; ShowSettings(false); SpeedTest.Run(g); }).fontSize = 22;
             var gp = setPages[0].transform;
-            rowGap = 126; Row(gp, 0, "QUALITY", "SMOOTH keeps 60 fps on most phones. ULTRA looks best.", new[] { "SMOOTH", "BALANCED", "ULTRA" }, () => Settings.Quality, v => Settings.Quality = v);
+            rowGap = 112; Row(gp, 0, "QUALITY", "SMOOTH keeps 60 fps on most phones. ULTRA looks best.", new[] { "SMOOTH", "BALANCED", "ULTRA" }, () => Settings.Quality, v => Settings.Quality = v);
             Row(gp, 1, "FRAME RATE", "60 is smoother, 30 saves battery.", new[] { "30 FPS", "60 FPS" }, () => Settings.Fps >= 60 ? 1 : 0, v => Settings.Fps = v == 1 ? 60 : 30);
             Row(gp, 2, "SMOOTH VIEW", "The room keeps moving between two camera pictures. OFF if the picture looks strange.", new[] { "OFF", "ON" }, () => Settings.Steady ? 1 : 0, v => { Settings.Steady = v == 1; SteadyView.Switched(); });
             Row(gp, 3, "REAL WORLD", "Sofas, doors and walls hide robots and stop shots.", new[] { "OFF", "ON" }, () => g.floor.RealWorld ? 1 : 0, v => g.floor.SetRealWorld(v == 1));
             Row(gp, 4, "SHADOWS", "Robots cast shadows on your floor.", new[] { "OFF", "ON" }, () => g.floor.Shadows ? 1 : 0, v => g.floor.SetShadows(v == 1));
+            Row(gp, 6, "BRIGHTNESS", "SEVEN DOORS: how light the street is.", new[] { "DARK", "LOW", "NORMAL", "HIGH", "BRIGHT" }, () => Mathf.Clamp(Mathf.RoundToInt((Settings.Bright - .43f) / .22f) + 2, 0, 4), v => Settings.Bright = Mathf.Clamp01(.43f + (v - 2) * .22f));
             Row(gp, 5, "SHOW FPS", "A frame counter beside the pause button.", new[] { "OFF", "ON" }, () => Settings.ShowFps ? 1 : 0, v => { Settings.ShowFps = v == 1; });
 
             rowGap = 150; var ap = setPages[1].transform;

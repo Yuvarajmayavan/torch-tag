@@ -28,11 +28,11 @@ namespace TorchTag
         public Vector3 Chest => p + new Vector3(0, lying ? .22f : Mathf.Lerp(.82f, 1.25f, stand), 0);
         public Vector3 Look => SdMatch.Dir(yaw, pitch);
     }
-    public class SdKey { public int id; public Vector3 p; public float t, born; public bool gold, fake; public int by = -1; }
+    public class SdKey { public int id; public Vector3 p; public float t, born; public bool gold, fake; public int by = -1, own = -1; public float ownT; public bool Mine(int id) => own == id && ownT > 0; }
 
     public class SdMatch
     {
-        public const float Hp = 130, BackIn = 5, RuleTime = 60, KeyLife = 40; public const int DoorN = 7, Win = 4; public static int Locks = 5;
+        public const float Hp = 130, BackIn = 5, OwnTime = 5, RuleTime = 60, KeyLife = 40; public const int DoorN = 7, Win = 4; public static int Locks = 5;
         public static float Run = 4.4f, Sprint = 6.2f, Crouch = 2.2f, Slow = 2.7f, Jump = 5.6f;
         public readonly SdWorld W; public readonly SdMan[] men = new SdMan[8]; public readonly List<SdKey> keys = new List<SdKey>(); public readonly List<SdEvent> ev = new List<SdEvent>(); public readonly System.Random R;
         public SdPhase phase = SdPhase.Ready; public float clock, wait = 3, over; public readonly int[] score = new int[2], locks = new int[2]; public readonly int[] order = new int[DoorN], won = { -1, -1, -1, -1, -1, -1, -1 }; public int at = -1; float shineIn;
@@ -116,8 +116,10 @@ namespace TorchTag
         {
             if (!m.alive || m.safe > 0 || phase != SdPhase.Play) return false; if (Mirror) { if (by.me) Net.Hurt(m, dmg, z, at); return false; } dmg *= ZoneK(z); m.hp -= dmg; m.hurtT = 0; m.owed[by.id] += dmg; Say(SdEv.Hurt, m.id, by.id, (int)z, dmg, at, by.p); if (m.brain != null) m.brain.Felt(by); if (m.lying && m.hp > 0) Rise(m); if (m.hp > 0) return false;
             m.hp = 0; m.alive = false; m.back = School ? 1e9f : BackIn; m.deaths++; by.kills++; by.best = Mathf.Max(by.best, ++by.row); m.row = 0; foreach (var o in men) if (o != by && o.team == by.team && m.owed[o.id] > 25) o.assists++; Say(SdEv.Kill, m.id, by.id, (int)z, (at - by.Eye).magnitude, m.p, by.p, by.gun?.id); int n = 1 + m.keys; bool gold = m.gold; m.keys = 0; m.gold = false; m.lying = false; m.sprint = m.ads = false; if (Last) n = 0;          // at the seventh door only the golden key counts
-            for (int i = 0; i < n && keys.Count < 24; i++) Drop(m, i, n, false, false); if (gold) Drop(m, 0, 1, true, false); Array.Clear(m.owed, 0, 8); if (Fell != null) Fell(m, by); return true;
+            for (int i = 0; i < n && keys.Count < 24; i++) { Drop(m, i, n, false, false); if (by.Person) { var mk = keys[keys.Count - 1]; mk.own = by.id; mk.ownT = OwnTime; } } if (gold) Drop(m, 0, 1, true, false); Array.Clear(m.owed, 0, 8); if (Fell != null) Fell(m, by); return true;
         }
+        // the key of somebody you brought down is yours for five seconds: your own team leaves it (the others do not)
+        public bool Kept(SdKey k, SdMan m) => k.ownT > 0 && k.own >= 0 && k.own != m.id && men[k.own].team == m.team && men[k.own].alive;
         void Drop(SdMan m, int i, int n, bool gold, bool fake)
         {
             var p = m.p; if (n > 1 || fake) { float a = i * 6.283f / Mathf.Max(1, n) + m.yaw * Mathf.Deg2Rad; var q = p + new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a)) * (fake ? .85f : .6f); if (W.Free(q, .2f, 1) && W.Sees(p + Vector3.up * .5f, q + Vector3.up * .5f)) p = q; } p.y = W.Floor(p + new Vector3(0, .1f, 0), .4f, .1f, out _);
@@ -162,11 +164,12 @@ namespace TorchTag
                 if (m.hurtT > 4.5f && m.hp < Hp) m.hp = Mathf.Min(Hp, m.hp + dt * 28);
                 if (m.lying) { foreach (var o in men) if (o.team != m.team && o.Up && (o.p - m.p).sqrMagnitude < 36) { nearT -= dt; if (nearT <= 0) { nearT = .5f; Say(SdEv.Near, m.id, o.id, 0, (o.p - m.p).magnitude); } } continue; }
                 // keys on the ground
-                for (int i = keys.Count - 1; i >= 0; i--) { var k = keys[i]; var d = k.p - m.p; if (d.x * d.x + d.z * d.z > 1.0f || Mathf.Abs(d.y) > 1.2f) continue; if (k.fake) { if (men[k.by].team == m.team) continue; Say(SdEv.Dust, k.id, k.by, 1, 0, k.p); keys.RemoveAt(i); continue; } if (clock - k.born < .5f && !k.gold) continue; if (k.gold) m.gold = true; else m.keys++; Say(SdEv.Take, k.id, m.id, k.gold ? 1 : 0, 0, k.p); keys.RemoveAt(i); }
+                for (int i = keys.Count - 1; i >= 0; i--) { var k = keys[i]; var d = k.p - m.p; if (d.x * d.x + d.z * d.z > 1.0f || Mathf.Abs(d.y) > 1.2f) continue; if (k.fake) { if (men[k.by].team == m.team) continue; Say(SdEv.Dust, k.id, k.by, 1, 0, k.p); keys.RemoveAt(i); continue; } if (clock - k.born < .5f && !k.gold || Kept(k, m)) continue; if (k.gold) m.gold = true; else m.keys++; Say(SdEv.Take, k.id, m.id, k.gold ? 1 : 0, 0, k.p); keys.RemoveAt(i); }
                 // the shining door takes keys one by one
                 var dr = Door; if (dr != null && shineIn <= 0 && (Last ? m.gold : m.keys > 0)) { var d = m.p - dr.p; float outw = Vector3.Dot(d, dr.o), side = Mathf.Sqrt(Mathf.Max(0, d.x * d.x + d.z * d.z - outw * outw)); if (outw > -.2f && outw < 1.75f && side < 1.15f && Mathf.Abs(d.y) < 1) { m.putT += dt; if (m.putT > (Last ? 2.2f : .42f)) { m.putT = 0; PutKey(m, dr); if (phase == SdPhase.Over) return; } } else m.putT = 0; } else m.putT = 0;
                 for (int i = 0; i < 3; i++) if (tea[i] <= 0 && (m.p - TeaAt[i]).sqrMagnitude < 1.1f && (m.hp < Hp - 5 || m.Person)) { tea[i] = 24; m.hp = Hp; m.hurtT = 99; m.boost = 12; Say(SdEv.Tea, m.id, i, 0, 0, TeaAt[i]); }
             }
+            foreach (var k in keys) if (k.ownT > 0) k.ownT -= dt;
             for (int i = keys.Count - 1; i >= 0; i--) if (!keys[i].gold && !keys[i].fake && (keys[i].t -= dt) <= 0) { Say(SdEv.Dust, keys[i].id, -1, 2, 0, keys[i].p); keys.RemoveAt(i); }
             if (rule != SdRule.None) { ruleT -= dt; if (rule == SdRule.Shh) foreach (var m in men) if (!m.Person && m.alive && F() < dt * .035f) Loud(m, .8f); if (rule == SdRule.Ask && !asked[1] && AllBots(1) && ruleT < askAt) Ask(1, R.Next(4)); if (rule == SdRule.Ask && !asked[0] && AllBots(0) && ruleT < askAt - 4) Ask(0, R.Next(4)); if (ruleT <= 0) EndRule(); }
             paths = 1; foreach (var m in men) { if (m.shown > 0 && m.Up) Know(1 - m.team, m); if (m.brain != null && !m.off && !m.Person && !(School && m.team == 1)) m.brain.Tick(dt); }
