@@ -14,7 +14,7 @@ namespace TorchTag
         static AndroidJavaObject Activity() { using (var up = new AndroidJavaClass("com.unity3d.player.UnityPlayer")) return up.GetStatic<AndroidJavaObject>("currentActivity"); }
         public static bool Begin()
         {
-            try { j = new AndroidJavaClass("com.yuvaraj.roomwars.Opening"); float v = Sfx.I && Sfx.I.musicOn ? Mathf.Clamp01(.45f + Settings.MusicVol) : 0; using (var a = Activity()) j.CallStatic("play", a, Film, Small, PlayerPrefs.GetInt("rw-film-slow", 0) >= 2, Mathf.RoundToInt(Hold * 1000), Mathf.RoundToInt(White * 1000), Settings.MusicVol < .02f ? 0f : v); on = true; }
+            try { j = new AndroidJavaClass("com.yuvaraj.roomwars.Opening"); float v = Sfx.I && Sfx.I.musicOn ? Mathf.Clamp01(.25f + .8f * Settings.MusicVol) : 0; using (var a = Activity()) j.CallStatic("play", a, Film, Small, PlayerPrefs.GetInt("rw-film-slow", 0) >= 2, Mathf.RoundToInt(Hold * 1000), Mathf.RoundToInt(White * 1000), Settings.MusicVol < .02f ? 0f : v); on = true; }
             catch (Exception e) { Debug.Log("Room Wars: opening: " + e.Message); on = false; } return on;
         }
         // 1 plays, 2 waits at the name, 3 flies through the door, 4 only light, 5 over or not possible
