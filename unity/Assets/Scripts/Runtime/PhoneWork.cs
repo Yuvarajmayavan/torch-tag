@@ -51,6 +51,7 @@ namespace TorchTag
             if (I.saver) { I.hints++; I.hintAt = Time.unscaledTime; }
         }
         // while the floor is looked for, the first two games. Null: nothing to say
+        public static bool Saver { get { if (!I) return false; I.saver = Saving(); return I.saver; } }
         public static string Hint => I && I.saver && I.hints < 3 && Time.unscaledTime - I.hintAt < 5 ? "BATTERY SAVER IS ON  \u00b7  SWITCH IT OFF FOR A SMOOTH GAME" : null;
         public static string Info => "main thread " + (Part(mainMs, .5f) * .5f).ToString("0.0") + " ms (worst 5%: " + (Part(mainMs, .95f) * .5f).ToString("0.0") + "), of it real work " + (Part(cpuMs, .5f) * .5f).ToString("0.0") + " ms (worst 5%: " + (Part(cpuMs, .95f) * .5f).ToString("0.0") + "), drawing thread " + (Part(drawMs, .5f) * .5f).ToString("0.0") + " ms (worst 5%: " + (Part(drawMs, .95f) * .5f).ToString("0.0") + "). " + (said.Length > 0 ? said + ". " : "") + (I ? "Heat " + (I.heatMost < 0 ? "not known" : I.heatMost + " of 6") + ", battery saver " + (I.saver ? "ON" : "off") : "") + ". Beat: " + Pace.Info;
 

@@ -129,10 +129,10 @@ def crackers_loop():
 @sound
 def night_loop():
     n=18; N=int(n*SR); t=T(n+1); x=np.zeros((len(t),2))
-    for f,r,p,g in ((4150,7.0,-.6,.05),(4620,11.0,.5,.035),(3890,5.0,.1,.03)): c=np.sin(PI2*f*t)*np.clip(np.sin(PI2*r*t)*2.4,0,1)*(np.sin(PI2*.33*t+f)>-.4); x+=pan(lp(c,6000)*g,p)
+    # no insects: their high chirping went on through the whole match and hurt the ears
     x+=np.stack([lp(nz(n+1),260),lp(nz(n+1),260)],1)*.11
     for a,p in ((3.1,-.7),(3.5,-.65),(11.2,.6),(11.6,.62),(12.0,.6)): b=sum(np.sin(PI2*np.cumsum(np.interp(T(.22),[0,.05,.22],[420,540,380]))/SR*k)/k for k in range(1,6))*env(int(.22*SR),.01,.07); put(x,a,pan(lp(room(b,1.2,.9,200,1800,False),1300),p),.05)          # a dog, streets away
-    return fin(wrap(x,N),.5,.0001)
+    return fin(wrap(x,N),.34,.0001)
 @sound
 def rocket(): n=.9; t=T(n); x=bp(nz(n),1500,6500)*np.interp(t,[0,.05,.5,n],[0,1,.5,0]); w=np.sin(PI2*np.cumsum(np.interp(t,[0,n],[1500,3300]))/SR)*np.interp(t,[0,.1,n],[0,.25,0]); return fin(room(x*.4+w*.5,.9,.4,500,6000),.5)
 def flower(k):

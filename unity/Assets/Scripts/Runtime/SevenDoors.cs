@@ -28,8 +28,8 @@ namespace TorchTag
             int lv = Net != null ? Net.Level : SdKeys.Level; SdBrain.BotK = lv == 0 ? .5f : lv == 1 ? .72f : 1; SdBrain.Loose = lv == 0 ? 2.7f : lv == 1 ? 2.2f : 1.5f; SdBrain.Slowly = lv == 0 ? 2.1f : lv == 1 ? 1.7f : 1.2f; SdBrain.BotBot = .7f; float sk = lv == 0 ? .3f : lv == 1 ? .5f : .75f; M = new SdMatch(S.W, System.Environment.TickCount, cast, seat, sk, Net != null ? sk : .5f); M.wait = 4.2f; Me = M.men[Mathf.Max(0, seat)]; Me.me = true; SdMatch.Us = Me.team; if (Net == null) Learned(M); else Share(); if (Demo && Net != null) Me.brain = new SdBrain(M, Me, .6f); Yaw = Me.yaw; eyeY = Me.p.y + 1.62f; EyeAt = Me.Eye;
             root = new GameObject("people").transform; body = new SdBody[8]; for (int i = 0; i < 8; i++) { body[i] = new SdBody(M.men[i], S, g, root, i); if (body[i].f == null) body[i] = null; H.DoorsLoading(.55f + .055f * (i + 1)); yield return null; }
             for (int i = 0; i < 3; i++) { var t = new GameObject("tea").transform; t.SetParent(root, false); t.gameObject.AddComponent<MeshFilter>().sharedMesh = S.GlassMesh; var r = t.gameObject.AddComponent<MeshRenderer>(); r.sharedMaterial = S.Tea; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; t.position = SdMatch.TeaAt[i] + Vector3.up * .9f; t.localScale = Vector3.one * 1.5f; teaGo[i] = t; }
-            ear = new SdEar(); var W = g.Weapon; Fx.Walk = true; Fx.I.Marks.Clear(); W.Direct = true; W.Arena = Bullet; W.Take(0, true); W.RefillAll(); W.ClearInput(); W.SetPreview(false); W.Hide(false); g.Hp = g.HpMax; air = gameObject.AddComponent<AudioSource>(); air.clip = Resources.Load<AudioClip>("Audio/night_loop"); air.loop = true; air.volume = 0; air.Play(); yield return Rehearsal(); yield return SdTalk.Fetch();
-            Guide = new SdGuide(this, root, g.matAlpha); H.WarmText(); H.DoorsLoading(1); if (!Demo && (!SelfTest.On || AskInCheck) && ear.MustAsk) { H.AskMic(); while (H.MicAnswer == 0) yield return null; if (H.MicAnswer == 1) { SdEar.Ask(); yield return new WaitForSecondsRealtime(.5f); while (!Application.isFocused) yield return null; } else PlayerPrefs.SetInt("sd-mic", 0); } float hold = Demo ? 0 : 1.2f; while (Time.unscaledTime - startT < hold + 1) yield return null; if (Net != null) { Net.Ready(); while (M.phase == SdPhase.Ready && M.wait > 4.6f) { H.DoorsWait(Waiting()); yield return null; } } if (!SpeedTest.On) Report.Begin("seven doors"); SdSmooth.Begin(); H.DoorsPlay(); Live = true; SdTalk.Fresh(); Sfx.I.Music("none"); if (Net != null) { if (M.phase == SdPhase.Ready) { Yaw = Me.yaw; Flight(); } else { intro = false; Fresh(); H.DoorsFilm(false); } } else if (LessonInCheck || NewPlayer && !Demo && !SelfTest.On) Lesson(); else Flight();
+            ear = new SdEar(); var W = g.Weapon; Fx.Walk = true; Fx.I.Marks.Clear(); W.Direct = true; W.Arena = Bullet; W.Take(0, true); W.RefillAll(); W.ClearInput(); W.SetPreview(false); W.Hide(false); g.Hp = g.HpMax; air = gameObject.AddComponent<AudioSource>(); air.clip = Resources.Load<AudioClip>("Audio/night_loop"); air.loop = true; air.volume = 0; air.Play(); foreach (var n in new[] { "victory", "defeat", "title_hit", "door_open", "waveclear", "warp", "answer", "heal" }) Sfx.I.Warm(n); yield return Rehearsal(); yield return SdTalk.Fetch();
+            Guide = new SdGuide(this, root, g.matAlpha); H.WarmText(); H.DoorsLoading(1); if (!Demo && (!SelfTest.On || AskInCheck) && ear.MustAsk) { H.AskMic(); while (H.MicAnswer == 0) yield return null; if (H.MicAnswer == 1) { SdEar.Ask(); yield return new WaitForSecondsRealtime(.5f); while (!Application.isFocused) yield return null; } else PlayerPrefs.SetInt("sd-mic", 0); } float hold = Demo ? 0 : 1.2f; while (Time.unscaledTime - startT < hold + 1) yield return null; if (Net != null) { Net.Ready(); while (M.phase == SdPhase.Ready && M.wait > 4.6f) { H.DoorsWait(Waiting()); yield return null; } } if (!SpeedTest.On) Report.Begin("seven doors"); SdSmooth.Say = s => H.Hint(s, 6); SdSmooth.Begin(); SdRest.Begin(); H.DoorsPlay(); Live = true; SdTalk.Fresh(); Sfx.I.Music("none"); if (Net != null) { if (M.phase == SdPhase.Ready) { Yaw = Me.yaw; Flight(); } else { intro = false; Fresh(); H.DoorsFilm(false); } } else if (LessonInCheck || NewPlayer && !Demo && !SelfTest.On) Lesson(); else Flight();
         }
         // the first match is the plain game; after each match one more special rule joins in
         public static readonly SdRule[] RuleOrder = { SdRule.Dead, SdRule.Shh, SdRule.Ask }; public static int Played { get => PlayerPrefs.GetInt("sd-games", 0); set => PlayerPrefs.SetInt("sd-games", value); }
@@ -97,7 +97,7 @@ namespace TorchTag
         /* ---------- one step ---------- */
         public void Tick(float dt)
         {
-            if (!Live || M == null || Still) return; var H = g.Hud; if (paused && Net == null) { return; } dt = Mathf.Min(dt, .05f); float ut = Mathf.Min(Time.unscaledDeltaTime, .05f); if (Net != null) { Net.Before(ut); if (!Watch() || left) return; TT.Step("street net"); } if (!SpeedTest.On) Report.Frame(Time.unscaledDeltaTime); SdSmooth.Tick(Time.unscaledDeltaTime, !Me.alive); TT.Step("street input"); var W = g.Weapon; Me.gun = W.Stats;
+            if (!Live || M == null || Still) return; var H = g.Hud; if (paused && Net == null) { return; } dt = Mathf.Min(dt, .05f); float ut = Mathf.Min(Time.unscaledDeltaTime, .05f); if (Net != null) { Net.Before(ut); if (!Watch() || left) return; TT.Step("street net"); } if (!SpeedTest.On) Report.Frame(Time.unscaledDeltaTime); SdSmooth.Tick(Time.unscaledDeltaTime, !Me.alive); SdRest.Tick(!Me.alive || shown); TT.Step("street input"); var W = g.Weapon; Me.gun = W.Stats;
             bool scope = W.Stats != null && W.Stats.scope && W.Aim > .6f; pad.Blocked = paused || over; pad.Read(dt, H.SdSize.x, H.SdSize.y, H.SdSide, ActShown, scope ? 2 : W.Aim > .4f ? 1 : 0);
             if (forceN > 0) { forceN--; pad.CheckMove(force); } var from0 = Me.p; if (Demo) Robot(dt); else Mine(dt, scope); Walked += (Me.p - from0).magnitude; TT.Step("street me");
             if (!Demo) g.Weapon.Tick(dt, M.phase == SdPhase.Play && Me.Up && !Me.sprint); else { W.Tick(dt, M.phase == SdPhase.Play && Me.Up); } TT.Step("weapon");
@@ -300,6 +300,15 @@ namespace TorchTag
     // The street has its own steps: no camera, no ARCore, light worked out beforehand, so it starts with a sharper picture than a fight in
     // your room, and on a strong phone with 90 or 120 pictures a second. When the phone cannot follow, first the beat gives way (120, 90, 60),
     // then the size of the picture; another day one step better is tried. A phone that gets hot goes back to 60 before it slows down by itself
+    // cleaning up memory stops the game for a moment (up to a tenth of a second). During a match nothing is cleaned; it is done before, while you
+    // are down, or on the last page
+    public static class SdRest
+    {
+        static bool on; static long from; static float t; const long MB = 1048576; static long Most => System.Math.Min(160, SystemInfo.systemMemorySize / 40) * MB;
+        public static void Begin() { if (Application.isEditor) return; try { System.GC.Collect(); from = System.GC.GetTotalMemory(false); UnityEngine.Scripting.GarbageCollector.GCMode = UnityEngine.Scripting.GarbageCollector.Mode.Disabled; on = true; t = 0; } catch (System.Exception e) { on = false; Debug.Log("Room Wars: memory: " + e.Message); } }
+        public static void Tick(bool free) { if (!on || (t += Time.unscaledDeltaTime) < .5f) return; t = 0; long used = System.GC.GetTotalMemory(false) - from; if (used < Most && !(free && used > Most / 3)) return; End(); Begin(); }
+        public static void End() { if (!on) return; on = false; UnityEngine.Scripting.GarbageCollector.GCMode = UnityEngine.Scripting.GarbageCollector.Mode.Enabled; }
+    }
     public static class SdSmooth
     {
         static int Step { get => PlayerPrefs.GetInt("sd-step", -1); set => PlayerPrefs.SetInt("sd-step", value); } static int Cap { get => PlayerPrefs.GetInt("sd-rate-cap", 120); set => PlayerPrefs.SetInt("sd-rate-cap", value); }
@@ -307,13 +316,13 @@ namespace TorchTag
         // pictures a second: chosen in the controls, or by itself (0): from what the graphics chip can do
         static int Rate()
         {
-            int c = SdKeys.Rate; if (c == 0) { if (Settings.Fps < 60) return 0; int g = AutoSmooth.Guess(SystemInfo.graphicsDeviceName); c = Mathf.Min(g <= 0 ? 120 : g == 1 ? 90 : 60, Cap); } if (hot) c = 60; while (c > 60 && !Pace.Can(c)) c = c > 90 ? 90 : 60; return c;
+            int c = SdKeys.Rate; if (c == 0) { if (Settings.Fps < 60) return 0; int g = AutoSmooth.Guess(SystemInfo.graphicsDeviceName); c = Mathf.Min(g <= 2 ? 120 : 60, Cap); } if (hot) c = 60; while (c > 60 && !Pace.Can(c)) c = c > 90 ? 90 : 60; return c;
         }
         public static void Begin()
         {
             held = false; on = !Application.isEditor; if (!on) return; if (h0 == 0) { w0 = Mathf.Max(Display.main.systemWidth, Display.main.systemHeight); h0 = Mathf.Min(Display.main.systemWidth, Display.main.systemHeight); } hot = false;
             // starts sharp. What was too much for this phone today is not tried again before tomorrow
-            int first = Mathf.Clamp(AutoSmooth.Guess(SystemInfo.graphicsDeviceName) - 2, 0, 2); bool day = PlayerPrefs.GetInt("sd-day", 0) != System.DateTime.Now.DayOfYear; if (PlayerPrefs.GetInt("sd-kind", 0) != 2) { PlayerPrefs.SetInt("sd-kind", 2); Step = first; Bad = -1; } if (day) Bad = -1; if (Step < 0) Step = first; else if (day && Step > first) Step--; else if (day && Cap < 120) Cap = Cap < 90 ? 90 : 120; secs = good = 0; changes = ""; PlayerPrefs.SetInt("sd-day", System.DateTime.Now.DayOfYear); Pace.High = Rate(); Pace.Set(); Apply(); quiet = 5; slow = 0; t = 0; n = 0;
+            int first = Mathf.Clamp(AutoSmooth.Guess(SystemInfo.graphicsDeviceName) - 2, 0, 2); bool day = PlayerPrefs.GetInt("sd-day", 0) != System.DateTime.Now.DayOfYear; if (PlayerPrefs.GetInt("sd-kind", 0) != 3) { PlayerPrefs.SetInt("sd-kind", 3); Step = first; Bad = -1; Cap = 120; } screen = 0; told = false; if (day) Bad = -1; if (Step < 0) Step = first; else if (day && Step > first) Step--; else if (day && Cap < 120) Cap = Cap < 90 ? 90 : 120; secs = good = 0; changes = ""; PlayerPrefs.SetInt("sd-day", System.DateTime.Now.DayOfYear); Pace.High = Rate(); Pace.Set(); Apply(); quiet = 5; slow = 0; t = 0; n = 0;
         }
         public static void Again() { if (!on) return; hot = false; Cap = 120; Pace.High = Rate(); Pace.Set(); quiet = 3; slow = 0; t = 0; n = 0; }        // another beat was chosen
         // the speed test sets the size itself
@@ -322,17 +331,20 @@ namespace TorchTag
         public static void Tick(float dt, bool free)
         {
             if (!on || held || dt > .3f) return; if (quiet > 0) { quiet -= dt; return; } t += dt; n++; if (t < 1) return; float f = n / t; t = 0; n = 0; if (Pace.High > 60 && !hot && PhoneWork.HeatNow >= 3) { hot = true; Pace.High = 60; Pace.Set(); quiet = 3; slow = 0; Debug.Log("Room Wars: the phone is hot, 60 pictures a second"); return; }
-            secs++; if (f >= Pace.Want * .91f) good++; slow = f < Pace.Want * .62f ? slow + 1 : 0; float share = good / (float)Mathf.Max(1, secs); bool awful = slow >= 6;
+            // what the screen really gives: with the battery saver on, many phones hold it at 60 whatever is asked. That is not a slow game, the picture stays sharp
+            if (secs % 3 == 0) screen = Pace.Real; float want = Pace.Want; bool bound = screen > 20 && screen < want * .95f; if (bound) want = screen; if (!told && secs == 2) { told = true; if (bound && PhoneWork.Saver) Say?.Invoke("BATTERY SAVER HOLDS THE GAME AT " + Mathf.RoundToInt(screen) + "  \u00b7  SWITCH IT OFF FOR " + Pace.Want); }
+            secs++; if (f >= want * .91f) good++; slow = f < want * .62f ? slow + 1 : 0; float share = good / (float)Mathf.Max(1, secs); bool awful = slow >= 6 || secs >= 15 && share < .3f;
             if (!awful && (secs < 12 || !free)) return;
-            if (SdKeys.Rate == 0 && Pace.High > 60 && share < .6f) { Cap = Pace.High > 90 && Pace.Can(90) ? 90 : 60; Pace.High = Rate(); Pace.Set(); Fresh(3); Debug.Log("Room Wars: street beat " + Pace.High); return; }
+            if (SdKeys.Rate == 0 && Pace.High > 60 && !bound && share < .6f && Step < 2) { Bad = Step; To(Step + 1, f); return; }        // first a little less sharp, then fewer pictures
+            if (SdKeys.Rate == 0 && Pace.High > 60 && !bound && share < .6f) { Cap = Pace.High > 90 && Pace.Can(90) ? 90 : 60; Pace.High = Rate(); Pace.Set(); Fresh(3); Debug.Log("Room Wars: street beat " + Pace.High); return; }
             // the size of the picture changes only while you are down (it takes a tenth of a second), or when it is really slow
             if ((awful || share < .5f) && Step < 4) { Bad = Step; To(Step + 1, f); } else if (share > .85f && Step > 0 && Step - 1 > Bad) To(Step - 1, f);
         }
-        static int secs, good; static string changes = ""; static int Bad { get => PlayerPrefs.GetInt("sd-bad", -1); set => PlayerPrefs.SetInt("sd-bad", value); }
+        static float screen; static bool told; public static System.Action<string> Say; static int secs, good; static string changes = ""; static int Bad { get => PlayerPrefs.GetInt("sd-bad", -1); set => PlayerPrefs.SetInt("sd-bad", value); }
         static void Fresh(float q) { slow = 0; quiet = q; secs = good = 0; t = 0; n = 0; PlayerPrefs.Save(); }
         static void To(int s, float f) { changes += (changes.Length > 0 ? ", " : " changed: ") + Step + " to " + s + " at " + f.ToString("0"); Debug.Log("Room Wars: street step " + Step + " to " + s + " (" + f.ToString("0") + " fps)"); Step = s; Fresh(3); Apply(); }
-        public static void End() { if (!on) return; on = false; Pace.High = 0; Settings.Apply(); if (AutoSmooth.I) AutoSmooth.I.Refresh(); }
+        public static void End() { SdRest.End(); if (!on) return; on = false; Pace.High = 0; Settings.Apply(); if (AutoSmooth.I) AutoSmooth.I.Refresh(); }
         static string Tried => changes;
-        public static string Info => "street step " + Step + " (" + w1 + "x" + h1 + ")" + Tried + ", " + (Pace.High > 0 ? Pace.High : Settings.Fps) + " a second" + (SdKeys.Rate == 0 ? " by itself" : " chosen") + (hot ? ", the phone was hot" : "");
+        public static string Info => "street step " + Step + " (" + w1 + "x" + h1 + ")" + Tried + ", " + (Pace.High > 0 ? Pace.High : Settings.Fps) + " a second" + (SdKeys.Rate == 0 ? " by itself" : " chosen") + (screen > 0 && screen < Pace.Want * .95f ? ", the screen gives " + screen.ToString("0") : "") + (hot ? ", the phone was hot" : "");
     }
 }

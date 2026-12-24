@@ -44,6 +44,7 @@ namespace TorchTag
         }
 
         public bool Has(string n) => clips.ContainsKey(n);
+        public void Warm(string n) { if (clips.TryGetValue(n, out var c) && c.loadState == AudioDataLoadState.Unloaded) c.LoadAudioData(); }
 
         public void Play(string name, float vol = 1, float pitch = 1)
         {
