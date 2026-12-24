@@ -1,0 +1,46 @@
+name: Install the app as an update on pretended phones (no build)
+
+# Looks why an update does not install: the older versions first, then the new one over it. Runs on the update-check branch only.
+on:
+  push:
+    branches: [update-check]
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: 36, target: google_apis }
+          - { api: 35, target: google_apis }
+          - { api: 34, target: google_apis }
+    steps:
+      - name: Fetch the versions
+        run: for v in 0.9.41 0.9.47 0.9.53; do curl -sfL -o $v.apk https://github.com/Yuvarajmayavan/torch-tag/releases/download/apk-$v/TorchTag.apk; done; ls -la *.apk
+      - name: Let the emulator use the processor directly
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm; sleep 1
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: x86_64
+          profile: pixel_4
+          cores: 4
+          ram-size: 4096M
+          disk-size: 8G
+          force-avd-creation: true
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: |
+            echo "android $(adb shell getprop ro.build.version.release), $(adb shell getprop ro.product.cpu.abilist), page size $(adb shell getconf PAGE_SIZE)"
+            for f in 0.9.41 0.9.47 0.9.53; do echo "== $f over what is there:"; timeout 300 adb install -r $f.apk; adb shell dumpsys package com.yuvaraj.torchtag | grep -m2 "versionName\|versionCode"; done
+            echo "== 0.9.53 straight over 0.9.41:"; adb uninstall com.yuvaraj.torchtag; timeout 300 adb install -r 0.9.41.apk; timeout 300 adb install -r 0.9.53.apk; adb shell dumpsys package com.yuvaraj.torchtag | grep -m2 "versionName\|versionCode"
+            echo "== a file that was cut off:"; head -c 120000000 0.9.53.apk > cut.apk; timeout 300 adb install -r cut.apk || true
+            adb shell df -h /data | tail -1
