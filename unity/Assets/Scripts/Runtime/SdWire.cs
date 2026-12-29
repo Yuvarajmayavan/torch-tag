@@ -38,7 +38,7 @@ namespace TorchTag
 
     public static class SdProto
     {
-        public const byte Version = 1;
+        public const byte Version = 2;       // 2: the leader chooses FPP only, and the map
         public const byte Hello = 1, Welcome = 2, Seats = 3, Seat = 4, Start = 5, Events = 6, Hit = 7, Act = 8, Bye = 9, Lobby = 10, No = 11, Me = 20, Snap = 21, Ping = 22, Pong = 23;
         public const byte ActLie = 1, ActRise = 2, ActAsk = 3;
         static readonly int[] doubled = new int[1];

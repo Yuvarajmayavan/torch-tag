@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace TorchTag
 {
-    public enum SdKeyId { Stick, Fire, FireLeft, Aim, Jump, Crouch, Reload, Act, Map }
+    public enum SdKeyId { Stick, Fire, FireLeft, Aim, Jump, Crouch, Reload, Act, Map, View }
 
     // one control on the screen: x from the left edge (positive) or the right edge (negative), y from the bottom, in units of a 1080 high screen
     public class SdKeyPlace { public SdKeyId id; public string name; public int icon; public float x, y, size, alpha; public bool on = true; }
@@ -29,12 +29,14 @@ namespace TorchTag
         public static int Rate { get => I("rate", 0); set => PlayerPrefs.SetInt("sd-rate", value); }                    // pictures a second: 0 by itself, 60, 90, 120
         public static bool Way { get => I("way", 1) == 1; set => PlayerPrefs.SetInt("sd-way", value ? 1 : 0); }           // the arrows on the ground
         public static bool Help { get => I("help", 1) == 1; set => PlayerPrefs.SetInt("sd-help", value ? 1 : 0); }         // the line that says what to do now
+        public static int View { get => I("view", 0); set => PlayerPrefs.SetInt("sd-view", value); }                    // 0 with your own eyes (FPP), 1 from behind the shoulder (TPP)
+        public static bool FppOnly { get => I("fpponly", 0) == 1; set => PlayerPrefs.SetInt("sd-fpponly", value ? 1 : 0); }     // a room that you lead
         public static int Layout { get => Mathf.Clamp(I("layout", 0), 0, 2); set => PlayerPrefs.SetInt("sd-layout", value); }
 
         static SdKeyPlace P(SdKeyId id, string name, int icon, float x, float y, float size, float alpha = .8f, bool on = true) => new SdKeyPlace { id = id, name = name, icon = icon, x = x, y = y, size = size, alpha = alpha, on = on };
         public static List<SdKeyPlace> Fresh(int layout)
         {
-            var l = new List<SdKeyPlace> { P(SdKeyId.Stick, "MOVE", 15, 330, 330, 300, .7f), P(SdKeyId.Fire, "FIRE", 11, -330, 330, 210), P(SdKeyId.FireLeft, "FIRE LEFT", 11, 190, 664, 140, .65f), P(SdKeyId.Aim, "AIM", 12, -140, 590, 150), P(SdKeyId.Jump, "JUMP", 7, -110, 390, 140), P(SdKeyId.Crouch, "CROUCH", 8, -150, 200, 140), P(SdKeyId.Reload, "RELOAD", 13, -560, 210, 120), P(SdKeyId.Act, "RULE", 5, -560, 400, 170, .95f), P(SdKeyId.Map, "MAP", 16, 170, -170, 270, .9f) };
+            var l = new List<SdKeyPlace> { P(SdKeyId.Stick, "MOVE", 15, 330, 330, 300, .7f), P(SdKeyId.Fire, "FIRE", 11, -330, 330, 210), P(SdKeyId.FireLeft, "FIRE LEFT", 11, 190, 664, 140, .65f), P(SdKeyId.Aim, "AIM", 12, -140, 590, 150), P(SdKeyId.Jump, "JUMP", 7, -110, 390, 140), P(SdKeyId.Crouch, "CROUCH", 8, -150, 200, 140), P(SdKeyId.Reload, "RELOAD", 13, -560, 210, 120), P(SdKeyId.Act, "RULE", 5, -560, 400, 170, .95f), P(SdKeyId.Map, "MAP", 16, 170, -170, 270, .9f), P(SdKeyId.View, "FPP / TPP", 4, 396, 664, 112, .8f) };
             if (layout == 1) { Set(l, SdKeyId.Fire, -260, 420, 250); Set(l, SdKeyId.Aim, -520, 560, 150); Set(l, SdKeyId.Jump, -110, 640, 140); Set(l, SdKeyId.Crouch, -470, 200, 150); Set(l, SdKeyId.Reload, -660, 330, 120); Set(l, SdKeyId.Act, -720, 510, 170); }       // big fire button, everything around it
             if (layout == 2) { Set(l, SdKeyId.FireLeft, 230, 640, 190); Set(l, SdKeyId.Fire, -300, 300, 180); Set(l, SdKeyId.Aim, -110, 480, 170); Set(l, SdKeyId.Jump, -480, 460, 140); Set(l, SdKeyId.Crouch, -110, 260, 150); Set(l, SdKeyId.Reload, -310, 540, 110); Set(l, SdKeyId.Act, -640, 330, 170); }        // four fingers: left finger fires
             return l;
@@ -50,7 +52,7 @@ namespace TorchTag
 
     public class SdPad
     {
-        public List<SdKeyPlace> keys = SdKeys.Load(SdKeys.Layout); readonly int[] finger = new int[9]; public readonly float[] press = new float[9]; public readonly bool[] down = new bool[9], hit = new bool[9]; public Vector2 move, look, stickAt, stickNow; public bool sprint, stickOn, locked, aimTap; int lookFinger = -1; Vector2 lookLast; readonly Dictionary<int, Vector2> last = new Dictionary<int, Vector2>(); float gyroOn; Vector3 gyUp = Vector3.up, gyRight = Vector3.right; public bool Blocked;
+        public List<SdKeyPlace> keys = SdKeys.Load(SdKeys.Layout); readonly int[] finger = new int[Count]; public readonly float[] press = new float[Count]; public readonly bool[] down = new bool[Count], hit = new bool[Count]; public const int Count = 10; public bool NoView; public Vector2 move, look, stickAt, stickNow; public bool sprint, stickOn, locked, aimTap; int lookFinger = -1; Vector2 lookLast; readonly Dictionary<int, Vector2> last = new Dictionary<int, Vector2>(); float gyroOn; Vector3 gyUp = Vector3.up, gyRight = Vector3.right; public bool Blocked;
         public float W, H, Side; float k;       // the canvas, its margin for the camera hole, canvas units per dot of the screen
         public SdPad() { for (int i = 0; i < finger.Length; i++) finger[i] = -1; }
         public void Reload() { keys = SdKeys.Load(SdKeys.Layout); Clear(); }
@@ -86,12 +88,12 @@ namespace TorchTag
                     // up is where gravity does not pull, the axis out of the screen is the same however the phone is held: so the sensor's own axes don't matter
                     var gv = Input.gyro.gravity; if (gv.sqrMagnitude > .2f) { gyUp = -gv.normalized; var x = Vector3.Cross(gyUp, new Vector3(0, 0, 1)); if (x.sqrMagnitude > .04f) gyRight = x.normalized; } if (r.sqrMagnitude > .0004f) look += new Vector2(-Vector3.Dot(r, gyUp), Vector3.Dot(r, gyRight)) * s; } }
 #if UNITY_EDITOR || UNITY_STANDALONE
-            if (Input.touchCount == 0 && !Application.isBatchMode) { move = Vector2.ClampMagnitude(new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical")), 1); sprint = Input.GetKey(KeyCode.LeftShift); look += new Vector2(Input.GetAxis("Mouse X"), Input.GetAxis("Mouse Y")) * 2.4f; down[1] = Input.GetMouseButton(0); down[3] = Input.GetMouseButton(1); hit[4] = Input.GetKeyDown(KeyCode.Space); hit[5] = Input.GetKeyDown(KeyCode.C); hit[6] = Input.GetKeyDown(KeyCode.R); hit[7] = Input.GetKeyDown(KeyCode.F); }
+            if (Input.touchCount == 0 && !Application.isBatchMode) { move = Vector2.ClampMagnitude(new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical")), 1); sprint = Input.GetKey(KeyCode.LeftShift); look += new Vector2(Input.GetAxis("Mouse X"), Input.GetAxis("Mouse Y")) * 2.4f; down[1] = Input.GetMouseButton(0); down[3] = Input.GetMouseButton(1); hit[4] = Input.GetKeyDown(KeyCode.Space); hit[5] = Input.GetKeyDown(KeyCode.C); hit[6] = Input.GetKeyDown(KeyCode.R); hit[7] = Input.GetKeyDown(KeyCode.F); hit[9] = Input.GetKeyDown(KeyCode.V); }
 #endif
         }
         void Start(int id, Vector2 c, bool act)
         {
-            SdKeyPlace best = null; float bd = 1; foreach (var p in keys) { if (!p.on || p.id == SdKeyId.Stick || p.id == SdKeyId.Map || p.id == SdKeyId.Act && !act || finger[(int)p.id] >= 0) continue; float d = (At(p) - c).magnitude / (p.size * .5f + 14); if (d < bd) { bd = d; best = p; } }
+            SdKeyPlace best = null; float bd = 1; foreach (var p in keys) { if (!p.on || p.id == SdKeyId.Stick || p.id == SdKeyId.Map || p.id == SdKeyId.Act && !act || p.id == SdKeyId.View && NoView || finger[(int)p.id] >= 0) continue; float d = (At(p) - c).magnitude / (p.size * .5f + 14); if (d < bd) { bd = d; best = p; } }
             if (best != null) { finger[(int)best.id] = id; hit[(int)best.id] = true; locked = locked && best.id != SdKeyId.Fire && best.id != SdKeyId.Aim; return; }
             var s = Of(SdKeyId.Stick); var sp = At(s); bool near = (sp - c).magnitude < s.size * .75f, zone = SdKeys.StickMode == 0 && c.x < W * .40f && c.y < H * .72f && s.x >= 0 || s.x < 0 && c.x > W * .60f && c.y < H * .72f && SdKeys.StickMode == 0; if (finger[0] < 0 && (near || zone)) { finger[0] = id; locked = false; stickOn = true; stickAt = SdKeys.StickMode == 1 ? sp : c; stickNow = c; Stick(c, false); return; }
             if (lookFinger < 0) lookFinger = id;

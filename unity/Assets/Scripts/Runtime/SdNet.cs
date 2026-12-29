@@ -32,7 +32,7 @@ namespace TorchTag
 
     public abstract class SdNet : IDisposable
     {
-        public static Func<double> Clock = () => Net.NetClock.Now; public readonly SdLink L; public readonly SdSeat[] seats = new SdSeat[8]; public int My = -1; public int Level = 1; public bool Playing; public SdMatch M; public abstract bool Host { get; } public string Note = ""; public Action SeatsChanged, Begins, ToLobby; public int BytesOut, SentOut; protected readonly SdPack w = new SdPack();
+        public static Func<double> Clock = () => Net.NetClock.Now; public readonly SdLink L; public readonly SdSeat[] seats = new SdSeat[8]; public int My = -1; public int Level = 1; public bool FppOnly; public bool Playing; public SdMatch M; public abstract bool Host { get; } public string Note = ""; public Action SeatsChanged, Begins, ToLobby; public int BytesOut, SentOut; protected readonly SdPack w = new SdPack();
         protected SdNet(SdLink l) { L = l; for (int i = 0; i < 8; i++) seats[i] = new SdSeat(); }
         protected void Send(int to, bool sure) { BytesOut += w.n; SentOut++; L.Send(to, w.b, w.n, sure); }
         public static int GunNo(WeaponStats s) => s == null ? 0 : Mathf.Max(0, TT.WeaponIndex(s.Base)); protected static WeaponStats Gun(int i) => i < TT.Weapons.Length ? TT.Weapons[i] : TT.Weapons[0];
@@ -56,10 +56,10 @@ namespace TorchTag
 
         int Free(bool a) { int na = 0, nb = 0; for (int i = 0; i < 8; i++) if (seats[i].taken) { if (i < 4) na++; else nb++; } bool first = na < nb || na == nb && a; for (int k = 0; k < 2; k++, first = !first) for (int i = first ? 0 : 4; i < (first ? 4 : 8); i++) if (!seats[i].taken) return i; return -1; }
         public void TellSeats() { w.Clear(); w.U8(P.Seats); PutSeats(); Send(-1, true); SeatsChanged?.Invoke(); }
-        void PutSeats() { w.U8(Level); w.U8(Playing ? 1 : 0); for (int i = 0; i < 8; i++) { var s = seats[i]; w.U8((s.taken ? 1 : 0) | (s.host ? 2 : 0) | (s.away ? 4 : 0) | (s.ready ? 8 : 0)); if (!s.taken) continue; w.Str(s.name); w.Str(s.fighter); w.U16(s.peer < 0 ? 0 : s.peer + 1); } }
+        void PutSeats() { w.U8(Level | (FppOnly ? 4 : 0)); w.U8(Playing ? 1 : 0); for (int i = 0; i < 8; i++) { var s = seats[i]; w.U8((s.taken ? 1 : 0) | (s.host ? 2 : 0) | (s.away ? 4 : 0) | (s.ready ? 8 : 0)); if (!s.taken) continue; w.Str(s.name); w.Str(s.fighter); w.U16(s.peer < 0 ? 0 : s.peer + 1); } }
         public override void Move(int to) => Move(My, to);
         void Move(int from, int to) { if (Playing || from < 0 || to < 0 || to > 7 || seats[to].taken) return; var s = seats[from]; seats[from] = seats[to]; seats[to] = s; if (from == My) My = to; foreach (var p in peers.Values) if (p.seat == from) p.seat = to; TellSeats(); }
-        public void SetLevel(int l) { Level = l; TellSeats(); }
+        public void SetLevel(int l) { Level = l; TellSeats(); } public void SetView(bool fpp) { FppOnly = fpp; TellSeats(); }
 
         /* ---------- a match begins ---------- */
         public readonly List<SdRule> Rules = new List<SdRule>(); public SdRule First; public int[] Cast; int match;
@@ -174,7 +174,7 @@ namespace TorchTag
                 case P.No: Note = r.Str(); Closed = true; break;
                 case P.Bye: Note = "THE HOST HAS CLOSED THE ROOM."; Closed = true; break;
                 case P.Seats:
-                    Level = r.U8(); r.U8(); int mine = -1; for (int i = 0; i < 8; i++) { int f = r.U8(); var s = new SdSeat { taken = (f & 1) != 0, host = (f & 2) != 0, away = (f & 4) != 0, ready = (f & 8) != 0 }; if (s.taken) { s.name = r.Str(); s.fighter = r.Str(); s.peer = r.U16(); if (s.peer == peer && peer != 0) mine = i; } seats[i] = s; if (M != null) { M.men[i].name = s.taken ? s.name : SdMatch.Name[Cast[i]]; M.men[i].away = s.away; } } if (mine >= 0) My = mine; SeatsChanged?.Invoke(); break;
+                    { int b0 = r.U8(); Level = b0 & 3; FppOnly = (b0 & 4) != 0; } r.U8(); int mine = -1; for (int i = 0; i < 8; i++) { int f = r.U8(); var s = new SdSeat { taken = (f & 1) != 0, host = (f & 2) != 0, away = (f & 4) != 0, ready = (f & 8) != 0 }; if (s.taken) { s.name = r.Str(); s.fighter = r.Str(); s.peer = r.U16(); if (s.peer == peer && peer != 0) mine = i; } seats[i] = s; if (M != null) { M.men[i].name = s.taken ? s.name : SdMatch.Name[Cast[i]]; M.men[i].away = s.away; } } if (mine >= 0) My = mine; SeatsChanged?.Invoke(); break;
                 case P.Start: { int no = r.U8(); if (M != null && no == match && M.phase != SdPhase.Over) { Ready(); break; } match = no; } M = null; Cast = new int[8]; Names = new string[8]; for (int i = 0; i < 8; i++) { Cast[i] = r.U8() & 7; Names[i] = r.Str(); } Rules.Clear(); int nr = r.U8(); for (int i = 0; i < nr; i++) Rules.Add((SdRule)r.U8()); LateStart = r.U8() == 1; begun = false; startT = now; Playing = true; break;
                 case P.Lobby: Playing = false; M = null; ToLobby?.Invoke(); break;
                 case P.Events:
