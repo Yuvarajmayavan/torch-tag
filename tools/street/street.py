@@ -7,6 +7,11 @@ WHITE=(1,1,1); DK=(.10,.10,.11); STEEL=(.42,.43,.45); BLACK=(.035,.035,.04); CEM
 LIB=None; CELLS=None
 def library(path):
     global LIB,CELLS; LIB=np.load(path+'/props.npz'); CELLS=LIB['cells']
+def library2(path):       # more things, on a sheet of their own (atlas5): the harbour's
+    global LIB,CELLS; q=np.load(path+'/props.npz'); n=len(CELLS); c=q['cells'].copy(); c[:,0]+=5; L={k:LIB[k] for k in LIB if k!='cells'}
+    for k in q:
+        if k!='cells': L[k]=q[k]+n if k.endswith('_c') else q[k]
+    LIB=L; CELLS=np.concatenate([CELLS,c])
 SIZE={}
 def prop(name,x,y,z,yaw=0,k=1,c='metal',tint=(1,1,1),flags=3,only=None,roll=0,pitch=0,shrink=1.0,h=None):
     P,N,U,C=LIB[name+'_p'],LIB[name+'_n'],LIB[name+'_u'],LIB[name+'_c']
@@ -101,9 +106,9 @@ def cloth(x0,x1,y,z,items,ax='x'):             # washing on a line
 # ---------------------------------------------------------------- one of the seven doors
 def lantern(x,y,z,power,c=(1,.62,.26)):
     with K.at(x,y,z): K.lathe([(.02,.26),(.10,.20),(.105,.19)][::-1],8,'plain',(.55,.40,.15)); K.lathe([(.075,0),(.095,.02),(.095,.17),(.08,.19)],8,'plain',(1,.72,.36),em=1); K.lathe([(.03,-.05),(.085,-.01),(.085,.0)],8,'plain',(.55,.40,.15))
-    K.light('POINT',(x,y-.06,z),power,c,.08); K.glow.append(dict(p=[x,y+.09,z],c=list(c),r=.75,k=.7))
+    K.light('POINT',(x,y-.06,z),power,c,.08); K.glow.append(dict(p=K.W((x,y+.09,z)).tolist(),c=list(c),r=.75,k=.7))
 def seven(n,face,wall,a,y,paint):
-    w,h=1.5,2.35; f=.17; d=dict(n=n,face=face,wall=wall,a=a,y=y,p=list(on(face,wall,a,y,.0)),out=list(V(on(face,wall,a,y,1))-V(on(face,wall,a,y,0)))); K.doors.append(d)
+    w,h=1.5,2.35; f=.17; w_=lambda q:K.W(q).tolist(); d=dict(n=n,face=face,wall=wall,a=a,y=y,p=w_(on(face,wall,a,y,.0)),out=(K.W(on(face,wall,a,y,1))-K.W(on(face,wall,a,y,0))).tolist()); K.doors.append(d)       # (a door can stand on something that is placed: a boat)
     t=(1.02,.90,.76)
     for s in(-1,1):      # posts with rings and a foot
         e=a+s*(w/2+f/2); wbox(face,wall,e-f/2,e+f/2,y,y+h,0,.17,'wood',t); wbox(face,wall,e-f/2-.03,e+f/2+.03,y,y+.32,0,.2,'wood',tuple(.8*c for c in t))
@@ -121,7 +126,7 @@ def seven(n,face,wall,a,y,paint):
     # the two leaves (the game turns them, so each has its own name and its own hinge)
     pt=tuple(2.6*c for c in paint); dk=tuple(1.7*c for c in paint); br=(.78,.56,.20); g=K.tag; d['hinge']=[]; d['w']=w; d['h']=h; d['leaf']=[]
     for s in(-1,1):
-        K.tag='leaf%d%s'%(n,'a' if s<0 else 'b'); d['leaf'].append(K.tag); d['hinge'].append(list(on(face,wall,a+s*(w/2-.004),y,.105))); e0,e1=sorted((a+s*.006,a+s*(w/2-.004))); y0,y1=y+.05,y+h-.004; wbox(face,wall,e0,e1,y0,y1,.045,.085,'wood2',pt)
+        K.tag='leaf%d%s'%(n,'a' if s<0 else 'b'); d['leaf'].append(K.tag); d['hinge'].append(w_(on(face,wall,a+s*(w/2-.004),y,.105))); e0,e1=sorted((a+s*.006,a+s*(w/2-.004))); y0,y1=y+.05,y+h-.004; wbox(face,wall,e0,e1,y0,y1,.045,.085,'wood2',pt)
         for q0,q1 in((e0,e0+.075),(e1-.075,e1)): wbox(face,wall,q0,q1,y0,y1,.085,.103,'wood2',dk)
         for v0,v1 in((y0,y0+.13),(y+.70,y+.80),(y+1.42,y+1.52),(y1-.10,y1)): wbox(face,wall,e0+.075,e1-.075,v0,v1,.085,.103,'wood2',dk)
         for v0,v1 in((y0+.19,y+.64),(y+.86,y+1.36),(y+1.58,y1-.16)):
@@ -131,8 +136,8 @@ def seven(n,face,wall,a,y,paint):
             for u,v in((m0-.03,v0-.03),(m1+.03,v0-.03),(m1+.03,v1+.03),(m0-.03,v1+.03)): p=V(on(face,wall,u,v,.103)); K.cyl(p,p+o*.018,.021,7,'plain',br,r2=.006,cap='')
         hx=a+s*.115; p=V(on(face,wall,hx,y+1.10,.103)); K.cyl(p,p+o*.03,.036,9,'plain',br,r2=.02,cap='u'); side=V(on(face,wall,1,0,0))-V(on(face,wall,0,0,0)); K.tube([p+o*.034+side*math.sin(t)*.062-V((0,.062-math.cos(t)*.062,0)) for t in np.linspace(0,2*math.pi,13)],.009,5,'plain',br)
         K.tag=g
-    d['lamps']=[[list(on(face,wall,a-w/2-f+.05+(w+2*f-.1)*i/8,y+h+.13,.262)) for i in q] for q in((0,1,2),(8,7,6))]
-    K.decal.append(dict(k='kolam%d'%(n%2),p=list(on(face,wall,a,y+.004 if n==4 or n==7 else y+.012,1.35)),w=1.9,yaw=0)); return d
+    d['lamps']=[[w_(on(face,wall,a-w/2-f+.05+(w+2*f-.1)*i/8,y+h+.13,.262)) for i in q] for q in((0,1,2),(8,7,6))]
+    K.decal.append(dict(k='kolam%d'%(n%2),p=w_(on(face,wall,a,y+.004 if n==4 or n==7 else y+.012,1.35)),w=1.9,yaw=0)); return d
 def plant(x,y,z,h=2.4,n=8,lean=(0,0)):        # a banana plant, tied to a gate for the festival
     K.tube([(x,y,z),(x+lean[0]*.5,y+h*.5,z+lean[1]*.5),(x+lean[0],y+h*.72,z+lean[1])],[.085,.075,.055],8,'plain',(.36,.46,.22)); top=V((x+lean[0],y+h*.70,z+lean[1]))
     for i in range(n):

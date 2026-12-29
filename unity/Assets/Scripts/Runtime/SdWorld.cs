@@ -17,9 +17,11 @@ namespace TorchTag
     {
         struct Solid { public Vector3 c, h, ax, ay, az, lo, hi; public float y0, y1; public int dir; public byte mat, flags; public bool ramp, flat; public float reach; }
         Solid[] S; public SdPlace[] places; public SdDoor[] doors; public SdStart[] starts; public int Count => S.Length;
-        public const float X0 = -25, X1 = 25, Z0 = -12.5f, Z1 = 15, R = .30f, Tall = 1.78f, Low = 1.18f, Step = .43f;
+        public const float R = .30f, Tall = 1.78f, Low = 1.18f, Step = .43f;
+        // how far this map goes, and places the game asks for by name (x, y, z, turn): "gold", "tea0", ...
+        public float X0 = -25, X1 = 25, Z0 = -12.5f, Z1 = 15; readonly Dictionary<string, Vector3> spot = new Dictionary<string, Vector3>(); readonly Dictionary<string, float> turn = new Dictionary<string, float>(); public Vector3 Spot(string n) => spot.TryGetValue(n, out var v) ? v : Vector3.zero; public float SpotYaw(string n) => turn.TryGetValue(n, out float v) ? v : 0; public bool HasSpot(string n) => spot.ContainsKey(n);
         // solids near a place, for walking (2 metre squares)
-        const float G = 2; const int GX = 27, GZ = 16; readonly int[][] near = new int[GX * GZ][];
+        const float G = 2; int GX, GZ; int[][] near;
         static string Str(BinaryReader r) { int n = r.ReadByte(); return System.Text.Encoding.UTF8.GetString(r.ReadBytes(n)); }
         static Vector3 V(BinaryReader r) => new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
 
@@ -38,14 +40,16 @@ namespace TorchTag
                 w.places = new SdPlace[r.ReadByte()]; for (int i = 0; i < w.places.Length; i++) w.places[i] = new SdPlace { name = Str(r), lo = V(r), hi = V(r) };
                 w.doors = new SdDoor[r.ReadByte()]; for (int i = 0; i < w.doors.Length; i++) { var d = new SdDoor { n = r.ReadByte(), p = V(r), o = V(r), w = r.ReadSingle(), h = r.ReadSingle(), hingeA = V(r), hingeB = V(r) }; for (int k = 0; k < 6; k++) d.lamp[k] = V(r); w.doors[i] = d; }
                 w.starts = new SdStart[r.ReadByte()]; for (int i = 0; i < w.starts.Length; i++) w.starts[i] = new SdStart { team = r.ReadByte(), p = V(r), yaw = r.ReadSingle() };
+                if (r.BaseStream.Position < r.BaseStream.Length) { r.ReadBytes(4); w.X0 = r.ReadSingle(); w.X1 = r.ReadSingle(); w.Z0 = r.ReadSingle(); w.Z1 = r.ReadSingle(); int k = r.ReadByte(); while (k-- > 0) { string s = Str(r); w.spot[s] = V(r); w.turn[s] = r.ReadSingle(); } }
             }
+            int GX = w.GX = (int)((w.X1 - w.X0 + 4) / G) + 1, GZ = w.GZ = (int)((w.Z1 - w.Z0 + 4.5f) / G) + 1; w.near = new int[GX * GZ][]; w.NX = Mathf.RoundToInt((w.X1 - w.X0) / C); w.NZ = Mathf.CeilToInt((w.Z1 - w.Z0) / C); w.shown = Named(w);
             var list = new List<int>(); for (int z = 0; z < GZ; z++) for (int x = 0; x < GX; x++)
                 {
-                    list.Clear(); float x0 = -27 + x * G - .6f, z0 = -15 + z * G - .6f, x1 = x0 + G + 1.2f, z1 = z0 + G + 1.2f; for (int i = 0; i < w.S.Length; i++) { ref var s = ref w.S[i]; if ((s.flags & 1) != 0 && s.hi.x > x0 && s.lo.x < x1 && s.hi.z > z0 && s.lo.z < z1) list.Add(i); } w.near[z * GX + x] = list.ToArray();
+                    list.Clear(); float x0 = w.X0 - 2 + x * G - .6f, z0 = w.Z0 - 2.5f + z * G - .6f, x1 = x0 + G + 1.2f, z1 = z0 + G + 1.2f; for (int i = 0; i < w.S.Length; i++) { ref var s = ref w.S[i]; if ((s.flags & 1) != 0 && s.hi.x > x0 && s.lo.x < x1 && s.hi.z > z0 && s.lo.z < z1) list.Add(i); } w.near[z * GX + x] = list.ToArray();
                 }
             return w;
         }
-        int[] Near(float x, float z) => near[Mathf.Clamp((int)((z + 15) / G), 0, GZ - 1) * GX + Mathf.Clamp((int)((x + 27) / G), 0, GX - 1)];
+        int[] Near(float x, float z) => near[Mathf.Clamp((int)((z - Z0 + 2.5f) / G), 0, GZ - 1) * GX + Mathf.Clamp((int)((x - X0 + 2) / G), 0, GX - 1)];
         static float RampAt(ref Solid s, float x, float z) { float k = s.dir == 0 ? (x - s.lo.x) / (s.hi.x - s.lo.x) : s.dir == 1 ? (s.hi.x - x) / (s.hi.x - s.lo.x) : s.dir == 2 ? (z - s.lo.z) / (s.hi.z - s.lo.z) : (s.hi.z - z) / (s.hi.z - s.lo.z); return s.y0 + (s.y1 - s.y0) * Mathf.Clamp01(k); }
 
         /* ---------- walking ---------- */
@@ -119,13 +123,14 @@ namespace TorchTag
         }
         static readonly Vector3[] nv = new Vector3[5], pv = new Vector3[5];
         public bool Sees(Vector3 a, Vector3 b) { var d = b - a; float l = d.magnitude; return l < .05f || !Ray(a, d * (1 / l), l - .02f, out _, out _, out _); }
-        static readonly string[] On = { "the terrace", "the stairs to the terrace", "the porch of the old house", "the road" }, AtThe = { "the auto stand", "the building site", "the west end", "the east end" };
+        static readonly string[] On = { "the terrace", "the stairs to the terrace", "the porch of the old house", "the road", "the roof of the ice factory", "the stairs to the roof", "the big boat", "the west boat", "the east boat", "the dock", "the harbour road" }, AtThe = { "the auto stand", "the building site", "the west end", "the east end", "the containers", "the harbour office", "the cold store", "the harbour gate", "the fish market" };
+        string shown = "the road"; static string Named(SdWorld w) => w.X1 > 30 ? "the harbour road" : "the road"; public bool Harbour => X1 > 30;
         // "on the terrace", "in the tea shop"
         public string Where(Vector3 p) { string s = Place(p); return (s == "the water lorry" ? "beside " : Array.IndexOf(On, s) >= 0 ? "on " : Array.IndexOf(AtThe, s) >= 0 ? "at " : "in ") + s; }
-        public string Place(Vector3 p) { foreach (var q in places) if (q.Has(p)) return q.name; return "the road"; }
+        public string Place(Vector3 p) { foreach (var q in places) if (q.Has(p)) return q.name; return shown; }
 
         /* ---------- the ways through the street ---------- */
-        const float C = .4f; const int NX = 125, NZ = 69; int[] first; readonly List<Vector3> node = new List<Vector3>(); readonly List<int> cellOf = new List<int>(); int[] link, more; float[] tight; public int Nodes => node.Count; public Vector3 NodeAt(int i) => node[i];
+        const float C = .4f; int NX, NZ; int[] first; readonly List<Vector3> node = new List<Vector3>(); readonly List<int> cellOf = new List<int>(); int[] link, more; float[] tight; public int Nodes => node.Count; public Vector3 NodeAt(int i) => node[i];
         static readonly int[] DX = { 1, 0, -1, 0, 1, -1, -1, 1 }, DZ = { 0, 1, 0, -1, 1, 1, -1, -1 };
         public void Map()
         {
@@ -146,7 +151,7 @@ namespace TorchTag
         bool[] open; float[] g; int[] from, stamp; int mark; int[] heap; float[] key; int hn; public readonly List<int> good = new List<int>();
         public int Closest(Vector3 p)
         {
-            int best = -1; float bd = 1e9f; int cx = (int)((p.x - X0) / C), cz = (int)((p.z - Z0) / C); for (int r = 0; r < 6 && best < 0; r++) for (int z = cz - r; z <= cz + r; z++) for (int x = cx - r; x <= cx + r; x++) { if (x < 0 || z < 0 || x >= NX || z >= NZ || Mathf.Max(Mathf.Abs(x - cx), Mathf.Abs(z - cz)) != r) continue; for (int j = first[z * NX + x]; j >= 0; j = more[j]) { if (open != null && !open[j]) continue; float dy = Mathf.Abs(node[j].y - p.y); float d = (node[j] - p).sqrMagnitude + dy * dy * 8 + (dy > 1.3f ? 60 : 0); if (d < bd) { bd = d; best = j; } } } return best;
+            int best = -1; float bd = 1e9f; int cx = (int)((p.x - X0) / C), cz = (int)((p.z - Z0) / C); for (int r = 0; r < 6 && (best < 0 || bd >= 60); r++) for (int z = cz - r; z <= cz + r; z++) for (int x = cx - r; x <= cx + r; x++) { if (x < 0 || z < 0 || x >= NX || z >= NZ || Mathf.Max(Mathf.Abs(x - cx), Mathf.Abs(z - cz)) != r) continue; for (int j = first[z * NX + x]; j >= 0; j = more[j]) { if (open != null && !open[j]) continue; float dy = Mathf.Abs(node[j].y - p.y); float d = (node[j] - p).sqrMagnitude + dy * dy * 8 + (dy > 1.3f ? 60 : 0); if (d < bd) { bd = d; best = j; } } } return best;
         }
         void Push(int i, float k) { int c = hn++; while (c > 0) { int p = (c - 1) >> 1; if (key[p] <= k) break; heap[c] = heap[p]; key[c] = key[p]; c = p; } heap[c] = i; key[c] = k; }
         int Pop(out float k) { int r = heap[0]; k = key[0]; int l = heap[--hn]; float lk = key[hn]; int c = 0; while (true) { int a = c * 2 + 1; if (a >= hn) break; if (a + 1 < hn && key[a + 1] < key[a]) a++; if (key[a] >= lk) break; heap[c] = heap[a]; key[c] = key[a]; c = a; } heap[c] = l; key[c] = lk; return r; }
@@ -154,7 +159,7 @@ namespace TorchTag
         public float Path(Vector3 a, Vector3 b, List<Vector3> way, Func<int, float> danger = null)
         {
             way.Clear(); int s = Closest(a), e = Closest(b); if (s < 0 || e < 0) return -1; mark++; hn = 0; var goal = node[e]; g[s] = 0; from[s] = -1; stamp[s] = mark; Push(s, 0); int guard = 0; bool ok = false;
-            while (hn > 0 && guard++ < 60000)
+            while (hn > 0 && guard++ < 90000)
             {
                 int i = Pop(out float k); if (i == e) { ok = true; break; } var p = node[i]; float gi = g[i]; { float hx0 = goal.x - p.x, hz0 = goal.z - p.z; if (k > gi + Mathf.Sqrt(hx0 * hx0 + hz0 * hz0) + .01f) continue; }
                 for (int q = 0; q < 8; q++) { int j = link[i * 8 + q]; if (j < 0) continue; float c = gi + (q < 4 ? C : C * 1.4142f) + tight[j] * C + (danger != null ? danger(j) * C : 0); if (stamp[j] == mark && c >= g[j] - 1e-4f) continue; stamp[j] = mark; g[j] = c; from[j] = i; var o = node[j]; float hx = goal.x - o.x, hz = goal.z - o.z; if (hn < heap.Length - 1) Push(j, c + Mathf.Sqrt(hx * hx + hz * hz)); }

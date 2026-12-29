@@ -30,6 +30,7 @@ namespace TorchTag
         public static bool Way { get => I("way", 1) == 1; set => PlayerPrefs.SetInt("sd-way", value ? 1 : 0); }           // the arrows on the ground
         public static bool Help { get => I("help", 1) == 1; set => PlayerPrefs.SetInt("sd-help", value ? 1 : 0); }         // the line that says what to do now
         public static int View { get => I("view", 0); set => PlayerPrefs.SetInt("sd-view", value); }                    // 0 with your own eyes (FPP), 1 from behind the shoulder (TPP)
+        public static int Map { get => SdStreet.Force >= 0 ? SdStreet.Force : Mathf.Clamp(I("map", 0), 0, 1); set => PlayerPrefs.SetInt("sd-map", value); }     // 0 the street, 1 the harbour
         public static bool FppOnly { get => I("fpponly", 0) == 1; set => PlayerPrefs.SetInt("sd-fpponly", value ? 1 : 0); }     // a room that you lead
         public static int Layout { get => Mathf.Clamp(I("layout", 0), 0, 2); set => PlayerPrefs.SetInt("sd-layout", value); }
 

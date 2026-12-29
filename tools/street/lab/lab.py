@@ -2,12 +2,12 @@
 #   python3 lab.py <out.jpg> <w> <h> x,y,z yaw pitch fov [more views]          environment: PLAIN=1 (weak phones), LOOK, ...
 import sys,os,re,struct,subprocess,json,math,time,tempfile
 import numpy as np, cv2, moderngl, astc_encoder as ae
-HERE=os.path.dirname(os.path.abspath(__file__)); RES=os.environ.get('RES','/home/claude/rw/unity/Assets/Resources/Street/')
+HERE=os.path.dirname(os.path.abspath(__file__)); RES=os.environ.get('RES','/home/claude/rw/unity/Assets/Resources/Street/'); SH=os.environ.get('SHARED','/home/claude/rw/unity/Assets/Resources/Street/')       # the harbour has its own files and shares the pictures
 def shader(name,defs=()):
-    s=open(RES+name+'.shader').read(); src=re.search(r'CGPROGRAM(.*?)ENDCG',s,re.S).group(1); src=re.sub(r'#pragma (vertex|fragment|target|multi_compile\S*|shader_feature\S*|skip_variants|only_renderers).*','',src); vs=re.search(r'#pragma vertex (\w+)',s).group(1); fs=re.search(r'#pragma fragment (\w+)',s).group(1); src=''.join('#define %s 1\n'%d for d in defs)+src; out={}
+    s=open(SH+name+'.shader').read(); src=re.search(r'CGPROGRAM(.*?)ENDCG',s,re.S).group(1); src=re.sub(r'#pragma (vertex|fragment|target|multi_compile\S*|shader_feature\S*|skip_variants|only_renderers).*','',src); vs=re.search(r'#pragma vertex (\w+)',s).group(1); fs=re.search(r'#pragma fragment (\w+)',s).group(1); src=''.join('#define %s 1\n'%d for d in defs)+src; out={}
     with tempfile.TemporaryDirectory() as t:
         for st,e in(('vert',vs),('frag',fs)):
-            f=f'{t}/s.{st}.hlsl'; open(f,'w').write(src); r=subprocess.run(['glslangValidator','-D','-V','-I'+HERE,'-I'+RES,'-S',st,'-e',e,'--auto-map-bindings','--auto-map-locations','--hlsl-iomap','-o',f'{t}/{st}.spv',f],capture_output=True,text=True)
+            f=f'{t}/s.{st}.hlsl'; open(f,'w').write(src); r=subprocess.run(['glslangValidator','-D','-V','-I'+HERE,'-I'+SH,'-S',st,'-e',e,'--auto-map-bindings','--auto-map-locations','--hlsl-iomap','-o',f'{t}/{st}.spv',f],capture_output=True,text=True)
             if r.returncode: print(name,st,r.stdout[-3000:]); sys.exit(1)
             r=subprocess.run(['spirv-cross',f'{t}/{st}.spv','--version','450','--no-420pack-extension','--combined-samplers-inherit-bindings']+(['--flatten-ubo'] if 0 else []),capture_output=True,text=True); g=r.stdout
             if r.returncode: print(r.stderr); sys.exit(1)
@@ -47,7 +47,7 @@ class Prog:
                 a=np.asarray(v,'f4'); a=a.T if a.ndim==2 else a; q=a.tobytes(); d[m['offset']:m['offset']+len(q)]=q
             b.write(bytes(d)); b.bind_to_uniform_block(bi)
 def pic(f,ctx,arr=False,rep=False):
-    r=open(RES+f+'.bytes','rb').read(); a,b,bl,m=struct.unpack_from('<4i',r); o=16; w=h=a; n=1
+    r=open((RES if os.path.exists(RES+f+'.bytes') else SH)+f+'.bytes','rb').read(); a,b,bl,m=struct.unpack_from('<4i',r); o=16; w=h=a; n=1
     if arr: n=b
     elif b>1: h=b
     q=ae.ASTCContext(ae.ASTCConfig(ae.ASTCProfile.LDR,bl,bl,1,60),2); sw=ae.ASTCSwizzle.from_str('RGBA'); L=[]
@@ -73,8 +73,8 @@ class Street:
         for i in range(n): k=r[o]; v=struct.unpack_from('<5f',r,o+1); l=np.frombuffer(r,'u1',48,o+21).reshape(16,3); o+=69; s.dec.append((k,v,l))
 if __name__=='__main__':
     out,W,H=sys.argv[1],int(sys.argv[2]),int(sys.argv[3]); v=sys.argv[4:]; ctx=moderngl.create_standalone_context(backend='egl'); t0=time.time(); st=Street(ctx); tex={'_Tiles':pic('street_t',ctx,True,True),'_Relief':pic('street_r',ctx,True,True),'_Lit':pic('street_l',ctx),'_Ways':pic('street_d',ctx)}; sky=pic('street_s',ctx); sky.repeat_x=True; print('loaded %.0f s'%(time.time()-t0)); d=cv2.imread(os.environ.get('ST','/tmp/st/')+'decals.png',-1)[::-1,:,[2,1,0,3]]; dt=ctx.texture((1024,1024),4,np.ascontiguousarray(d).tobytes()); dt.build_mipmaps(); dt.filter=(moderngl.LINEAR_MIPMAP_LINEAR,moderngl.LINEAR); dt.anisotropy=8
-    G=dict(_SdRocket=[float(q) for q in os.environ.get('ROCKET','0,0,0,0').split(',')],_SdFlash=(0,-99,0,.02),_SdFlashC=(0,0,0,0),_SdHazeA=[float(q) for q in os.environ.get('HA','.040,.038,.092,.34').split(',')],_SdHazeB=[float(q) for q in os.environ.get('HB','.30,.11,.08,1').split(',')],_SdHazeK=(math.sin(math.radians(78)),math.cos(math.radians(78)),1/34.,0),_SdLift=[float(q) for q in os.environ.get('LIFT','.040,.041,.047,0').split(',')],_SdLook=float(os.environ.get('LOOK','2.0')),_Time=(0,3.3,0,0),_Bright=float(os.environ.get('BRIGHT','.17')),_Own=(0,0,0,0),_SdKolam=(0,0,0,0),_SdKolamAt=(0,0,0,0))
-    P=Prog(ctx,'SdStreet',('SD_PLAIN',) if os.environ.get('PLAIN') else ()); Q=Prog(ctx,'SdSky'); L=Prog(ctx,'SdGlow'); D=Prog(ctx,'SdDecal'); [q.set(**G) for q in(P,Q,L,D)]
+    G=dict(_SdRocket=[float(q) for q in os.environ.get('ROCKET','0,0,0,0').split(',')],_SdFlash=(0,-99,0,.02),_SdFlashC=(0,0,0,0),_SdHazeA=[float(q) for q in os.environ.get('HA','.040,.038,.092,.34').split(',')],_SdHazeB=[float(q) for q in os.environ.get('HB','.30,.11,.08,1').split(',')],_SdHazeK=(math.sin(math.radians(float(os.environ.get('SUN','78')))),math.cos(math.radians(float(os.environ.get('SUN','78')))),1/float(os.environ.get('FAR','34')),0),_Deep=(.045,.115,.125,1),_SeaLow=(.62,.56,.50,1),_SeaHigh=(.26,.38,.54,1),_SeaSun=(math.sin(math.radians(58))*math.cos(math.radians(14)),math.sin(math.radians(14)),math.cos(math.radians(58))*math.cos(math.radians(14)),0),_SeaSunC=(1.9,1.25,.70,0),_SdLift=[float(q) for q in os.environ.get('LIFT','.040,.041,.047,0').split(',')],_SdLook=float(os.environ.get('LOOK','2.0')),_Time=(0,3.3,0,0),_Bright=float(os.environ.get('BRIGHT','.17')),_Own=(0,0,0,0),_SdKolam=(0,0,0,0),_SdKolamAt=(0,0,0,0))
+    P=Prog(ctx,'SdStreet',('SD_PLAIN',) if os.environ.get('PLAIN') else ()); Q=Prog(ctx,'SdSky'); L=Prog(ctx,'SdGlow'); D=Prog(ctx,'SdDecal'); SEA=Prog(ctx,'SdSea') if os.environ.get('SEA') else None; [q.set(**G) for q in(P,Q,L,D,SEA) if q]
     va=[(nm,piv,ctx.vertex_array(P.p,[(vb,'3f4 4i1/v 4i1/v 4f1/v 4f2/v 2f2/v'.replace('4i1/v','4ni1').replace('4f1/v','4f1').replace('4f2/v','4nu2').replace('2f2/v','2nu2'),*P.attr)],ib,index_element_size=4)) for nm,piv,vb,ib,ni in st.parts] if 0 else None
     # moderngl knows no normalised 8/16 bit corners everywhere: turned into floats here
     VT=np.dtype([('p','<f4',3),('n','i1',4),('t','i1',4),('c','u1',4),('u','<u2',4),('l','<u2',2)]); va=[]
@@ -98,12 +98,15 @@ if __name__=='__main__':
         for j in range(3):
             for m in range(3): b=i*16+j*4+m; ix+=[b,b+4,b+5,b,b+5,b+1]
     dv=ctx.vertex_array(D.p,[(ctx.buffer(np.array(g,'f4').tobytes()),'4f 4f 2f',*D.attr)],ctx.buffer(np.array(ix,'u4').tobytes()),index_element_size=4)
+    if SEA: ya=float(os.environ['SEA']); se=ctx.vertex_array(SEA.p,[(ctx.buffer(np.array([(-200,ya,13.03,1),(-200,ya,260,1),(200,ya,260,1),(200,ya,13.03,1)],'f4').tobytes()),'4f',*SEA.attr)],ctx.buffer(np.array([0,1,2,0,2,3],'u4').tobytes()),index_element_size=4)
     S=2; fb=ctx.framebuffer([ctx.texture((W*S,H*S),4)],ctx.depth_renderbuffer((W*S,H*S)))
     for n in range(0,len(v),4):
         p=[float(q) for q in v[n].split(',')]; VP=persp(float(v[n+3]),W/H,.05,160)@look(p,float(v[n+1]),float(v[n+2])); fb.use(); ctx.clear(0,0,0,1,depth=1); I=np.eye(4)
         def frame(q,t,M=I): q.set(UNITY_MATRIX_VP=VP,unity_ObjectToWorld=M,unity_WorldToObject=np.linalg.inv(M),_WorldSpaceCameraPos=p); q.use(t)
         ctx.disable(moderngl.DEPTH_TEST|moderngl.CULL_FACE|moderngl.BLEND); frame(Q,{'_MainTex':sky}); sv.render(); ctx.enable(moderngl.DEPTH_TEST|moderngl.CULL_FACE); ctx.front_face='cw'
         for nm,piv,a in va: M=np.eye(4); M[:3,3]=piv; frame(P,tex,M); a.render()
-        ctx.disable(moderngl.CULL_FACE); ctx.enable(moderngl.BLEND); fb.depth_mask=False; ctx.blend_func=(moderngl.SRC_ALPHA,moderngl.ONE_MINUS_SRC_ALPHA); ctx.polygon_offset=(-1,-1); frame(D,{'_MainTex':dt}); dv.render(); ctx.polygon_offset=(0,0); ctx.blend_func=(moderngl.ONE,moderngl.ONE); frame(L,{}); gv.render(); fb.depth_mask=True
+        ctx.disable(moderngl.CULL_FACE)
+        if SEA: frame(SEA,{}); se.render()
+        ctx.enable(moderngl.BLEND); fb.depth_mask=False; ctx.blend_func=(moderngl.SRC_ALPHA,moderngl.ONE_MINUS_SRC_ALPHA); ctx.polygon_offset=(-1,-1); frame(D,{'_MainTex':dt}); dv.render(); ctx.polygon_offset=(0,0); ctx.blend_func=(moderngl.ONE,moderngl.ONE); frame(L,{}); gv.render(); fb.depth_mask=True
         a=np.frombuffer(fb.read(components=3),np.uint8).reshape(H*S,W*S,3)[::-1,:,::-1]; a=cv2.resize(a,(W,H),interpolation=cv2.INTER_AREA); cv2.imwrite(out.replace('.jpg','_%d.jpg'%(n//4)),a,[cv2.IMWRITE_JPEG_QUALITY,93])
     print('drawn %.0f s'%(time.time()-t0))

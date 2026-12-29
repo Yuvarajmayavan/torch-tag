@@ -135,7 +135,7 @@ class Kit:
             u=u-d*np.dot(u,d); u/=max(1e-9,np.linalg.norm(u)); w=np.cross(d,u); q=r[i] if hasattr(r,'__len__') else r; rows.append([p+(u*math.cos(t)+w*math.sin(t))*q for t in np.arange(n)*2*math.pi/n])
         o=np.dot(np.cross(rows[0][1]-rows[0][0],rows[1][0]-rows[0][0]),rows[0][0]-pts[0])>0; s.ring(rows,lay,tint,em,uvk=uvk,flip=o)
         if cap: s.disc(rows[0],lay,tint,em,pts[0]-pts[1]); s.disc(rows[-1],lay,tint,em,pts[-1]-pts[-2])
-    def sheet(s,fn,nu,nv,lay,tint=(1,1,1),two=True,uvk=1,uvbox=None,n=None):    # cloth, leaves, curved panels: fn(u,v) -> point
+    def sheet(s,fn,nu,nv,lay,tint=(1,1,1),two=True,uvk=1,uvbox=None,n=None,uvo=0):    # cloth, leaves, curved panels: fn(u,v) -> point
         P=[[V(fn(i/nu,j/nv),float) for i in range(nu+1)] for j in range(nv+1)]; N=np.zeros((nv+1,nu+1,3))
         for j in range(nv):
             for i in range(nu):
@@ -147,7 +147,7 @@ class Kit:
         for j in range(nv):
             for i in range(nu):
                 q=((j,i),(j,i+1),(j+1,i+1),(j+1,i)); p=[P[a][b] for a,b in q]; nn=[N[a,b] for a,b in q]
-                uv=[(uvbox[0]+(uvbox[2]-uvbox[0])*b/nu,uvbox[1]+(uvbox[3]-uvbox[1])*a/nv) if uvbox else (b/nu*lu*k,a/nv*lv*k) for a,b in q]; g=sum(nn); s.face(p,lay,tint,0,uv,n=g,nn=nn)
+                uv=[(uvbox[0]+(uvbox[2]-uvbox[0])*b/nu,uvbox[1]+(uvbox[3]-uvbox[1])*a/nv) if uvbox else (b/nu*lu*k,(a/nv*lv+uvo)*k) for a,b in q]; g=sum(nn); s.face(p,lay,tint,0,uv,n=g,nn=nn)
                 if two: s.face(p,lay,tint,0,uv,n=-g,nn=[-w for w in nn])
         s.group+=1
     # a picture from a sign sheet on a flat board: (x,y,w,h) in the 1024 sheet

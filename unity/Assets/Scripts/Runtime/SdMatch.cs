@@ -38,7 +38,7 @@ namespace TorchTag
         public SdPhase phase = SdPhase.Ready; public float clock, wait = 3, over; public readonly int[] score = new int[2], locks = new int[2]; public readonly int[] order = new int[DoorN], won = { -1, -1, -1, -1, -1, -1, -1 }; public int at = -1; float shineIn;
         public SdRule rule; public float ruleT; readonly List<SdRule> bag = new List<SdRule>(); public readonly bool[] asked = new bool[2]; public string answer; public Vector3 answerAt; public float answerT; public int winner = -1, shots, hits; public float Limit = 660; int keyId;
         public SdDoor Door => at >= 0 && at < DoorN ? W.doors[order[at] - 1] : null; public bool Last => at == DoorN - 1 && !School; public int Need => Last || School ? 1 : Locks;
-        public static readonly Vector3[] TeaAt = { new Vector3(-.2f, .14f, -4.3f), new Vector3(15.6f, .14f, 8.3f), new Vector3(-13.6f, .05f, -10.4f) }; public readonly float[] tea = new float[3];
+        public Vector3[] TeaAt => teaAt ?? (teaAt = new[] { W.Spot("tea0"), W.Spot("tea1"), W.Spot("tea2") }); Vector3[] teaAt; public readonly float[] tea = new float[3];
         public Action<SdMan, SdMan> Fell; public static int Us; public bool Mirror; public SdNet Net;       // the team of the person in front of this phone: always blue for him
 
         public static readonly string[] Who = { "kabir", "meera", "arjun", "vix", "ghost", "major", "seven", "ghost" }, Name = { "YUVA", "ANITHA", "ARJUN", "VEERA", "LEO", "MAJOR PANDI", "SEVEN", "SHADOW" };
@@ -203,7 +203,7 @@ namespace TorchTag
             // of a pair of doors the one nearer to the team behind comes first
             if ((at == 1 || at == 4) && score[0] != score[1]) { int a = order[at], b = order[at + 1]; bool west = W.doors[a - 1].p.x < 0, need = score[0] < score[1]; if (west != need) { order[at] = b; order[at + 1] = a; } }
             Say(SdEv.Shine, order[at], -1, at, 0, Door.p);
-            if (Last && !School) { EndRule(); foreach (var m in men) m.keys = 0; keys.Clear(); var g = new SdKey { id = ++keyId, p = new Vector3(0, W.Floor(new Vector3(0, 4, -7.6f), 1, .1f, out _), -7.6f), t = 1e9f, gold = true }; keys.Add(g); Say(SdEv.Gold, g.id, -1, 0, 0, g.p); }
+            if (Last && !School) { EndRule(); foreach (var m in men) m.keys = 0; keys.Clear(); var g = new SdKey { id = ++keyId, p = W.Spot("gold"), t = 1e9f, gold = true }; g.p.y = W.Floor(g.p + new Vector3(0, .5f, 0), 1, .1f, out _); keys.Add(g); Say(SdEv.Gold, g.id, -1, 0, 0, g.p); }
         }
         /* ---------- the lesson before the first match: one enemy who does not shoot, one key, one door ---------- */
         public bool School { get; private set; }

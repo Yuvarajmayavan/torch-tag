@@ -25,6 +25,9 @@
   tools/street. Surfaces, small props and the evening sky ("belfast_sunset_puresky", changed) from Poly Haven
   (https://polyhaven.com), CC0. Signs are set in Noto Sans Tamil and the game's own fonts (SIL Open Font License 1.1). The NammaVelai
   boards show the logo of the maker's own project (nammavelai.in), set in Baloo Thambi 2 (SIL Open Font License 1.1).
+- `Assets/Resources/Harbour/*` (SEVEN DOORS, second map): boats, buildings, containers, signs, sea and light are the game's own, built by
+  tools/street/harbour.py. Surfaces, small props and the morning sky ("kloppenheim_06_puresky", changed) from Poly Haven
+  (https://polyhaven.com), CC0. The sound of the sea is made from scratch (tools/sound/harbour.py).
 - `Assets/Resources/Fighters/sd_moves.bytes` (SEVEN DOORS): motions from the Universal Animation Library by Quaternius
   (https://quaternius.com), CC0, moved onto our own fighters by tools/fighters/ual.py.
 

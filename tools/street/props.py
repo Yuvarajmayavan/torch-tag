@@ -5,13 +5,14 @@ import numpy as np
 from PIL import Image
 PH=os.environ.get('PH','/tmp/rb/ph/'); O=sys.argv[1]
 WANT={'covered_car':2600,'plastic_monobloc_chair_01':760,'Barrel_01':420,'old_tyre':420,'plastic_jerrycan':420,'wooden_military_crate':620,'old_military_crate':460,'cardboard_box_01':300,'power_box_01':300,'utility_box_02':460,'painted_wooden_bench':630,'metal_stool_01':460,'wooden_stool_01':460,'wooden_table_02':196,'potted_plant_04':1100,'planter_pot_clay':300,'wicker_basket_01':620,'portable_generator':1000,'brass_pot_01':380,'metal_jug':380,'industrial_wall_lamp':420,'ceiling_fan':620,'old_bed_frame':760,'television_02':420,'worn_metal_rack':760,'painted_wooden_cabinet_02':966,'wooden_bucket_01':420,'concrete_road_barrier':520,'boombox':520,'tool_cart':900,'exterior_aircon_unit':900,'round_wooden_table_01':520,'metal_toolbox':420,'vintage_suitcase':520,'brass_diya_lantern':620,'old_bed':0}
-BIG={'covered_car','Barrel_01','wooden_military_crate','old_military_crate','painted_wooden_bench','concrete_road_barrier','plastic_monobloc_chair_01','painted_wooden_cabinet_02','round_wooden_table_01','tool_cart','utility_box_02'}      # these get 512 dots, small things 256
+if os.environ.get('MAP')=='harbour': WANT={'plastic_crate_01':300,'plastic_crate_02':300,'lifebuoy':260,'life_jacket':300,'ocean_buoy':420,'industrial_pastic_container':420,'industrial_storage_cart':620,'wooden_crate_01':260,'barrel_03':300,'wicker_basket_02':420,'propane_tank':420,'plastic_crate_03':300}
+BIG={'industrial_pastic_container','covered_car','Barrel_01','wooden_military_crate','old_military_crate','painted_wooden_bench','concrete_road_barrier','plastic_monobloc_chair_01','painted_wooden_cabinet_02','round_wooden_table_01','tool_cart','utility_box_02'}      # these get 512 dots, small things 256
 USED=['Barrel_01', 'boombox', 'brass_pot_01', 'cardboard_box_01', 'ceiling_fan', 'concrete_road_barrier', 'covered_car', 'exterior_aircon_unit', 'metal_jug', 'metal_stool_01', 'metal_toolbox', 'old_bed_frame', 'old_military_crate', 'old_tyre', 'painted_wooden_bench', 'painted_wooden_cabinet_02', 'planter_pot_clay', 'plastic_jerrycan', 'plastic_monobloc_chair_01', 'portable_generator', 'potted_plant_04', 'power_box_01', 'round_wooden_table_01', 'television_02', 'tool_cart', 'utility_box_02', 'wicker_basket_01', 'wooden_bucket_01', 'wooden_military_crate', 'wooden_stool_01', 'wooden_table_02', 'worn_metal_rack']; cells=[]; lib={}
 def pic(im,cs):
     if im is None: return None
     f=bpy.path.abspath(im.filepath); return f if os.path.exists(f) else None
 for name,want in WANT.items():
-    if not os.path.isdir(PH+name) or not want or name not in USED: continue
+    if not os.path.isdir(PH+name) or not want or (name not in USED and os.environ.get('MAP')!='harbour'): continue
     bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.gltf(filepath=f'{PH}{name}/{name}.gltf'); bpy.context.view_layer.update()
     obs=[o for o in bpy.data.objects if o.type=='MESH' and not o.hide_render]
     for o in bpy.data.objects: o.select_set(o in obs)

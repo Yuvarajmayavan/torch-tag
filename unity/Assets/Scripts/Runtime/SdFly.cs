@@ -7,6 +7,7 @@ namespace TorchTag
     public static class SdFly
     {
         static readonly Vector3[] high = { new Vector3(15, 8.5f, 0), new Vector3(11, 8, .6f), new Vector3(8, 7.5f, -.4f), new Vector3(18, 7.2f, .4f), new Vector3(5, 7, .4f), new Vector3(13, 6, 0), new Vector3(0, 7.5f, .4f), new Vector3(9, 5, 0), new Vector3(3, 5, 0) };
+        static readonly Vector3[] sea = { new Vector3(17, 9, 9), new Vector3(24, 9, -9), new Vector3(12, 9.5f, -9), new Vector3(8, 9, 9.5f), new Vector3(20, 8, 9.5f), new Vector3(26, 8, 9), new Vector3(4, 9.5f, -8.5f), new Vector3(0, 9, 10), new Vector3(30, 9, -10) };       // over the harbour
         public static readonly Vector3[] Six = { new Vector3(0, -1, 0), new Vector3(0, 1, 0), new Vector3(-1, 0, 0), new Vector3(1, 0, 0), new Vector3(0, 0, 1), new Vector3(0, 0, -1) };
         // where the eye is at k (0 far away .. 1 behind your shoulder, then in your head)
         public static Vector3 At(Vector3 a, Vector3 b, Vector3 eye, float k) => Vector3.Lerp(Vector3.Lerp(a, b, k), Vector3.Lerp(b, eye, k), k);
@@ -18,9 +19,9 @@ namespace TorchTag
         }
         public static float Plan(SdWorld W, Vector3 eye, float yaw, out Vector3 a, out Vector3 b)
         {
-            a = high[0]; b = eye; float best = 1e9f; foreach (float turn in new[] { 0f, 28, -28 }) foreach (float up in new[] { 16f, 30 })
+            a = (W.Harbour ? sea : high)[0]; b = eye; float best = 1e9f; foreach (float turn in new[] { 0f, 28, -28 }) foreach (float up in new[] { 16f, 30 })
             {
-                var dir = SdMatch.Dir(yaw + turn, up) * -1; float room = Room(W, eye, dir, 3.9f) - .4f; if (room < .3f) continue; var bb = eye + dir * room; foreach (var h in high) for (int s = 0; s < 2; s++) { var aa = new Vector3(s == 0 ? h.x : -h.x, h.y, h.z); float far = (aa - bb).magnitude; float k = Bad(W, aa, bb, eye) + (3.5f - room) * 1.2f + Mathf.Abs(far - 15) * .12f + Mathf.Abs(turn) * .02f; if (k < best) { best = k; a = aa; b = bb; } }
+                var dir = SdMatch.Dir(yaw + turn, up) * -1; float room = Room(W, eye, dir, 3.9f) - .4f; if (room < .3f) continue; var bb = eye + dir * room; foreach (var h in W.Harbour ? sea : high) for (int s = 0; s < 2; s++) { var aa = new Vector3(s == 0 ? h.x : -h.x, h.y, h.z); float far = (aa - bb).magnitude; float k = Bad(W, aa, bb, eye) + (3.5f - room) * 1.2f + Mathf.Abs(far - 15) * .12f + Mathf.Abs(turn) * .02f; if (k < best) { best = k; a = aa; b = bb; } }
             }
             return best;
         }

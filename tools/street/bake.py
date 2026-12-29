@@ -3,14 +3,15 @@
 #   5 write street.bytes (picture), world.bytes (what stops people and bullets, doors, places) and the light pictures
 import sys,os,struct,subprocess,math,time
 import numpy as np, cv2
-import kit,street,map as M
+import kit,street
+from place import M,N as PL,library,MAP
 from kit import TILE,SRC
 K=street.K; ST=os.environ.get('ST','/tmp/st/'); PH=os.environ.get('PH','/tmp/rb/ph/'); HERE=os.path.dirname(os.path.abspath(__file__))
 SIZE=int(sys.argv[1]) if len(sys.argv)>1 else 1024; RAYS=int(sys.argv[2]) if len(sys.argv)>2 else 16
 LAMPS=3.5; SKYL=1.25; EMB=.5; BULB=2.6
-t0=time.time()
+t0=time.time(); os.environ['LAMPGRID']='%g,%g,%g,%g'%(PL.x0-6,PL.z0-13.5,PL.x1+16.5,PL.z1+16)
 def say(*a): print('%5.0f s'%(time.time()-t0),*a,flush=True)
-street.library(ST); M.everything(); F=K.f; say(len(F),'faces')
+library(); M.everything(); F=K.f; say(len(F),'faces')
 import scene; scene.made()
 lin=lambda c:np.maximum(0,np.asarray(c,float))**2.2
 # ---- mean colours of the pictures, for the bounced light
@@ -35,7 +36,7 @@ for i,(P,N,U,l,t,e,g,tag) in enumerate(F):
     if B>A: u,v,a0,b0,A,B=v,u,b0,a0,B,A
     dim[i]=(A,B); poly.append((u,v,a0,b0,p,n))
 say('flat pieces, together %.0f square metres'%area.sum())
-R0=[('x',-25.3,25.3),('z',-12.8,15.4)]; inside=(np.abs(ctr[:,0])<25.3)&(ctr[:,2]>-12.8)&(ctr[:,2]<15.4)
+inside=(ctr[:,0]>PL.x0-.3)&(ctr[:,0]<PL.x1+.3)&(ctr[:,2]>PL.z0-.3)&(ctr[:,2]<PL.z1+.4)
 def fill(d,dens):       # O,A,B,N for the calculator, with w x h dots (dens 0: one big square)
     A,B=dim[d]; u,v,a0,b0,p,n=poly[d]; w=min(1000,int(round(A*dens))); h=min(1000,int(round(B*dens))); 
     w=max(1,w) if A*dens>.3 or not dens else 0; h=max(1,h) if B*dens>.3 or not dens else 0
@@ -52,10 +53,12 @@ def triangles():
     for i,f in enumerate(F):
         p=f[0]; e=f[5]; em=alb[i]*(EMB if e else 0)*e; so=0 if e and area[i]<.02 else 1
         for k in range(1,len(p)-1): o.append(np.concatenate([p[0],p[k],p[k+1],alb[i],em,[so]]))
+    if PL.sea is not None: s=np.array([.10,.17,.20]); q=[np.array(p,float) for p in((-160,PL.sea,13.05),(-160,PL.sea,160),(160,PL.sea,160),(160,PL.sea,13.05))]; o+=[np.concatenate([q[0],q[k],q[k+1],s,s*0,[1]]) for k in(1,2)]
     return np.array(o,'<f4')
 tri=triangles(); say(len(tri),'triangles')
 lamps=[]
 for l in K.lamps:
+    if l['kind']=='SUN': az,el=math.radians(l['az']),math.radians(l['el']); lamps.append([3,0,0,0,*l['c'],-math.sin(az)*math.cos(el),-math.sin(el),-math.cos(az)*math.cos(el),l['size'],0,0]); continue
     k={'POINT':0,'SPOT':1,'AREA':2}[l['kind']]; pw=l['w']*LAMPS*(BULB if l['w']<1.0 else 1); c=np.array(l['c'])*pw/(4*math.pi) if k<2 else np.array(l['c'])*pw/(4*math.pi); a=np.array(l['aim'])-np.array(l['p']) if l['aim'] else np.array((0,-1,0.)); a=a/np.linalg.norm(a); co=math.cos(math.radians((l['cone'] or 360)/2)); lamps.append([k,*l['p'],*c,*a,l['size'],co,co+(1-co)*.85*.9])
 lamps=np.array(lamps,'<f4')
 sky=cv2.imread(ST+'sky.jpg')[...,::-1]; sky=cv2.resize(sky,(1024,256),interpolation=cv2.INTER_AREA).astype(np.float32)/255; sky=(sky**2.2*SKYL).astype('<f4')
@@ -68,7 +71,7 @@ def blocked(p,m=.22):       # p: n x 3
     out=np.zeros(len(p),bool)
     for c,h,r in zip(C,H,Q): d=(p-c)@r.T; out|=(np.abs(d)<h+m).all(1)
     return out
-gx=np.arange(-24.8,24.9,.3); gz=np.arange(-12.3,14.95,.3); X,Z=np.meshgrid(gx,gz,indexing='ij'); sh=X.shape
+gx=np.arange(PL.x0+.2,PL.x1-.1,.3); gz=np.arange(PL.z0+.2,PL.z1-.05,.3); X,Z=np.meshgrid(gx,gz,indexing='ij'); sh=X.shape
 def floor(y): return ~(blocked(np.column_stack([X.ravel(),np.full(X.size,y+.62),Z.ravel()]))|blocked(np.column_stack([X.ravel(),np.full(X.size,y+1.35),Z.ravel()]))).reshape(sh)
 def flood(free,seeds):
     m=np.zeros((sh[0]+2,sh[1]+2),np.uint8); m[1:-1,1:-1]=(~free).astype(np.uint8); v=np.zeros(sh,np.uint8)
@@ -76,21 +79,20 @@ def flood(free,seeds):
         i,j=int(round((x-gx[0])/.3)),int(round((z-gz[0])/.3))
         if free[i,j]: n,lab=cv2.connectedComponents(free.astype(np.uint8),connectivity=4); v|=(lab==lab[i,j]).astype(np.uint8)
     return v>0
-low=flood(floor(.0),[(-23,-3),(23,-3)]); up=flood(floor(3.5)&(np.abs(X)<8.8)&(Z<-5.2),[(0,-7),(-7.8,-8),(7.8,-8)]); say('floor cells',int(low.sum()),'terrace cells',int(up.sum()))
+FL=[(y,flood(floor(y)&f(X,Z),s)) for y,f,s in PL.floors]; low=FL[0][1]; say('floor cells',[int(q.sum()) for _,q in FL])
 if __name__=='__main__':
-    rg=np.random.default_rng(5); a=np.column_stack([X[low],Z[low]]); b=np.column_stack([X[up],Z[up]]); W=[]
-    for i in range(760): p=a[rg.integers(len(a))]; W.append((p[0]+rg.uniform(-.14,.14),rg.choice([.35,.9,1.35,1.75,2.1,2.5]),p[1]+rg.uniform(-.14,.14)))
-    for i in range(240): p=b[rg.integers(len(b))]; W.append((p[0],3.5+rg.choice([.35,.9,1.35,1.75,2.2]),p[1]))
-    for s in(-1,1):
-        for t in np.linspace(0,1,12): W.append((s*(14.4-5.4*t),.05+3.45*t+1.6,-7.9))
-    for x in range(-23,24,3): W+=[(x,3.2,0.2),(x,5.5,.2),(x,8.5,-1.0)]
+    rg=np.random.default_rng(5); W=[]
+    for k,(y0,q) in enumerate(FL):
+        a=np.column_stack([X[q],Z[q]])
+        for i in range([1500 if MAP=='harbour' else 760,240,160][k]): p=a[rg.integers(len(a))]; W.append((p[0]+rg.uniform(-.14,.14),y0+rg.choice([.35,.9,1.35,1.75,2.1,2.5]),p[1]+rg.uniform(-.14,.14)))
+    W+=PL.stairs+PL.high
     W=np.array(W,'<f4'); 
     for d in range(len(F)): record(d,0,0,0)
     write(np.arange(len(F)),np.zeros((0,6))); 
     with open(ST+'views.bin','wb') as f: f.write(np.int32(len(W)).tobytes()); f.write(W.tobytes())
     print(subprocess.run([ST+'lamp','cull',ST+'scene.bin',ST+'views.bin',ST+'see.bin'],capture_output=True,text=True).stdout); sb=np.fromfile(ST+'see.bin',np.uint8); see=(sb&1)>0; back=sb==2; tg=np.array([f[7] for f in F]); print('only seen from behind:',int(back.sum()),{t:(int((back&(tg==t)).sum()),round(float(area[back&(tg==t)].sum()),1)) for t in sorted(set(tg.tolist())) if (back&(tg==t)).sum()>20}); np.save(ST+'back.npy',back); leaf=np.array([f[7][:4]=='leaf' for f in F]); see|=leaf; sel=np.nonzero(see)[0]; say('kept',len(sel),'faces,',sum(len(F[i][0])-2 for i in sel),'triangles, %.0f square metres'%area[sel].sum())
     # ---- places in the light map: as many dots a metre as fit
-    dn=np.where(inside,np.where(ctr[:,1]<4.6,1.0,.62),.26); dn[(ctr[:,1]>7.4)&inside]=.4
+    dn=np.where(inside,np.where(ctr[:,1]<PL.top,1.0,.62),.26); dn[(ctr[:,1]>7.4)&inside]=.4
     def pack(k,put=False):
         w=np.zeros(len(sel),int); h=np.zeros(len(sel),int)
         for i,d in enumerate(sel):
@@ -107,7 +109,7 @@ if __name__=='__main__':
     y,pos=pack(lo); say('%.1f dots a metre, %d of %d rows'%(lo,y,SIZE)); LMUV={}
     for i,d in enumerate(sel): LMUV[d]=record(d,lo*dn[d],*pos[i])+pos[i]
     # ---- single points: light for fighters and guns (a grid), and for the pictures painted on the ground
-    GX=np.arange(-25,25.1,1.0); GY=np.array([.45,1.45,2.6,3.95,5.0]); GZ=np.arange(-12.5,15.1,1.0); D6=[(1,0,0),(-1,0,0),(0,1,0),(0,-1,0),(0,0,1),(0,0,-1)]; pts=[(x,yy,z,*n) for yy in GY for z in GZ for x in GX for n in D6]; nd=0
+    GX=np.arange(PL.x0,PL.x1+.1,1.0); GY=np.array([.45,1.45,2.6,3.95,5.0]); GZ=np.arange(PL.z0,PL.z1+.1,1.0); D6=[(1,0,0),(-1,0,0),(0,1,0),(0,-1,0),(0,0,1),(0,0,-1)]; pts=[(x,yy,z,*n) for yy in GY for z in GZ for x in GX for n in D6]; nd=0
     dec=[]
     for c in K.decal:
         a=math.radians(c['yaw']); u=np.array((math.cos(a),0,-math.sin(a))); v=np.array((math.sin(a),0,math.cos(a)))

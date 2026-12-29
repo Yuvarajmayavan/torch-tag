@@ -5,6 +5,6 @@ namespace TorchTag
 {
     // what SdTalk needs of the spoken words
     public class Line { public int who; public string text; public Line(int w, string t) { who = w; text = t; } }
-    public static class Time { public static float unscaledTime => 0; } public class Voice { public static Voice I; public static implicit operator bool(Voice v) => v != null; public bool Speaking => false; public float Say(int w, string t) => 0; }
+    public static class Time { public static float unscaledTime => 0; } public class Voice { public static Voice I; public static implicit operator bool(Voice v) => v != null; public bool Speaking => false; public float Say(int w, string t) => 0; public bool Fetch(int w, string t) => false; }
 }
 namespace UnityEngine { public static class Debug { public static int Errors; public static void Log(object o) { Errors++; System.Console.WriteLine(o); } } }

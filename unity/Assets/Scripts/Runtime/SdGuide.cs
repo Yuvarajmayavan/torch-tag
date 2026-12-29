@@ -15,7 +15,7 @@ namespace TorchTag
         public SdGuide(SevenDoors d, Transform on, Material alpha)
         {
             D = d; mesh = new Mesh { name = "the way" }; mesh.MarkDynamic(); var u = new Vector2[N * 4]; var t = new int[N * 6]; for (int i = 0; i < N; i++) { int a = i * 4; u[a] = new Vector2(0, 0); u[a + 1] = new Vector2(1, 0); u[a + 2] = new Vector2(1, 1); u[a + 3] = new Vector2(0, 1); int b = i * 6; t[b] = a; t[b + 1] = a + 3; t[b + 2] = a + 2; t[b + 3] = a; t[b + 4] = a + 2; t[b + 5] = a + 1; }
-            mesh.vertices = v; mesh.uv = u; mesh.colors = c; mesh.triangles = t; mesh.bounds = new Bounds(new Vector3(0, 2, 0), new Vector3(60, 12, 40)); go = new GameObject("the way"); go.transform.SetParent(on, false); go.AddComponent<MeshFilter>().sharedMesh = mesh; var r = go.AddComponent<MeshRenderer>(); mat = new Material(alpha) { mainTexture = Arrow }; r.sharedMaterial = mat; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false; go.SetActive(false);
+            mesh.vertices = v; mesh.uv = u; mesh.colors = c; mesh.triangles = t; mesh.bounds = new Bounds(new Vector3(0, 2, 0), new Vector3(90, 12, 60)); go = new GameObject("the way"); go.transform.SetParent(on, false); go.AddComponent<MeshFilter>().sharedMesh = mesh; var r = go.AddComponent<MeshRenderer>(); mat = new Material(alpha) { mainTexture = Arrow }; r.sharedMaterial = mat; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false; go.SetActive(false);
         }
         public bool Shown => show > .5f && way.Count > 0; public Vector3 Ahead(float m) { At2(m, D.Me.p, out var p); return p; }       // for the check: where the arrows lead
         public void End() { if (mesh) Object.Destroy(mesh); if (mat) Object.Destroy(mat); if (go) Object.Destroy(go); }
@@ -23,7 +23,6 @@ namespace TorchTag
         static Texture2D Arrow { get { if (arrow) return arrow; const int S = 96; var t = new Texture2D(S, S, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, name = "arrow" }; var p = new Color32[S * S]; for (int y = 0; y < S; y++) for (int x = 0; x < S; x++) { float a = Mathf.Abs((x + .5f) / S * 2 - 1), b = (y + .5f) / S; float line = b - (.70f - a * .50f), d = Mathf.Max(Mathf.Abs(line) * .894f - .115f, a - .78f); float core = Mathf.Clamp01(.5f - d * S * .5f), edge = Mathf.Clamp01(1 - Mathf.Max(0, d) / .10f); edge *= edge * .62f; float k = core; p[y * S + x] = new Color(k, k, k, Mathf.Max(core, edge)); } t.SetPixels32(p); t.Apply(true, true); return arrow = t; } }
 
         /* ---------- the lesson ---------- */
-        public static readonly Vector3 At = new Vector3(24.4f, 0, 3.3f), Foe = new Vector3(22.0f, 0, -1.5f); public const float Yaw = -136; public const int Door = 2;
         float stepT, turned, yaw0, walk0; bool told;
         public void Begin() { Step = -1; Next(); yaw0 = D.Yaw; walk0 = D.Walked; }
         public void Stop() { Step = -1; Point = null; What = SdDo.None; Text = ""; hasWay = false; wayT = 0; show = 0; }

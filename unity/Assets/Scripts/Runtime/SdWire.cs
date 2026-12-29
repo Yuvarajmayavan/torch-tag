@@ -15,12 +15,12 @@ namespace TorchTag
         public void U64(ulong v) { U32((uint)v); U32((uint)(v >> 32)); } public void Unit(float v, float lo, float hi, int max) { v = (v - lo) / (hi - lo); int i = float.IsNaN(v) ? 0 : (int)(Mathf.Clamp01(v) * max + .5f); if (max > 255) U16(i); else U8(i); }
         public void Str(string s) { var q = Encoding.UTF8.GetBytes(s ?? ""); int l = Math.Min(255, q.Length); U8(l); Room(l); Buffer.BlockCopy(q, 0, b, n, l); n += l; }
         // a place in the street: half a millimetre; an angle; a direction
-        public void At(Vector3 p) { Unit(p.x, -28, 28, 65535); Unit(p.y, -2, 12, 65535); Unit(p.z, -16, 18, 65535); } public void Yaw(float a) => Unit(Mathf.Repeat(a, 360), 0, 360, 65535); public void Dir(Vector3 d) { I8((int)(d.x * 126)); I8((int)(d.y * 126)); I8((int)(d.z * 126)); }
+        public void At(Vector3 p) { Unit(p.x, -42, 42, 65535); Unit(p.y, -2, 12, 65535); Unit(p.z, -26, 26, 65535); } public void Yaw(float a) => Unit(Mathf.Repeat(a, 360), 0, 360, 65535); public void Dir(Vector3 d) { I8((int)(d.x * 126)); I8((int)(d.y * 126)); I8((int)(d.z * 126)); }
 
         bool Has(int k) { if (n + k <= end) return true; Bad = true; n = end; return false; }
         public int U8() => Has(1) ? b[n++] : 0; public int I8() => (sbyte)U8(); public int U16() { if (!Has(2)) return 0; int v = b[n] | b[n + 1] << 8; n += 2; return v; } public uint U32() { if (!Has(4)) return 0; uint v = (uint)(b[n] | b[n + 1] << 8 | b[n + 2] << 16 | b[n + 3] << 24); n += 4; return v; } public ulong U64() { ulong a = U32(); return a | (ulong)U32() << 32; }
         public float Unit(float lo, float hi, int max) => lo + (hi - lo) * ((max > 255 ? U16() : U8()) / (float)max); public string Str() { int l = U8(); if (!Has(l)) return ""; var s = Encoding.UTF8.GetString(b, n, l); n += l; return s; }
-        public Vector3 At() { float x = Unit(-28, 28, 65535), y = Unit(-2, 12, 65535), z = Unit(-16, 18, 65535); return new Vector3(x, y, z); } public float Yaw() => Unit(0, 360, 65535); public Vector3 Dir() { int x = I8(), y = I8(), z = I8(); var d = new Vector3(x, y, z); float l = d.magnitude; return l < 1 ? Vector3.up : d * (1 / l); }
+        public Vector3 At() { float x = Unit(-42, 42, 65535), y = Unit(-2, 12, 65535), z = Unit(-26, 26, 65535); return new Vector3(x, y, z); } public float Yaw() => Unit(0, 360, 65535); public Vector3 Dir() { int x = I8(), y = I8(), z = I8(); var d = new Vector3(x, y, z); float l = d.magnitude; return l < 1 ? Vector3.up : d * (1 / l); }
     }
 
     // one phone's way to the others: the host talks with everybody, everybody else only with the host. "sure" messages arrive, and in their
@@ -38,7 +38,7 @@ namespace TorchTag
 
     public static class SdProto
     {
-        public const byte Version = 2;       // 2: the leader chooses FPP only, and the map
+        public const byte Version = 3;       // 2: the leader chooses FPP only. 3: the leader chooses the map, and places reach further
         public const byte Hello = 1, Welcome = 2, Seats = 3, Seat = 4, Start = 5, Events = 6, Hit = 7, Act = 8, Bye = 9, Lobby = 10, No = 11, Me = 20, Snap = 21, Ping = 22, Pong = 23;
         public const byte ActLie = 1, ActRise = 2, ActAsk = 3;
         static readonly int[] doubled = new int[1];

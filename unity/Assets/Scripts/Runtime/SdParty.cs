@@ -22,13 +22,13 @@ namespace TorchTag
         /* ---------- a room on the hotspot or Wi-Fi ---------- */
         public static bool Make()
         {
-            Leave(); Wifi(); var l = SdLan.Lead(Mp.MyName); if (l.Lost) { Note = "THE ROOM COULD NOT BE OPENED (" + l.Error + ")"; return false; } var h = new SdHostNet(l, Mp.MyName, Loadout.Fighter) { Level = SdKeys.Level, FppOnly = SdKeys.FppOnly }; l.Call = () => h.People + "|" + (h.Playing ? 1 : 0) + "|" + h.Level; Take(h, false); return true;
+            Leave(); Wifi(); var l = SdLan.Lead(Mp.MyName); if (l.Lost) { Note = "THE ROOM COULD NOT BE OPENED (" + l.Error + ")"; return false; } var h = new SdHostNet(l, Mp.MyName, Loadout.Fighter) { Level = SdKeys.Level, FppOnly = SdKeys.FppOnly, Map = SdKeys.Map }; l.Call = () => h.People + "|" + (h.Playing ? 1 : 0) + "|" + h.Level; Take(h, false); return true;
         }
         public static void Join(string ip, int port = SdLan.Port) { if (string.IsNullOrEmpty(ip)) { Note = "THIS NUMBER DOES NOT FIT. TYPE THE NUMBER ON YOUR FRIEND'S SCREEN."; return; } Leave(); Wifi(); Take(new SdGuestNet(SdLan.Join(ip, port), Mp.MyName, Loadout.Fighter, Key), false); joinT = 0; }
         public static void JoinNumber(string s) => Join(Wire.IpFromCode(s));
         /* ---------- a room on the internet ---------- */
 #if WARDOOR_PHOTON
-        public const bool Internet = true; public static bool MakeOnline() { Leave(); Look(false); AndroidNet.Release(); var h = new SdHostNet(SdCloud.Make(), Mp.MyName, Loadout.Fighter) { Level = SdKeys.Level, FppOnly = SdKeys.FppOnly }; Take(h, true); joinT = 0; return true; }
+        public const bool Internet = true; public static bool MakeOnline() { Leave(); Look(false); AndroidNet.Release(); var h = new SdHostNet(SdCloud.Make(), Mp.MyName, Loadout.Fighter) { Level = SdKeys.Level, FppOnly = SdKeys.FppOnly, Map = SdKeys.Map }; Take(h, true); joinT = 0; return true; }
         public static void JoinOnline(string number) { Leave(); Look(false); AndroidNet.Release(); Take(new SdGuestNet(SdCloud.Join(number.Trim()), Mp.MyName, Loadout.Fighter, Key), true); joinT = 0; }
 #else
         public const bool Internet = false; public static bool MakeOnline() => false; public static void JoinOnline(string number) { }

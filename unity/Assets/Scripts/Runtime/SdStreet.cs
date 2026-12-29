@@ -18,12 +18,20 @@ namespace TorchTag
         Vector4[] cube; int nx, ny, nz; static readonly float[] Levels = { .45f, 1.45f, 2.6f, 3.95f, 5.0f };
         Fireworks fire; Transform dome; Mesh lampM; Color[] lampC; MeshRenderer lampR; int lampDoor = -1; Material addM; Transform beam; Material beamM; float beamK, pulse; public Mesh KeyMesh { get; private set; } public Mesh GlassMesh { get; private set; } public Material Gold => gold; public Material Tea { get; private set; }
         static readonly int Rocket_ = Shader.PropertyToID("_SdRocket"), Flash_ = Shader.PropertyToID("_SdFlash"), FlashC_ = Shader.PropertyToID("_SdFlashC"), Kolam_ = Shader.PropertyToID("_SdKolam"), KolamAt_ = Shader.PropertyToID("_SdKolamAt"), Look_ = Shader.PropertyToID("_SdLook"), Own_ = Shader.PropertyToID("_Own");
-        public const float Sunset = 78; public static bool Plain;       // a weak phone: no relief on the walls
+        // what is different from map to map: its files, its air (colour, how thick, how far, where the light comes from), how open the eye is
+        public class Kind { public string dir, name; public Vector4 a, b; public float sun, far, look, lift, sky; public bool night; public Vector3 pic; }       // pic: the small map, width and depth in metres and its middle
+        public static readonly Kind[] Kinds = {
+            new Kind { dir = "Street/", name = "THE STREET", a = new Vector4(.040f, .038f, .092f, .34f), b = new Vector4(.30f, .11f, .08f, 1), sun = 78, far = 34, look = 3.1f, lift = 1, sky = .17f, night = true, pic = new Vector3(54, 31.5f, 1.25f) },
+            new Kind { dir = "Harbour/", name = "THE HARBOUR", a = new Vector4(.36f, .44f, .54f, .36f), b = new Vector4(.80f, .60f, .42f, 1), sun = 58, far = 95, look = 1.7f, lift = .5f, sky = .62f, pic = new Vector3(74, 43, -.5f) } };
+        public static int Force = -1; public int Map { get; private set; } public Kind K => Kinds[Map]; static Kind Now => Kinds[I ? I.Map : 0];
+        // the map that is wanted now: loads it when another one (or none) is there
+        public static SdStreet Need(Game g, int map) { if (I && I.Map == map && I.Broken == null) return I; if (I) { Destroy(I.gameObject); I = null; } return Make(g, map); }
+        public static bool Plain;       // a weak phone: no relief on the walls
 
         static readonly VertexAttributeDescriptor[] Shape = { new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3), new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.SNorm8, 4), new VertexAttributeDescriptor(VertexAttribute.Tangent, VertexAttributeFormat.SNorm8, 4), new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4), new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.UNorm16, 4), new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.UNorm16, 2) };
 
-        public static SdStreet Make(Game g) { var s = new GameObject("Street").AddComponent<SdStreet>(); I = s; s.StartCoroutine(s.Load(g)); return s; }
-        static TextAsset File(string n) { var t = Resources.Load<TextAsset>("Street/" + n); if (!t) throw new Exception("no " + n); return t; }
+        static SdStreet Make(Game g, int map) { var s = new GameObject("Street").AddComponent<SdStreet>(); s.Map = map; I = s; s.StartCoroutine(s.Load(g)); return s; }
+        TextAsset File(string n) { var t = Resources.Load<TextAsset>(K.dir + n); if (!t) t = Resources.Load<TextAsset>("Street/" + n); if (!t) throw new Exception("no " + n); return t; }
         T Keep<T>(T o) where T : UnityEngine.Object { own.Add(o); return o; }
 
         // phones with little memory take the pictures in half size (a computer that pretends to be a phone too: it has to unpack them itself)
@@ -49,7 +57,7 @@ namespace TorchTag
             Try(() => { street = M("SdStreet"); sky = M("SdSky"); glow = M("SdGlow"); decal = M("SdDecal"); gold = M("SdGold"); Tea = M("SdGold"); Tea.SetColor("_Color", new Color(.62f, .30f, .10f)); Tea.SetColor("_Dark", new Color(.20f, .07f, .02f)); });
             Try(() => tiles = Stack("street_t")); Part = .4f; yield return Rest(); if (!Plain) Try(() => relief = Stack("street_r")); Part = .5f; yield return Rest(); Try(() => lit = One("street_l", TextureWrapMode.Clamp, false)); Part = .62f; yield return Rest(); Try(() => ways = One("street_d", TextureWrapMode.Clamp, false)); Part = .72f; yield return Rest(); Try(() => { skyT = One("street_s", TextureWrapMode.Clamp, false); skyT.wrapModeU = TextureWrapMode.Repeat; sheet = One("street_k", TextureWrapMode.Clamp, true); }); Part = .78f; yield return null;
             Try(() => { street.SetTexture("_Tiles", tiles); if (relief) street.SetTexture("_Relief", relief); street.SetTexture("_Lit", lit); street.SetTexture("_Ways", ways); if (Plain) street.EnableKeyword("SD_PLAIN"); sky.mainTexture = skyT; decal.mainTexture = sheet; Shapes(); }); Part = .92f; yield return null;
-            Try(() => { Air(); Dome(); Doors(g); Things(); fire = new GameObject("fireworks").AddComponent<Fireworks>(); fire.transform.SetParent(transform, false); fire.transform.position = new Vector3(0, 0, 0); fire.Init(g, 0, new Vector3(30, 44, 10), new Vector3(150, 16, 150), 3.1f, true); fire.Eye = g.cam.transform; fire.On = true; fire.Whistle = false; fire.Every = 2.1f; fire.Volume = .30f; });
+            Try(() => { Air(); Dome(); Doors(g); Things(); if (!K.night) { Sea(); return; } fire = new GameObject("fireworks").AddComponent<Fireworks>(); fire.transform.SetParent(transform, false); fire.transform.position = new Vector3(0, 0, 0); fire.Init(g, 0, new Vector3(30, 44, 10), new Vector3(150, 16, 150), 3.1f, true); fire.Eye = g.cam.transform; fire.On = true; fire.Whistle = false; fire.Every = 2.1f; fire.Volume = .30f; });
             if (bad != null) { Broken = bad.Message; Debug.LogError("Room Wars: street: " + bad); } Part = 1; Ready = bad == null;
         }
         public void Flat(bool on) { if (on) street.EnableKeyword("SD_PLAIN"); else if (!Plain) street.DisableKeyword("SD_PLAIN"); }
@@ -85,23 +93,30 @@ namespace TorchTag
 
         /* ---------- air, sky ---------- */
         // how bright the street is: the player's own choice on top (settings, pause)
-        public static float Look => 3.1f * Mathf.Lerp(.55f, 1.6f, Settings.Bright); static readonly int Lift_ = Shader.PropertyToID("_SdLift");
-        public static void Bright() { Shader.SetGlobalFloat(Look_, Look); float k = .045f * Mathf.Lerp(.3f, 1.8f, Settings.Bright); Shader.SetGlobalVector(Lift_, new Vector4(k * .95f, k * .97f, k * 1.12f, 0)); }
-        static void Air()
+        public static float Look => Now.look * Mathf.Lerp(.55f, 1.6f, Settings.Bright); static readonly int Lift_ = Shader.PropertyToID("_SdLift");
+        public static void Bright() { Shader.SetGlobalFloat(Look_, Look); float k = .045f * Now.lift * Mathf.Lerp(.3f, 1.8f, Settings.Bright); Shader.SetGlobalVector(Lift_, new Vector4(k * .95f, k * .97f, k * 1.12f, 0)); }
+        void Air()
         {
-            float a = Sunset * Mathf.Deg2Rad; Shader.SetGlobalVector("_SdHazeA", new Vector4(.040f, .038f, .092f, .34f)); Shader.SetGlobalVector("_SdHazeB", new Vector4(.30f, .11f, .08f, 1)); Shader.SetGlobalVector("_SdHazeK", new Vector4(Mathf.Sin(a), Mathf.Cos(a), 1 / 34f, 0)); Bright(); Shader.SetGlobalVector(Rocket_, Vector4.zero); Shader.SetGlobalVector(Flash_, new Vector4(0, -99, 0, .05f)); Shader.SetGlobalVector(FlashC_, Vector4.zero); Shader.SetGlobalVector(Kolam_, Vector4.zero);
+            float a = K.sun * Mathf.Deg2Rad; Shader.SetGlobalVector("_SdHazeA", K.a); Shader.SetGlobalVector("_SdHazeB", K.b); Shader.SetGlobalVector("_SdHazeK", new Vector4(Mathf.Sin(a), Mathf.Cos(a), 1 / K.far, 0)); Bright(); Shader.SetGlobalVector(Rocket_, Vector4.zero); Shader.SetGlobalVector(Flash_, new Vector4(0, -99, 0, .05f)); Shader.SetGlobalVector(FlashC_, Vector4.zero); Shader.SetGlobalVector(Kolam_, Vector4.zero);
         }
         void Dome()
         {
             var v = new List<Vector3>(); var u = new List<Vector2>(); var t = new List<int>(); const int A = 48, B = 12; for (int j = 0; j <= B; j++) for (int i = 0; i <= A; i++) { float e = Mathf.Deg2Rad * (-10 + 100f * j / B), y = 2 * Mathf.PI * i / A; v.Add(new Vector3(Mathf.Sin(y) * Mathf.Cos(e), Mathf.Sin(e), Mathf.Cos(y) * Mathf.Cos(e)) * 90); u.Add(new Vector2(i / (float)A, Mathf.Max(0, (-10 + 100f * j / B) / 90))); }
-            for (int j = 0; j < B; j++) for (int i = 0; i < A; i++) { int a = j * (A + 1) + i; t.AddRange(new[] { a, a + 1, a + A + 2, a, a + A + 2, a + A + 1 }); } var m = Keep(new Mesh { name = "sky" }); m.SetVertices(v); m.SetUVs(0, u); m.SetTriangles(t, 0); m.bounds = new Bounds(Vector3.zero, Vector3.one * 5000); sky.SetFloat("_Bright", .17f); dome = Put("sky", m, sky, 0);
+            for (int j = 0; j < B; j++) for (int i = 0; i < A; i++) { int a = j * (A + 1) + i; t.AddRange(new[] { a, a + 1, a + A + 2, a, a + A + 2, a + A + 1 }); } var m = Keep(new Mesh { name = "sky" }); m.SetVertices(v); m.SetUVs(0, u); m.SetTriangles(t, 0); m.bounds = new Bounds(Vector3.zero, Vector3.one * 5000); sky.SetFloat("_Bright", K.sky); sky.SetFloat("_Stars", K.night ? 1 : 0); dome = Put("sky", m, sky, 0);
+        }
+
+        // the sea north of the quay: one flat sheet, its waves are made in the picture
+        void Sea()
+        {
+            var m = Keep(new Mesh { name = "sea" }); m.vertices = new[] { new Vector3(-200, -1.75f, 13.03f), new Vector3(-200, -1.75f, 260), new Vector3(200, -1.75f, 260), new Vector3(200, -1.75f, 13.03f) }; m.triangles = new[] { 0, 1, 2, 0, 2, 3 }; m.bounds = new Bounds(new Vector3(0, -1.75f, 136), new Vector3(400, 1, 247)); var sh = Shader.Find("RoomWars/SdSea"); if (!sh) throw new Exception("no shader SdSea"); var w = Keep(new Material(sh));
+            float a = K.sun * Mathf.Deg2Rad, h = 14 * Mathf.Deg2Rad; w.SetVector("_SeaLow", new Vector4(.62f, .56f, .50f, 1)); w.SetVector("_SeaHigh", new Vector4(.26f, .38f, .54f, 1)); w.SetVector("_SeaSun", new Vector4(Mathf.Sin(a) * Mathf.Cos(h), Mathf.Sin(h), Mathf.Cos(a) * Mathf.Cos(h), 0)); w.SetVector("_SeaSunC", new Vector4(1.9f, 1.25f, .70f, 0)); w.SetVector("_Deep", new Vector4(.045f, .115f, .125f, 1)); Put("sea", m, w, 0);
         }
 
         /* ---------- the light at a place ---------- */
         public struct Air6 { public Vector4 ax, bx, ay, by, az, bz; public Vector3 dir; public Color key; public float sum; }
         void Mix(Vector3 p, Vector4[] to)
         {
-            float fx = Mathf.Clamp(p.x + 25, 0, nx - 1.001f), fz = Mathf.Clamp(p.z + 12.5f, 0, nz - 1.001f); int x = (int)fx, z = (int)fz; fx -= x; fz -= z; int y = 0; while (y < ny - 2 && p.y > Levels[y + 1]) y++; float fy = Mathf.Clamp01((p.y - Levels[y]) / (Levels[y + 1] - Levels[y])); for (int k = 0; k < 6; k++) to[k] = Vector4.zero;
+            float fx = Mathf.Clamp(p.x - W.X0, 0, nx - 1.001f), fz = Mathf.Clamp(p.z - W.Z0, 0, nz - 1.001f); int x = (int)fx, z = (int)fz; fx -= x; fz -= z; int y = 0; while (y < ny - 2 && p.y > Levels[y + 1]) y++; float fy = Mathf.Clamp01((p.y - Levels[y]) / (Levels[y + 1] - Levels[y])); for (int k = 0; k < 6; k++) to[k] = Vector4.zero;
             for (int c = 0; c < 8; c++) { float w = ((c & 1) == 0 ? 1 - fx : fx) * ((c & 2) == 0 ? 1 - fz : fz) * ((c & 4) == 0 ? 1 - fy : fy); if (w < .001f) continue; int i = ((y + (c >> 2)) * nz + z + (c >> 1 & 1)) * nx + x + (c & 1); i *= 6; for (int k = 0; k < 6; k++) to[k] += cube[i + k] * w; }
         }
         readonly Vector4[] tmp = new Vector4[6]; static float Lum(Vector4 c) => c.x * .3f + c.y * .59f + c.z * .11f;

@@ -58,7 +58,7 @@ namespace TorchTag
             // the nearest key, unless a friend is nearer
             SdKey bk = null; float bd = M.Last ? 90 : 24; foreach (var k in M.keys) { if (k.fake && M.men[k.by].team == me.team) continue; if (k.fake && doubt[k.by] || M.Kept(k, me)) continue; float d = (k.p - me.p).magnitude + Mathf.Abs(k.p.y - me.p.y) * 3; bool other = false; foreach (var o in M.men) if (o != me && o.team == me.team && o.Up && (o.p - k.p).magnitude + 1 < d && (!o.Person || (o.p - k.p).magnitude < 4)) other = true; if (other && !k.gold) continue; if (other) d += 6; if (d < bd) { bd = d; bk = k; } }
             if (bk != null) { Go(bk.p, "key"); return; }
-            if (me.hp < 55 && !vis) { int bt = -1; float td = 16; for (int i = 0; i < 3; i++) { float d = (SdMatch.TeaAt[i] - me.p).magnitude; if (M.tea[i] <= 1 && d < td) { td = d; bt = i; } } if (bt >= 0) { Go(SdMatch.TeaAt[bt], "tea"); return; } }
+            if (me.hp < 55 && !vis) { int bt = -1; float td = 16; for (int i = 0; i < 3; i++) { float d = (M.TeaAt[i] - me.p).magnitude; if (M.tea[i] <= 1 && d < td) { td = d; bt = i; } } if (bt >= 0) { Go(M.TeaAt[bt], "tea"); return; } }
             // rule 1: hurt and unseen? then he falls over and waits for somebody to come for the key
             if (M.rule == SdRule.Dead && !vis && lost > 1.5f && M.ruleT > 8 && F() < (me.hp < 80 ? .16f : .045f) && M.CanLie(me)) { bool free = true; foreach (var o in M.men) if (o != me && o.team == me.team && o.lying) free = false; if (free) { M.Lie(me); lieT = F(6, 13); return; } }
             // somebody of them carries keys, and we know where

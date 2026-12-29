@@ -56,12 +56,26 @@ namespace TorchTag
         void Drop() { if (loose != null && loose.go) Object.Destroy(loose.go); loose = null; }
         public void Back() { dead = false; Drop(); gunId = null; Arm(); at = was = m.p; yaw = m.yaw; fadeIn = 0; f.transform.SetPositionAndRotation(at, Quaternion.Euler(0, yaw, 0)); }
 
+        // somebody behind a wall is not drawn and hardly moves his bones: half of the people of a match are out of sight at any moment. Looks go
+        // to his head, body, shoulders and feet, also from where the eye will be soon to where he will be soon, so that nobody appears late
+        public bool Hidden { get; private set; } static readonly System.Random dice = new System.Random(11); float seenT = 1; public static bool ShowAll;
+        public void Sight(float dt, Vector3 eye, Vector3 eyeV, bool look)
+        {
+            seenT -= dt; if (ShowAll || m.me || !m.alive || m.lying || !shown) { seenT = .7f; Hidden = false; return; } if (look && Seen(eye, eyeV)) seenT = .7f; Hidden = seenT <= 0;
+        }
+        bool Seen(Vector3 eye, Vector3 eyeV)
+        {
+            var W = S.W; var to = m.p - eye; to.y = 0; float l = to.magnitude; if (l < 3) return true; var side = new Vector3(to.z, 0, -to.x) * (.42f / l); float h = m.Tall; for (int i = 0; i < 4; i++) if (Open(W, eye, m.p + Vector3.up * (h * (float)dice.NextDouble()) + side * ((float)dice.NextDouble() * 2 - 1))) return true; for (int k = 0; k < 2; k++) { var e = k == 0 ? eye : eye + eyeV * .3f; var p = k == 0 ? m.p : m.p + m.vel * .3f; if (Open(W, e, p + Vector3.up * h * .92f) || Open(W, e, p + Vector3.up * h * .62f) || Open(W, e, p + Vector3.up * h * .66f + side) || Open(W, e, p + Vector3.up * h * .66f - side) || Open(W, e, p + Vector3.up * .18f + side * .5f) || Open(W, e, p + Vector3.up * .18f - side * .5f)) return true; } return false;
+        }
+        static bool Open(SdWorld W, Vector3 a, Vector3 b) { var d = b - a; float l = d.magnitude; return !W.Ray(a, d / l, l - .15f, out _, out _, out _); }
+        // for the check: is any part of him in sight?
+        public bool Peek(Vector3 eye, System.Random r) { for (int i = 0; i < 24; i++) if (Open(S.W, eye, m.p + new Vector3((float)r.NextDouble() * .7f - .35f, .1f + (float)r.NextDouble() * (m.Tall - .1f), (float)r.NextDouble() * .7f - .35f))) return true; return false; }
         // cam: who looks. mine: this is you, seen from outside (fallen, or at the end)
         public void Tick(float dt, Camera cam, Plane[] view, Vector3 aim, bool hide)
         {
             if (!f) return; hide |= m.off; if (loose != null && loose.go) { looseT += dt; looseV.y -= 11 * dt; looseP += looseV * dt; if (looseP.y < looseY) { looseP.y = looseY; looseV = looseV.y < -1.5f ? new Vector3(looseV.x * .4f, -looseV.y * .25f, looseV.z * .4f) : Vector3.zero; } looseQ = Quaternion.Slerp(looseQ, looseTo, Mathf.Min(1, dt * 7)); loose.go.transform.SetPositionAndRotation(looseP, looseQ); }
             if (shown == hide) { shown = !hide; f.gameObject.SetActive(shown); blob.gameObject.SetActive(shown); } if (hide) { fadeIn = 1; halo.gameObject.SetActive(false); flash.gameObject.SetActive(false); at = was = m.p; yaw = m.yaw; return; }
-            var eye = cam.transform.position; Dist = (m.p - eye).magnitude; bool close = !m.me && new Vector2(m.p.x - eye.x, m.p.z - eye.z).sqrMagnitude < .30f && Mathf.Abs(m.p.y + .9f - eye.y) < 1.2f; if (close != tooClose) { tooClose = close; if (f.Skin) f.Skin.enabled = !close; if (f.Gun != null && f.Gun.go) f.Gun.go.SetActive(!close); } Visible = GeometryUtility.TestPlanesAABB(view, new Bounds(m.p + Vector3.up * .9f, new Vector3(2.4f, 2.4f, 2.4f)));
+            var eye = cam.transform.position; Dist = (m.p - eye).magnitude; bool close = !m.me && new Vector2(m.p.x - eye.x, m.p.z - eye.z).sqrMagnitude < .30f && Mathf.Abs(m.p.y + .9f - eye.y) < 1.2f; close |= Hidden; if (close != tooClose) { tooClose = close; if (f.Skin) f.Skin.enabled = !close; if (f.Gun != null && f.Gun.go) f.Gun.go.SetActive(!close); } Visible = !Hidden && GeometryUtility.TestPlanesAABB(view, new Bounds(m.p + Vector3.up * .9f, new Vector3(2.4f, 2.4f, 2.4f)));
             at = new Vector3(m.p.x, m.air || Mathf.Abs(m.p.y - at.y) > 1.5f ? m.p.y : Mathf.Lerp(at.y, m.p.y, Mathf.Min(1, dt * 22)), m.p.z); yaw = Mathf.LerpAngle(yaw, m.yaw, Mathf.Min(1, dt * 18)); f.transform.SetPositionAndRotation(at, Quaternion.Euler(0, yaw, 0)); every++; rest += dt; if (hurt > 0) hurt = Mathf.Max(0, hurt - dt * 6); fadeIn = Mathf.MoveTowards(fadeIn, 1, dt * 3.2f); flashT -= dt;
             if (!Visible && every % 6 != 0) { if (flash.gameObject.activeSelf) flash.gameObject.SetActive(false); return; } if (Dist > 26 ? every % 3 != 0 : Dist > 12 && every % 2 != 0) return;       // far away: every second or third picture is enough
             if (m.alive) Arm(); if (m.landed > 1.5f) f.Landed(m.landed); float sp = m.vel.magnitude, dir = sp > .2f ? Mathf.DeltaAngle(m.yaw, Mathf.Atan2(m.vel.x, m.vel.z) * Mathf.Rad2Deg) : 0; var look = m.me ? aim : m.Eye + m.Look * 9;

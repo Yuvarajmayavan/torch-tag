@@ -2,11 +2,11 @@
 import sys,os,io,contextlib,subprocess,numpy as np
 OUT=sys.argv[1]; ST=os.environ.get('ST','/tmp/st/')
 with contextlib.redirect_stdout(io.StringIO()):
-    import street,map as M; street.library(ST); M.everything()
+    import place,street; from place import M; ST=place.ST; place.library(); M.everything()
 from kit import TILE
 K=street.K; sel=np.load(ST+'baked.npz')['sel']; thin=np.zeros(len(K.f),bool)
 for a,b in K.thin: thin[a:b]=True
-MAT=['stone','metal','wood','cloth','dirt','glass']; BY=dict(iron=1,green=1,rust=1,wood=2,wood2=2,mud=4,sign0=1,sign1=1,sign2=1,atlas0=1,atlas1=1,atlas2=1,atlas3=1,atlas4=1)
+MAT=['stone','metal','wood','cloth','dirt','glass']; BY=dict(iron=1,green=1,rust=1,wood=2,wood2=2,mud=4,sign0=1,sign1=1,sign2=1,sign3=1,cont=1,hull=2,deck=2,net=3,atlas5=1,atlas0=1,atlas1=1,atlas2=1,atlas3=1,atlas4=1)
 S=[s for s in K.solid if s['f']&2 and s['k']=='box']; C=np.array([s['c'] for s in S]); H=np.array([s['h'] for s in S]); Q=np.array([s['r'] for s in S]).reshape(-1,3,3); SM=np.array([MAT.index(s['m']) if s['m'] in MAT else 0 for s in S])
 tri=[]; mat=[]
 for i in sel:
