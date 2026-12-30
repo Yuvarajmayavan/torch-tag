@@ -7,6 +7,7 @@ from vehicles import *
 from map import tank,dish,sack,heap,barricade
 kit_=__import__('kit')
 kit_.SRC['deck']='old_planks_02'; kit_.METRES.update(deck=1.7,cont=1.75,hull=1.5,net=1.5)
+street.DIM=.45
 AREA=dict(x0=-35,x1=35,z0=-20,z1=19)       # where people can be; boats fill the rest up to z 19
 SEA=-1.75; TOP=3.6; DECK=.95
 SPOTS={}                                   # places the game asks for by name: x,y,z,yaw
@@ -30,9 +31,9 @@ def ground():
     for x in np.arange(-34,35,2.4):
         if any(abs(x-q)<1.5 for q in(-22,22,-5.2,5.2)): continue
         tyre(x,-.55,13.12)
-    gaps=((-23.2,-20.8),(-6.4,-4.0),(4.0,6.4),(20.8,23.2)); a=-35.
+    gaps=((-22.64,-21.36),(-5.84,-4.56),(4.56,5.84),(21.36,22.64)); a=-35.
     for g0,g1 in(*gaps,(35.,35.)):
-        n=max(1,round((g0-a)/2.0)); K.sol(a,0,12.72,g0,2.6,12.9,'metal',1)
+        n=max(1,round((g0-a)/2.0)); K.sol(a,0,12.72,g0,6,12.9,'metal',1)
         for i in range(n+1):
             x=a+(g0-a)*i/n; K.cyl((x,.14,12.8),(x,1.02,12.8),.035,6,'plain',(.74,.66,.46) if i%2 else (.40,.42,.43),cap='u')
             if i<n:
@@ -49,49 +50,65 @@ def tyre(x,y,z,yaw=0,pitch=90,r=.36,w=.13):
         a.append(a[0]); g=K.group; K.ring(a,'plain',(.075,.075,.078),closed=True)
 # ------------------------------------------------------------ boats
 def rope(a,b,sag=.4,r=.018): cable(a,b,sag,r,9,ROPE)
-def hull(L,B,deck,bul,paint,stripe,bottom=SEA-.5,flare=.9,bow=1.0,inner=(.70,.72,.70),n=16,wood=True,deckt=(1.0,.94,.86)):
-    # bow towards +x; the origin stands at the height of the quay, in the middle
+def spans(a,b,cuts):       # a..b without the pieces in cuts
+    o=[]; x=a
+    for p,q in sorted(cuts):
+        if p>x: o.append((x,p))
+        x=max(x,q)
+    if x<b: o.append((x,b))
+    return o
+def hull(L,B,deck,bul,paint,stripe,bottom=SEA-.5,flare=.9,bow=1.0,inner=(.70,.72,.70),n=16,wood=True,deckt=(1.0,.94,.86),gates=()):
+    # bow towards +x; the origin stands at the height of the quay, in the middle. gates: where the side towards -z is open (for a gangway)
     U=np.linspace(0,1,n+1); hb=lambda u:B/2*(.80+.20*min(1,u/.18))*(1 if u<.58 else max(.02,1-((u-.58)/.42)**2.3)); sheer=lambda u:deck+bul+bow*max(0,(u-.45)/.55)**2+.16*max(0,(.2-u)/.2); X=lambda u,h:-L/2+L*u*(1-.0)+(.55*flare*max(0,(u-.55)/.45)**1.5)*(h-SEA)*.55
-    prof=((1,1.0),(.62,.975),(.30,.90),(0,.70))
-    def side(s,off=0,v0=0,v1=1):
-        def f(u,v):
-            v=v0+(v1-v0)*v; h=sheer(u)*(1-v)+bottom*v; q=np.interp(1-v,[p[0] for p in prof][::-1],[p[1] for p in prof][::-1]); return (X(u,h),h,s*(hb(u)*q+off))
-        return f
+    prof=((1,1.0),(.62,.975),(.30,.90),(0,.70)); gt=[((g-GATE+L/2)/L,(g+GATE+L/2)/L) for g in gates]; D0=deck-.03
+    def at(s,u,h): v=(sheer(u)-h)/(sheer(u)-bottom); q=np.interp(1-v,[p[0] for p in prof][::-1],[p[1] for p in prof][::-1]); return (X(u,h),h,s*hb(u)*q)
+    H=bul+.03; low=lambda s,v0,v1:(lambda u,v:at(s,u,D0*(1-(v0+(v1-v0)*v))+bottom*(v0+(v1-v0)*v)))
     for s in(-1,1):
-        T=sheer(.3); H=T-bottom; cut=(0,.30/H,.52/H,.58/H,.66/H,.80,1)       # paint in bands, side by side
-        for i,(l,t,m) in enumerate((('hull',paint,1),('plain',stripe,1),('hull',paint,1),('plain',CREAM,1),('hull',paint,2),('hull',paint,1))): K.sheet(side(s,0,cut[i],cut[i+1]),n,m,l,t,two=False,n=(0,0,s),uvo=cut[i]*H)
-        K.sheet(lambda u,v,s=s:(X(u,sheer(u)*(1-v)+(deck-.02)*v)-.03,sheer(u)*(1-v)+(deck-.02)*v,s*max(.0,hb(u)-.09)),n,1,'hull',inner,two=False,n=(0,0,-s))
-        P=[(X(u,sheer(u)),sheer(u)+.045,s*max(.03,hb(u)-.045)) for u in U]; K.tube(P,.055,6,'plain',tuple(.8*c for c in stripe))
-        for u in U[1:-2:2]: h=sheer(u); K.box(X(u,h)-.035,deck,s*(hb(u)-.16) if s>0 else s*(hb(u)-.09),X(u,h)+.035,h-.03,s*(hb(u)-.09) if s>0 else s*(hb(u)-.16),'plain',tuple(.85*c for c in inner),skip='d')
+        for (v0,v1),(l,t,m) in zip(((0,.035),(.035,.075),(.075,.5),(.5,1)),(('hull',paint,1),('plain',CREAM,1),('hull',paint,2),('hull',paint,1))): K.sheet(low(s,v0,v1),n,m,l,t,two=False,n=(0,0,s),uvo=H+v0*(D0-bottom))
+        for a,b in spans(0,1,gt if s<0 else []):      # the part above the deck
+            k=max(1,round((b-a)*n)); up=lambda v0,v1,a=a,b=b:(lambda u,v:(lambda w,q:at(s,w,sheer(w)*(1-q)+D0*q))(a+(b-a)*u,v0+(v1-v0)*v))
+            for (v0,v1),(l,t) in zip(((0,.44),(.44,.80),(.80,1)),(('hull',paint),('plain',stripe),('hull',paint))): K.sheet(up(v0,v1),k,1,l,t,two=False,n=(0,0,s),uvo=v0*H)
+            K.sheet(lambda u,v,s=s,a=a,b=b:(lambda w:(X(w,sheer(w)*(1-v)+(deck-.02)*v)-.03,sheer(w)*(1-v)+(deck-.02)*v,s*max(.0,hb(w)-.09)))(a+(b-a)*u),k,1,'hull',inner,two=False,n=(0,0,-s))
+            P=[(X(w,sheer(w)),sheer(w)+.045,s*max(.03,hb(w)-.045)) for w in np.linspace(a,b,k+1)]; K.tube(P,.055,6,'plain',tuple(.8*c for c in stripe),cap=True)
+            for w in(a,b):      # posts at both sides of an opening
+                if s<0 and .02<w<.98: x=X(w,deck); K.box(x-.05,deck,-hb(w)-.02,x+.05,sheer(w)+.04,-hb(w)+.12,'deck',(.86,.80,.72),skip='d')
+        for u in U[1:-2:2]:
+            h=sheer(u)
+            if s<0 and any(a-.03<u<b+.03 for a,b in gt): continue
+            K.box(X(u,h)-.035,deck,s*(hb(u)-.16) if s>0 else s*(hb(u)-.09),X(u,h)+.035,h-.03,s*(hb(u)-.09) if s>0 else s*(hb(u)-.16),'plain',tuple(.85*c for c in inner),skip='d')
     # stern
     q=[(-L/2,sheer(0),hb(0)),(-L/2,sheer(0),-hb(0)),(-L/2,bottom,-hb(0)*.7),(-L/2,bottom,hb(0)*.7)]; K.face(q,'hull',paint,n=(-1,0,0)); K.box(-L/2,deck-.02,-hb(0)+.05,-L/2+.09,sheer(0),hb(0)-.05,'hull',inner,skip='wd'); K.tube([q[0],q[1]],.062,6,'plain',tuple(.8*c for c in stripe))
-    for a,b in zip(U,U[1:]): K.face([(X(a,deck),deck,-hb(a)+.06),(X(b,deck),deck,-hb(b)+.06),(X(b,deck),deck,hb(b)-.06),(X(a,deck),deck,hb(a)-.06)],'deck',deckt,n=(0,1,0))
+    for a,b in zip(U,U[1:]): K.face([(X(a,deck),deck,-hb(a)+.03),(X(b,deck),deck,-hb(b)+.03),(X(b,deck),deck,hb(b)-.03),(X(a,deck),deck,hb(a)-.03)],'deck',deckt,n=(0,1,0))
     return U,hb,sheer,X
+GATE=.68
 def boat(x,z,yaw,L,B,paint,stripe,cabin,name,gates=(),door=False,mast=6.2,col2=CREAM):
     # a trawler. gates: places (along the boat) where the side towards -z is open for a gangway
     with K.at(x,0,z,yaw):
-        U,hb,sh,X=hull(L,B,DECK,.62,paint,stripe); nz=lambda u:hb(u)
-        for a,b in zip(U,U[1:]):      # what carries people and what holds them
-            xa,xb=X(a,DECK),X(b,DECK); w=min(hb(a),hb(b)); K.sol(xa,-.6,-max(hb(a),hb(b))+.03,xb,DECK,max(hb(a),hb(b))-.03,'wood')
-            for s in(-1,1):
-                if s<0 and any(xb>g-.95 and xa<g+.95 for g in gates): continue
-                za,zb=sorted((s*(w-.10),s*(max(hb(a),hb(b))+.02))); K.sol(xa,0,za,xb,max(sh(a),sh(b)),zb,'wood'); K.sol(xa,DECK,za,xb,DECK+2.8,zb,'wood',1)      # and nobody jumps into the sea
+        U,hb,sh,X=hull(L,B,DECK,.62,paint,stripe,gates=gates); gt=[((g-GATE+L/2)/L,(g+GATE+L/2)/L) for g in gates]
+        for a,b in zip(U,U[1:]):      # what carries people
+            K.sol(X(a,DECK),-.6,-max(hb(a),hb(b))+.03,X(b,DECK),DECK,max(hb(a),hb(b))-.03,'wood')
+        for s in(-1,1):               # what holds them: the side, and above it nobody jumps into the sea
+            E=sorted({*U.tolist(),*[q for g in gt for q in g]})
+            for a,b in zip(E,E[1:]):
+                if s<0 and any(a>=p-1e-6 and b<=q+1e-6 for p,q in gt): continue
+                xa,xb=X(a,DECK),X(b,DECK); w0,w1=min(hb(a),hb(b)),max(hb(a),hb(b)); za,zb=sorted((s*(w0-.10),s*(w1+.02))); K.sol(xa,0,za,xb,max(sh(a),sh(b)),zb,'wood'); K.sol(xa,DECK,za,xb,DECK+2.8,zb,'wood',1)
         K.sol(-L/2-.03,0,-hb(0),-L/2+.10,sh(0),hb(0),'wood'); K.sol(-L/2-.03,DECK,-hb(0),-L/2+.10,DECK+2.8,hb(0),'wood',1)
-        for g in gates:               # a small step over the low side, and the gangway from the quay
-            K.box(g-.9,DECK,-B/2-.04,g+.9,DECK+.64,-B/2+.16,'hull',tuple(.0*c for c in paint)) if 0 else None
+        for g in gates: gangway(g,-z+10.7,-hb((g+L/2)/L)+.07)
         cabin()
         # mast with a boom, ropes, lamps, a row of small flags
-        mx=-L*.10; K.cyl((mx,DECK+2.2,.9),(mx,mast,.9),.07,8,'plain',(.72,.70,.64),r2=.045); K.tube([(mx,mast-.9,.9),(mx-3.4,mast-1.7,.6)],.04,6,'plain',(.72,.70,.64)); rope((mx,mast,.9),(X(.985,sh(.98)),sh(.98)+.05,0),.18,.014); rope((mx,mast,.9),(-L/2+.1,sh(0)+1.6,-hb(0)+.3),.12,.014); rope((mx,mast,.9),(-L/2+.1,sh(0)+1.6,hb(0)-.3),.12,.014)
+        mx=-L*.10; K.sol(mx-.08,DECK,.82,mx+.08,4,.98,'wood'); K.cyl((mx,DECK,.9),(mx,mast,.9),.07,8,'plain',(.72,.70,.64),r2=.045); K.tube([(mx,mast-.9,.9),(mx-3.4,mast-1.7,.6)],.04,6,'plain',(.72,.70,.64)); rope((mx,mast,.9),(X(.985,sh(.98)),sh(.98)+.05,0),.18,.014); rope((mx,mast,.9),(-L/2+.1,sh(0)+1.6,-hb(0)+.3),.12,.014); rope((mx,mast,.9),(-L/2+.1,sh(0)+1.6,hb(0)-.3),.12,.014)
         a=V((mx,mast-.05,.9)); b=V((X(.985,sh(.98)),sh(.98)+.05,0)); fl=[(.70,.42,.36),(.80,.72,.48),(.44,.58,.66),(.84,.82,.74),(.46,.60,.50)]
         for i in range(13): t=(i+.7)/14; p=a+(b-a)*t-V((0,.18*4*t*(1-t),0)); q=a+(b-a)*(t+.026)-V((0,.18*4*t*(1-t),0)); m=(p+q)/2-V((0,.30,0)); [K.face([p,q,m],'plain',fl[i%5],n=(0,0,s)) for s in(-1,1)]; K.thin.append((len(K.f)-2,len(K.f)))
         for s in(-1,1): K.sign(3,name,X(.80,1.2)-(0),1.05,s*0+0,1.0,face='s') if 0 else None
         for s,f in((-1,'s'),(1,'n')):  # her name at the bow, on a small board that follows the side
-            K.face([(X(.64,1),.92,s*(hb(.64)+.02)),(X(.76,1),1.0,s*(hb(.76)+.05)),(X(.76,1),1.36,s*(hb(.76)+.05)),(X(.64,1),1.28,s*(hb(.64)+.02))] if s<0 else [(X(.76,1),1.0,s*(hb(.76)+.05)),(X(.64,1),.92,s*(hb(.64)+.02)),(X(.64,1),1.28,s*(hb(.64)+.02)),(X(.76,1),1.36,s*(hb(.76)+.05))],'sign3',(1,1,1),0,[((name[0]+1)/1024,1-(name[1]+name[3]-1)/1024),((name[0]+name[2]-1)/1024,1-(name[1]+name[3]-1)/1024),((name[0]+name[2]-1)/1024,1-(name[1]+1)/1024),((name[0]+1)/1024,1-(name[1]+1)/1024)],n=(0,0,s))
+            K.face([(X(.585,1),.92,s*(hb(.585)+.02)),(X(.705,1),1.0,s*(hb(.705)+.05)),(X(.705,1),1.36,s*(hb(.705)+.05)),(X(.585,1),1.28,s*(hb(.585)+.02))] if s<0 else [(X(.705,1),1.0,s*(hb(.705)+.05)),(X(.585,1),.92,s*(hb(.585)+.02)),(X(.585,1),1.28,s*(hb(.585)+.02)),(X(.705,1),1.36,s*(hb(.705)+.05))],'sign3',(1,1,1),0,[((name[0]+1)/1024,1-(name[1]+name[3]-1)/1024),((name[0]+name[2]-1)/1024,1-(name[1]+name[3]-1)/1024),((name[0]+name[2]-1)/1024,1-(name[1]+1)/1024),((name[0]+1)/1024,1-(name[1]+1)/1024)],n=(0,0,s))
         # stern: frame for the net, winch, tyres outside
         for s in(-1,1): K.tube([(-L/2+.35,DECK,s*(B/2-.75)),(-L/2+.35,DECK+2.7,s*(B/2-.95)),(-L/2+.35,DECK+2.95,0)],.055,7,'plain',(.72,.62,.42)); K.sol(-L/2+.28,DECK,s*(B/2-.75)-.07,-L/2+.42,DECK+2.6,s*(B/2-.75)+.07,'metal')
-        for u in(.16,.30,.44,.60): tyre(X(u,.5),.52,-hb(u)-.09)
+        for u in(.10,.34,.44,.62):
+            if not any(p-.05<u<q+.05 for p,q in gt): tyre(X(u,.5),.42,-hb(u)-.09)
 def gangway(x,z0,z1,w=1.15):       # planks from the quay (z0) up to the deck (z1), with ropes at both sides
-    n=5; a=(x-w/2,0,z0); K.ramp(x-w/2,z0,x+w/2,z1,.0,DECK,'+z','wood')
+    n=5; o=K.W((0,0,0)); K.ramp(o[0]+x-w/2,o[2]+z0,o[0]+x+w/2,o[2]+z1,.0,DECK,'+z','wood')
+    for s in(-1,1): K.sol(x+s*w/2-.03,0,z1-1.15,x+s*w/2+.03,3.4,z1+.05,'metal',1); xa,xb=sorted((x+s*w/2,x+s*(GATE+.12))); K.sol(xa,0,z1-.12,xb,3.4,z1+.03,'metal',1)       # no way past the planks into the water
     for i in range(n): u0,u1=x-w/2+w*i/n+.012,x-w/2+w*(i+1)/n-.012; K.face([(u0,.03,z0),(u1,.03,z0),(u1,DECK+.03,z1),(u0,DECK+.03,z1)],'deck',(1.12,1.04,.94),n=(0,1,-.3)); K.face([(u0,-.02,z0),(u1,-.02,z0),(u1,DECK-.03,z1),(u0,DECK-.03,z1)],'deck',(.6,.55,.5),n=(0,-1,.3))
     for i in range(6): t=(i+.7)/6.4; y=.035+DECK*t; zz=z0+(z1-z0)*t; K.box(x-w/2,y,zz-.022,x+w/2,y+.03,zz+.022,'plain',(.42,.36,.28))
     for s in(-1,1):
@@ -169,15 +186,14 @@ def boats():
         cabin(-2.6,2.6,-.35,2.05,2.72,(.78,.84,.84),(.40,.54,.60)); seven(6,'s',-.35,0,DECK,(.45,.12,.20))
         # cover on both sides of the deck: winch, boxes, ice chest, net
         K.bbox(-5.3,DECK,.45,-3.9,DECK+1.0,1.25,.05,'plain',(.74,.76,.74),c='wood'); K.box(-5.34,DECK+.80,.41,-3.86,DECK+.86,1.29,'plain',(.42,.56,.62)); netpile(-6.6,DECK,.4,.75,.62,(.50,.64,.60)); K.sol(-7.1,DECK,-.1,-6.1,DECK+.45,.9,'cloth')
-        winch(4.6,DECK,.6); crates(6.05,DECK*0+.0,0,1,(1,),y=-5) if 0 else None; crates(5.9,-.9,90,2,(3,2),y=DECK)
-    boat(0,15.55,0,17.4,4.7,(.52,.64,.70),(.72,.44,.36),mid,(512,560,512,160),gates=(-5.2,5.2)); gangway(-5.2,10.7,13.42); gangway(5.2,10.7,13.42)
+        winch(4.1,DECK,1.0); crates(6.75,.05,90,2,(3,2),y=DECK)
+    boat(0,15.55,0,17.4,4.7,(.52,.64,.70),(.72,.44,.36),mid,(512,560,512,160),gates=(-5.2,5.2))
     def west():
         cabin(1.9,4.9,-.9,1.35,2.3,(.86,.80,.66),(.60,.40,.34)); K.bbox(-2.4,DECK,.2,-.9,DECK+1.0,1.1,.05,'plain',(.74,.76,.74),c='wood'); netpile(-5.0,DECK,.35,.8,.7,(.62,.58,.50)); K.sol(-5.5,DECK,-.2,-4.5,DECK+.5,.9,'cloth'); crates(-3.6,-.95,8,2,(3,2),y=DECK)
-    boat(-22.5,15.5,180,15.6,4.3,(.66,.50,.42),(.44,.56,.62),lambda:0,(0,720,512,150)) if 0 else None
-    boat(-22.4,15.35,0,15.0,4.3,(.68,.52,.44),(.46,.58,.62),west,(0,720,512,150),gates=(.4,),mast=5.8); gangway(-22,10.7,13.42)
+    boat(-22.4,15.35,0,15.0,4.3,(.68,.52,.44),(.46,.58,.62),west,(0,720,512,150),gates=(.4,),mast=5.8)
     def east():
         cabin(-4.9,-1.9,-.9,1.35,2.3,(.74,.80,.72),(.42,.56,.48)); K.bbox(.9,DECK,.2,2.4,DECK+1.0,1.1,.05,'plain',(.74,.76,.74),c='wood'); netpile(4.4,DECK,.2,.7,.6,(.52,.60,.66)); K.sol(3.9,DECK,-.3,4.9,DECK+.45,.7,'cloth'); crates(3.2,-1.0,-8,2,(2,3),y=DECK)
-    boat(22.4,15.35,0,15.0,4.3,(.50,.62,.54),(.78,.68,.44),east,(0,720,512,150),gates=(-.4,),mast=5.8); gangway(22,10.7,13.42)
+    boat(22.4,15.35,0,15.0,4.3,(.50,.62,.54),(.78,.68,.44),east,(0,720,512,150),gates=(-.4,),mast=5.8)
     # mooring ropes
     for a,b in(((-3,.4,12.2),(-7.4,1.6,13.6)),((3,.4,12.2),(7.6,1.9,14.6)),((-11.6,.4,12.2),(-8.7,1.6,13.8)),((-32.5,.4,12.2),(-29.9,1.6,13.6)),((-19.4,.4,12.2),(-16.2,1.9,14.4)),((19.4,.4,12.2),(15.0,1.6,13.8)),((32.5,.4,12.2),(29.0,1.9,14.2))): rope(a,b,.35)
     # neighbours further out, nobody can go there

@@ -104,7 +104,9 @@ def cloth(x0,x1,y,z,items,ax='x'):             # washing on a line
         if x+w>x1-.1: break
         K.sheet(lambda u,v,x=x,w=w,h=h,ph=ph:f(x+u*w,y-.09-v*h,z+.05*math.sin(u*9+ph)*v+.03*math.sin(v*5+ph)),6,4,'plain',c,uvk=2); x+=w+R.uniform(.05,.2)
 # ---------------------------------------------------------------- one of the seven doors
+DIM=1.0       # by day the lanterns are weaker
 def lantern(x,y,z,power,c=(1,.62,.26)):
+    power*=DIM
     with K.at(x,y,z): K.lathe([(.02,.26),(.10,.20),(.105,.19)][::-1],8,'plain',(.55,.40,.15)); K.lathe([(.075,0),(.095,.02),(.095,.17),(.08,.19)],8,'plain',(1,.72,.36),em=1); K.lathe([(.03,-.05),(.085,-.01),(.085,.0)],8,'plain',(.55,.40,.15))
     K.light('POINT',(x,y-.06,z),power,c,.08); K.glow.append(dict(p=K.W((x,y+.09,z)).tolist(),c=list(c),r=.75,k=.7))
 def seven(n,face,wall,a,y,paint):
