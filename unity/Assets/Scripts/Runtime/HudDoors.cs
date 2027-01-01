@@ -197,7 +197,7 @@ namespace TorchTag
             { bool on = D.Blocked; if (sdStop.gameObject.activeSelf != on) sdStop.gameObject.SetActive(on); if (on) { var v = cam.WorldToViewportPoint(D.BlockAt); sdStop.rectTransform.anchoredPosition = new Vector2(v.x * SdSize.x - SdSide, v.y * SdSize.y); } }
             TickPad(pad, me, M, D);
         }
-        int sdRuleSec, sdBackN; public void KilledBy(string who, string gun, int left) { sdBackBy.text = "<color=#" + Hex(SdRed) + ">" + who + "</color>  \u00b7  " + gun + "  \u00b7  " + left + " HEALTH LEFT"; }
+        int sdRuleSec, sdBackN; public void KilledBy(string who, string gun, int left) { sdBackBy.text = "<color=#" + Hex(SdRed) + ">" + who + "</color>" + (gun == null ? "" : "  \u00b7  " + gun + "  \u00b7  " + left + " HEALTH LEFT"); }
         // words that change often are made once: no waste to clean up in a fight
         static readonly string[] metres = new string[120], guard = new string[8], stop = new string[8]; static string Metres(float m) { int i = Mathf.Clamp(Mathf.RoundToInt(m), 0, 119); return metres[i] ?? (metres[i] = i + " m"); } readonly int[] sdTagN = { -1, -1, -1, -1, -1, -1, -1, -1 };
         float padK = 1; void TickPad(SdPad pad, SdMan me, SdMatch M, SevenDoors D)
