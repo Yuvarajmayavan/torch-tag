@@ -36,7 +36,7 @@ namespace TorchTag
         {
             const float h = 1 / 60f; b.t -= h; if (b.rest) return; b.v.y -= Pull * h; var d = b.v * h; float l = d.magnitude; if (l < 1e-5f) return; var n1 = d * (1 / l);
             // the ball touches a wall before its middle does: it stops in front of it, bounces, and never ends nearer than its own half
-            bool hit = W.Ray(b.p, n1, l + Ball_ * 1.6f, out float t, out var n, out _); if (hit) n = n.normalized; bool sea = W.Harbour && b.p.z > 12.95f; if (sea && b.p.y < -1.65f) { b.gone = b.rest = true; return; } if (d.y < 0 && !sea) { float g = (b.p.y - 0) / -d.y * l; if (b.p.y + d.y < Ball_ && (!hit || g < t)) { hit = true; t = Mathf.Max(0, g); n = Vector3.up; } }
+            bool hit = W.Ray(b.p, n1, l + Ball_ * 1.6f, out float t, out var n, out _); if (hit) n = n.normalized; bool sea = W.Harbour && (b.p.z > 12.95f || b.p.y < -.1f); if (sea && b.p.y < -1.65f) { b.gone = b.rest = true; return; } if (d.y < 0 && !sea) { float g = (b.p.y - 0) / -d.y * l; if (b.p.y + d.y < Ball_ && (!hit || g < t)) { hit = true; t = Mathf.Max(0, g); n = Vector3.up; } }
             if (hit && Vector3.Dot(n, n1) > 0) n = -n; float cos = hit ? -Vector3.Dot(n, n1) : 1, free = hit ? t - Ball_ / Mathf.Max(.12f, cos) : l; if (hit && free < l)
             {
                 var at = b.p + n1 * t; b.p += n1 * Mathf.Max(0, free); float beside = Vector3.Dot(b.p - at, n); if (beside < Ball_) { var q = b.p + n * (Ball_ - beside + .001f); var w = q - b.p; float wl = w.magnitude; if (wl > 1e-5f && !W.Ray(b.p, w * (1 / wl), wl, out _, out _, out _)) b.p = q; }
