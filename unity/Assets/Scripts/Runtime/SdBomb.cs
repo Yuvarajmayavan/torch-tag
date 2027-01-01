@@ -35,12 +35,18 @@ namespace TorchTag
         public void Fly(SdBomb b)
         {
             const float h = 1 / 60f; b.t -= h; if (b.rest) return; b.v.y -= Pull * h; var d = b.v * h; float l = d.magnitude; if (l < 1e-5f) return; var n1 = d * (1 / l);
-            if (W.Ray(b.p, n1, l + Ball_, out float t, out var n, out _) || b.p.y + d.y < Ball_ && Ground(b, d, l, out t, out n)) { b.p += n1 * Mathf.Max(0, t - Ball_); float vn = Vector3.Dot(b.v, n); if (vn < 0) { b.v = (b.v - n * vn) * (n.y > .6f ? .68f : .74f) - n * (vn * (n.y > .6f ? .36f : .42f)); b.knocks++; b.knock = Mathf.Min(1, -vn / 7); } if (n.y > .6f && b.v.sqrMagnitude < 1.1f) { b.rest = true; b.v = Vector3.zero; } } else b.p += d;
+            // the ball touches a wall before its middle does: it stops in front of it, bounces, and never ends nearer than its own half
+            bool hit = W.Ray(b.p, n1, l + Ball_ * 1.6f, out float t, out var n, out _); if (hit) n = n.normalized; bool sea = W.Harbour && b.p.z > 12.95f; if (sea && b.p.y < -1.65f) { b.gone = b.rest = true; return; } if (d.y < 0 && !sea) { float g = (b.p.y - 0) / -d.y * l; if (b.p.y + d.y < Ball_ && (!hit || g < t)) { hit = true; t = Mathf.Max(0, g); n = Vector3.up; } }
+            if (hit && Vector3.Dot(n, n1) > 0) n = -n; float cos = hit ? -Vector3.Dot(n, n1) : 1, free = hit ? t - Ball_ / Mathf.Max(.12f, cos) : l; if (hit && free < l)
+            {
+                var at = b.p + n1 * t; b.p += n1 * Mathf.Max(0, free); float beside = Vector3.Dot(b.p - at, n); if (beside < Ball_) { var q = b.p + n * (Ball_ - beside + .001f); var w = q - b.p; float wl = w.magnitude; if (wl > 1e-5f && !W.Ray(b.p, w * (1 / wl), wl, out _, out _, out _)) b.p = q; }
+                float vn = Vector3.Dot(b.v, n); if (vn < 0) { bool floor = n.y > .6f; b.v = (b.v - n * vn) * (floor ? .68f : .74f) - n * (vn * (floor ? .36f : .42f)); b.knocks++; b.knock = Mathf.Min(1, -vn / 7); } if (n.y > .6f && b.v.sqrMagnitude < 1.1f) { b.rest = true; b.v = Vector3.zero; }
+            }
+            else b.p += d;
         }
-        static bool Ground(SdBomb b, Vector3 d, float l, out float t, out Vector3 n) { n = Vector3.up; t = d.y < 0 ? Mathf.Max(0, (b.p.y - 0) / -d.y * l) : 0; return d.y < 0; }
         void Bombs(float dt)
         {
-            for (int i = bombs.Count - 1; i >= 0; i--) { var b = bombs[i]; b.acc += dt; while (b.acc >= 1 / 60f) { b.acc -= 1 / 60f; Fly(b); } if (b.t <= 0 && !Mirror) { bombs.RemoveAt(i); Bang(b); if (phase == SdPhase.Over) return; } else if (b.t < -1.2f) bombs.RemoveAt(i); }
+            for (int i = bombs.Count - 1; i >= 0; i--) { var b = bombs[i]; b.acc += dt; while (b.acc >= 1 / 60f) { b.acc -= 1 / 60f; Fly(b); } if (b.gone) { bombs.RemoveAt(i); if (!Mirror) Say(SdEv.Dust, -1, -1, 3, 0, new Vector3(b.p.x, -1.6f, b.p.z)); } else if (b.t <= 0 && !Mirror) { bombs.RemoveAt(i); Bang(b); if (phase == SdPhase.Over) return; } else if (b.t < -1.2f) bombs.RemoveAt(i); }
         }
         // how much of somebody the blast reaches, 0..1
         public float Reach(Vector3 p, SdMan m) { var a = p + new Vector3(0, .22f, 0); return (W.Sees(a, m.Chest) ? .5f : 0) + (W.Sees(a, m.Eye) ? .3f : 0) + (W.Sees(a, m.p + new Vector3(0, .25f, 0)) ? .2f : 0); }
@@ -53,7 +59,7 @@ namespace TorchTag
             foreach (var m in men) if (m.brain != null && m.team != b.team && (m.p - b.p).magnitude < 24) m.brain.Heard(by, 12);
         }
         // the line a bomb would take: places at every twelfth of a second, for the line on the screen and for the computer players
-        readonly SdBomb trial = new SdBomb(); public int Path(Vector3 p, Vector3 v, Vector3[] line, out Vector3 end, int knocks = 2) { var b = trial; b.p = p; b.v = v; b.t = Fuse; b.rest = false; b.knocks = 0; int n = 0; for (int i = 0; i < 180; i++) { if (i % 5 == 0 && n < line.Length && b.knocks < knocks) line[n++] = b.p; Fly(b); if (b.rest) break; } end = b.p; return n; }
+        readonly SdBomb trial = new SdBomb(); public int Path(Vector3 p, Vector3 v, Vector3[] line, out Vector3 end, int knocks = 2) { var b = trial; b.p = p; b.v = v; b.t = Fuse; b.rest = b.gone = false; b.knocks = 0; int n = 0; for (int i = 0; i < 180; i++) { if (i % 5 == 0 && n < line.Length && b.knocks < knocks) line[n++] = b.p; Fly(b); if (b.rest) break; } end = b.p; return n; }
         static readonly Vector3[] none = new Vector3[0];
         // a throw that lands near a place: two heights are tried
         public bool Lob(Vector3 from, Vector3 to, out Vector3 v, out Vector3 end)
