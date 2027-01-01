@@ -442,7 +442,7 @@ namespace TorchTag
             reloadEmpty = G.ammo == 0; reloadLen = G.s.reload * (reloadEmpty ? 1 : .8f); reloadT = reloadLen; lastR = 0; dropped = false; boltT = pumpT = -1;
             Sfx.I.Play("cloth", .5f, Random.Range(.95f, 1.05f));
         }
-        public float ReloadPhase => ReloadR; float ReloadR => reloadT > 0 ? Mathf.Clamp01(1 - reloadT / reloadLen) * (reloadEmpty ? 1 : Arms.TShort) : -1;
+        public void StopReload() { if (reloadT > 0) { reloadT = 0; Still(G); } } public float ReloadPhase => ReloadR; float ReloadR => reloadT > 0 ? Mathf.Clamp01(1 - reloadT / reloadLen) * (reloadEmpty ? 1 : Arms.TShort) : -1;
         // the sounds and jolts of the reload, exactly when the hands do the thing
         void ReloadBeats(Gun gun)
         {
@@ -819,6 +819,16 @@ namespace TorchTag
         public void LateMan(Track who, Zone z, float dmg, Vector3 at, People.Late l) { Report.Person(true); Fx.I.TakeBack(l.mark); ManHit(who, z, dmg, at); }
 
         static float Ease(float t) { t = Mathf.Clamp01(t); return t * t * (3 - 2 * t); }
+        /* ---------- a bomb in the right hand (SEVEN DOORS). Toss: the same moments as SdMan.toss ---------- */
+        public float Toss = -1; float tossDown; Transform handRoot, handBomb; Arms handArms;
+        static readonly float[] TT_ = { 0, .09f, .30f, .36f, .42f, .47f, .52f, .68f }; static readonly Vector3[] TP = { new Vector3(.24f, -.52f, .20f), new Vector3(.24f, -.46f, .22f), new Vector3(.19f, -.13f, .33f), new Vector3(.19f, -.13f, .33f), new Vector3(.25f, -.03f, .19f), new Vector3(.12f, .03f, .44f), new Vector3(.02f, -.05f, .56f), new Vector3(-.10f, -.55f, .42f) }, TR = { new Vector3(20, -10, 0), new Vector3(10, -10, 0), new Vector3(-14, -12, -8), new Vector3(-14, -12, -8), new Vector3(-58, 4, -22), new Vector3(4, -8, 0), new Vector3(46, -16, 12), new Vector3(80, -26, 20) };
+        void Hand(float dt)
+        {
+            bool on = Direct && Toss >= 0 && Toss < .68f; if (!on) { if (handRoot && handRoot.gameObject.activeSelf) handRoot.gameObject.SetActive(false); return; }
+            if (!handRoot) { if (!g.armsPrefab || SdBombShow.I == null) return; handRoot = new GameObject("hand with a bomb").transform; handRoot.SetParent(root, false); try { handArms = new Arms(g.armsPrefab, handRoot, "pistol", "pistol", Arsenal.Get("pistol")) { OneHand = true }; } catch (System.Exception e) { Debug.LogError("Room Wars: the hand with the bomb: " + e); } handBomb = new GameObject("bomb").transform; handBomb.SetParent(handRoot, false); handBomb.gameObject.AddComponent<MeshFilter>(); var r = handBomb.gameObject.AddComponent<MeshRenderer>(); r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false; handBomb.localPosition = new Vector3(-.004f, -.052f, .022f); handBomb.localRotation = Quaternion.Euler(-16, 78, 0); TT.SetLayer(handRoot.gameObject, ViewLayer); }
+            if (SdBombShow.I != null) { handBomb.GetComponent<MeshFilter>().sharedMesh = SdBombShow.I.mesh; handBomb.GetComponent<MeshRenderer>().sharedMaterial = SdBombShow.I.mat; } if (!handRoot.gameObject.activeSelf) handRoot.gameObject.SetActive(true); bool held = Toss > .05f && Toss < .455f; if (handBomb.gameObject.activeSelf != held) handBomb.gameObject.SetActive(held);
+            int k = 0; while (k < TT_.Length - 2 && Toss > TT_[k + 1]) k++; float q = Mathf.Clamp01((Toss - TT_[k]) / (TT_[k + 1] - TT_[k])); if (k < 3) q = Ease(q); handRoot.localPosition = Vector3.Lerp(TP[k], TP[k + 1], q) + new Vector3(Mathf.Sin(breath * 1.7f) * .003f - lag.x * .01f, Mathf.Sin(breath * 2.3f) * .004f - lag.y * .02f, 0); handRoot.localRotation = Quaternion.Slerp(Quaternion.Euler(TR[k]), Quaternion.Euler(TR[k + 1]), q); handArms?.Tick(dt, -1, false, -1, -1, -1);
+        }
         static readonly int HeatId = Shader.PropertyToID("_Heat");
         void Pose(Gun gun, float dt)
         {
@@ -877,7 +887,7 @@ namespace TorchTag
             // a barrel that has fired a lot glows
             gun.heat = Mathf.Max(0, gun.heat - dt * (Firing && gun.ammo > 0 ? .06f : .22f));
             foreach (var hm in gun.hot) hm.SetFloat(HeatId, gun.heat * gun.heat);
-            float sw = swapT * swapT;
+            float sw = swapT * swapT; if (Toss >= 0 || tossDown > 0) { tossDown = Mathf.MoveTowards(tossDown, Toss >= 0 && Toss < .74f ? 1 : 0, dt * (Toss >= 0 && Toss < .74f ? 7 : 4.5f)); sw = Mathf.Max(sw, Ease(tossDown) * 1.15f); } Hand(dt);
 
             // inspect (like top shooters): after 8 s of just holding, turn the gun over to admire it; any action cancels
             bool busy = Firing || Aim > .05f || reloadT > 0 || swapT > .01f || g.CamSpeed > .6f;

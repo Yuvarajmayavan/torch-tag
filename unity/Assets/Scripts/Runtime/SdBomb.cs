@@ -15,7 +15,7 @@ namespace TorchTag
 
         /* ---------- leaning out ---------- */
         public static Vector3 Right(float yaw) { float a = yaw * Mathf.Deg2Rad; return new Vector3(Mathf.Cos(a), 0, -Mathf.Sin(a)); }
-        public const float LeanFar = .44f;
+        public const float LeanFar = .40f;
         // the wish becomes a lean; a wall beside the head stops it
         public void Lean(SdMan m, float dt) { float w = m.Up && !m.air && !m.sprint && m.slide <= 0 ? Mathf.Clamp(m.leanTo, -1, 1) : 0; if (w != 0) { var d = Right(m.yaw) * (w > 0 ? 1 : -1); var o = m.p + new Vector3(0, Mathf.Lerp(1.05f, 1.62f, m.stand), 0); if (W.Ray(o, d, LeanFar + .2f, out float t, out _, out _)) w *= Mathf.Clamp01((t - .2f) / LeanFar); } m.lean = Mathf.MoveTowards(m.lean, w, dt * 5.5f); }
         // what the arm does: up with the bomb, thrown, back to the gun
@@ -29,7 +29,7 @@ namespace TorchTag
         public Vector3 From(SdMan m) { var h = HandAt(m); var e = m.Eye; return W.Sees(e, h) ? h : e; }
         public bool Throw(SdMan m, Vector3 p, Vector3 v)
         {
-            if (!CanThrow(m)) return false; m.hold = false; m.toss = .36f; if (Mirror) { m.bombs--; Net.Throw(p, v); return true; } m.bombs--; thrown++; m.safe = 0; nextBomb[m.team] = clock + 5; var b = new SdBomb { id = ++bombId & 127, by = m.id, team = m.team, p = p, v = v, born = clock }; bombs.Add(b); Say(SdEv.Toss, m.id, -1, b.id, 0, p, v); return true;
+            if (!CanThrow(m)) return false; m.hold = false; m.toss = .36f; if (Mirror) { m.bombs--; Net.Throw(p, v); return true; } m.bombs--; thrown++; m.safe = 0; nextBomb[m.team] = clock + 18; var b = new SdBomb { id = ++bombId & 127, by = m.id, team = m.team, p = p, v = v, born = clock }; bombs.Add(b); Say(SdEv.Toss, m.id, -1, b.id, 0, p, v); return true;
         }
         // one small step of a flying bomb, the same on every phone
         public void Fly(SdBomb b)

@@ -85,7 +85,7 @@ namespace TorchTag
         static void Kill(Object o) { if (Application.isPlaying) Object.Destroy(o); else Object.DestroyImmediate(o); }
 
         public void Show(bool on) { if (rig.gameObject.activeSelf != on) rig.gameObject.SetActive(on); }
-        public void Shot() { trigger = 1; }
+        public void Shot() { trigger = 1; } public bool OneHand;       // only the right hand is in the picture (it holds a bomb)
 
         /* ---------- gun-space helpers ---------- */
         Vector3 Pos(Transform t) => holder.InverseTransformPoint(t.position);
@@ -142,6 +142,7 @@ namespace TorchTag
             if (card == null || L == null || R == null) return;
             for (int i = 0; i < bones.Length; i++) if (bones[i]) bones[i].localRotation = hold[i];
             trigger = Mathf.Max(0, trigger - dt * 11);
+            if (OneHand) { Solve(L, L.hold.Off(new Vector3(-.35f, -.85f, -.45f)), LPole); Curl(R, .12f); return; }
             if (reloadK >= 0) Reload(reloadK, empty, fall);
             else if (pump >= 0) Solve(L, L.hold.Off(new Vector3(0, 0, -.075f * PumpK(pump))), LPole);
             if (reloadK < 0 && bolt >= 0) Bolt(bolt);

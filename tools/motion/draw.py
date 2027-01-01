@@ -35,7 +35,7 @@ Q=ctx.program(vertex_shader='#version 330\nuniform mat4 M;in vec3 p;in vec3 n;in
 import os
 tex={}
 for nm,_ in parts:
-    p=next((f'{F}/{ID}_{nm}_c{e}' for e in('.jpg','.png') if os.path.exists(f'{F}/{ID}_{nm}_c{e}')),None) or next((f'/home/claude/rw/unity/Assets/Resources/Fighters/{ID}_{nm}_c{e}' for e in('.jpg','.png') if os.path.exists(f'/home/claude/rw/unity/Assets/Resources/Fighters/{ID}_{nm}_c{e}')),None); im=Image.open(p).convert('RGBA').transpose(Image.FLIP_TOP_BOTTOM).resize((1024,1024)); tex[nm]=ctx.texture(im.size,4,im.tobytes())
+    p=next((f'{F}/{ID}_{nm}_c{e}' for e in('.jpg','.png') if os.path.exists(f'{F}/{ID}_{nm}_c{e}')),None) or next((f'/tmp/rw2/unity/Assets/Resources/Fighters/{ID}_{nm}_c{e}' for e in('.jpg','.png') if os.path.exists(f'/home/claude/rw/unity/Assets/Resources/Fighters/{ID}_{nm}_c{e}')),None); im=Image.open(p).convert('RGBA').transpose(Image.FLIP_TOP_BOTTOM).resize((1024,1024)); tex[nm]=ctx.texture(im.size,4,im.tobytes())
 grid=[]
 for i in range(-60,61): grid+= [[i*.5,0.002,-30],[i*.5,0.002,30],[-30,0.002,i*.5],[30,0.002,i*.5]]
 grid=np.array(grid,'f4'); grid=np.concatenate([grid,np.tile([0,1,0],(len(grid),1)),np.tile([.30,.34,.38],(len(grid),1))],1).astype('f4'); flo=np.array([[-30,0,-30],[30,0,-30],[30,0,30],[-30,0,-30],[30,0,30],[-30,0,30]],'f4'); flo=np.concatenate([flo,np.tile([0,1,0],(6,1)),np.tile([.50,.53,.56],(6,1))],1).astype('f4')
@@ -44,15 +44,17 @@ def cam(eye,at,fov):
 def draw(k,view,ground=True):
     d=D[k]; e=d[:nb*7].reshape(nb,7); g=d[nb*7:nb*7+7]; mg=d[nb*7+7:nb*7+14]; ms=d[nb*7+14]; at=d[nb*7+15:nb*7+18]; yaw=d[nb*7+18]; R=qm(e[:,3:]); p=(np.einsum('nkij,nkj->nki',R[BI],loc)+e[BI,:3]); p=(p*BW[...,None]).sum(1); nn=(np.einsum('nkij,nkj->nki',R[BI],ln)*BW[...,None]).sum(1)
     a,pi,dist=view; a=np.radians(a+(yaw if A.get('turnwith','1')=='1' else 0)); pi=np.radians(pi); c=at+np.array([0,float(A.get('cy',.92)),0]); eye=c-dist*np.array([np.sin(a)*np.cos(pi),-np.sin(pi),np.cos(a)*np.cos(pi)]); M=cam(eye,c,float(A.get('fov',32))).T.astype('f4').tobytes()
-    fb.use(); ctx.clear(.62,.66,.70); P['M'].write(M); Q['M'].write(M)
+    fb.use(); ctx.clear(*((1,1,1) if A.get('white') else (.62,.66,.70))); P['M'].write(M); Q['M'].write(M)
     def put(x,mode=moderngl.TRIANGLES): vb=ctx.buffer(x.astype('f4').tobytes()); va=ctx.vertex_array(Q,[(vb,'3f 3f 3f','p','n','c')]); va.render(mode); va.release(); vb.release()
-    put(flo); put(grid,moderngl.LINES); vb=ctx.buffer(np.concatenate([p,nn,UV],1).astype('f4').tobytes())
+    if not A.get('white'): put(flo); put(grid,moderngl.LINES)
+    vb=ctx.buffer(np.concatenate([p,nn,UV],1).astype('f4').tobytes())
     for nm,t in parts: ib=ctx.buffer(t.tobytes()); tex[nm].use(0); P['K'].value=1; va=ctx.vertex_array(P,[(vb,'3f 3f 2f','p','n','u')],ib); va.render(); va.release(); ib.release()
     vb.release()
     def at_(x,q): r=qm(q[3:]); return np.concatenate([x[:,:3]@r.T+q[:3],x[:,3:6]@r.T,x[:,6:]],1)
     put(at_(gun,g)); 
     if ms==0: put(at_(mag,g))
     elif ms==1: put(at_(mag,mg))
+    elif ms==3: put(at_(mag,g)); put(at_(box(-.032,-.045,-.032,.032,.045,.032,[.20,.33,.16]),mg))
     return Image.frombytes('RGBA',(W*2,H*2),fb.read(components=4)).transpose(Image.FLIP_TOP_BOTTOM).convert('RGB').resize((W,H),Image.LANCZOS)
 views=[tuple(float(x) for x in v.split(',')) for v in A.get('view','90,8,3.6').split('/')]; ev=int(A.get('every',6)); f0=int(A.get('from',0)); cnt=int(A.get('n',10))
 if OUT.endswith('.mp4'):
