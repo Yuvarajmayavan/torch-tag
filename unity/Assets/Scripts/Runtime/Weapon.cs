@@ -30,7 +30,7 @@ namespace TorchTag
         Gun G => guns[Cur];
         public WeaponStats Stats => G.s;
         public int Ammo => G.ammo;
-        public bool Reloading => reloadT > 0; public bool ReloadEmpty => reloadEmpty;
+        public bool Reloading => reloadT > 0; public bool ReloadEmpty => reloadEmpty; public float ReloadLeft => reloadT;
         public float ReloadK => reloadT > 0 ? 1 - reloadT / reloadLen : 0;
         float reloadLen = 1, lastR, boltT = -1, pumpT = -1, slideKick, jolt; bool reloadEmpty, dropped;
         public float Kick { get; private set; }         // how hard the last shot shook the view (the HUD and camera use it)
