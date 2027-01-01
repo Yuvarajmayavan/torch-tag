@@ -14,7 +14,7 @@ namespace TorchTag
         public SdBrain(SdMatch m, SdMan who, float s) { M = m; me = who; W = m.W; skill = s; R = m.R; eyeT = who.id * .017f; thinkT = who.id * .06f; me.gun = Pick(); me.ammo = me.gun.mag; lane = R.Next(4); }
         WeaponStats Pick() { string[] g = { "rifle", "rifle", "smg", "burst", "lmg", "shotgun", "spectre", "dmr" }; return TT.Weapons[TT.WeaponIndex(g[(me.id % 4 * 3 + R.Next(3)) % g.Length])]; }
         float F() => (float)R.NextDouble(); float F(float a, float b) => a + (b - a) * F();
-        public void Fresh() { foe = null; vis = false; way.Clear(); goal = me.p; thinkT = F(0, .3f); lost = 99; noiseT = 0; hideT = lieT = fleeT = 0; lane = R.Next(4); if (F() < .35f) { me.gun = Pick(); me.ammo = me.gun.mag; } }
+        public void Fresh() { bombAt = null; me.leanTo = 0; peekT = 0; foe = null; vis = false; way.Clear(); goal = me.p; thinkT = F(0, .3f); lost = 99; noiseT = 0; hideT = lieT = fleeT = 0; lane = R.Next(4); if (F() < .35f) { me.gun = Pick(); me.ammo = me.gun.mag; } }
 
         /* ---------- what he gets to know ---------- */
         public void Felt(SdMan by) { if (foe == null || !vis) { noiseAt = by.p; noiseT = 1.6f; if (!vis) { foe = by; M.Know(me.team, by); react = Mathf.Lerp(.5f, .2f, skill); } } }
@@ -27,8 +27,8 @@ namespace TorchTag
         {
             if (!me.alive) { if (me.air) M.Walk(me, Vector3.zero, false, dt); return; } now += dt; noiseT -= dt; hideT -= dt; seekT -= dt; fleeT -= dt; Look(dt); if (M.phase != SdPhase.Play) { M.Walk(me, Vector3.zero, false, dt); return; }
             if (me.lying) { Lying(dt); return; }
-            thinkT -= dt; if (thinkT <= 0) { thinkT = F(.35f, .6f); Think(); }
-            var wish = Move(dt, out bool jump); Aim(dt); Shoot(dt); M.Walk(me, wish, jump, dt);
+            thinkT -= dt; Watch(dt); if (thinkT <= 0) { thinkT = F(.35f, .6f); Think(); } if (me.hold) Toss(dt);
+            Peek(dt); var wish = Move(dt, out bool jump); if (me.leanTo != 0 && job != "door" && job != "key" && fleeT <= 0) { wish *= foe != null ? .15f : 0; jump = false; } Aim(dt); Shoot(dt); M.Walk(me, wish, jump, dt);
         }
 
         /* ---------- seeing ---------- */
@@ -43,12 +43,20 @@ namespace TorchTag
             if (b != null) { if (b != foe || !vis) { var d = b.Chest - eye; float off = Vector3.Dot(d.normalized, f); if (b != foe || lost > 1.2f) { react = Mathf.Max(react, Slowly * Mathf.Lerp(.85f, .34f, skill) * F(.8f, 1.35f) + (1 - Mathf.Clamp01(off)) * .3f); Miss(1); visT = 0; tight = 0; } } foe = b; vis = true; lost = 0; }
             else vis = false; if (foe != null && lost > 6) foe = null;
         }
+        // an enemy is known behind a corner: he leans out instead of walking into the open
+        void Peek(float dt)
+        {
+            peekIn -= dt; if (me.leanTo != 0) { peekT -= dt; if (peekT <= 0 || me.sprint || me.hold || fleeT > 0 || foe == null && job != "hold") { me.leanTo = 0; peekIn = F(1.2f, 3); } return; }
+            if (peekIn > 0 || me.sprint || me.air || me.hold || fleeT > 0 || me.reload > 0) return; peekIn = .25f; Vector3? at = foe != null && !vis && lost < 3 ? M.lastAt[me.team, foe.id] + new Vector3(0, 1.3f, 0) : (Vector3?)null; if (!at.HasValue) { if (job == "hold" && wi >= way.Count && !vis && F() < .10f) { me.leanTo = F() < .5f ? -1 : 1; peekT = F(.8f, 1.8f); } return; }
+            var eye = me.Eye; if (W.Sees(eye, at.Value)) return; for (int s = -1; s < 2; s += 2) { var o = eye + SdMatch.Right(me.yaw) * (s * SdMatch.LeanFar); if (W.Sees(eye, o) && W.Sees(o, at.Value)) { me.leanTo = s; peekT = F(1.4f, 3); return; } }
+        }
         void Miss(float k) { float s = Mathf.Lerp(6.5f, 3.2f, skill) * k; wy = F(-s, s); wp = F(-s * .6f, s * .45f); ey = wy; ep = wp; }
 
         /* ---------- what to do ---------- */
         void Go(Vector3 g, string why) { if ((g - goal).sqrMagnitude > 1 || why != job) wayT = 0; goal = g; job = why; }
         void Think()
         {
+            if (Bombing()) return;
             // badly hurt: away from his guns, and wait until it stops hurting
             if (fleeT > 0 && job == "flee") { if ((goal - me.p).sqrMagnitude < 1 && me.hp > 95) fleeT = 0; else return; }
             if (me.hp < 62 && me.hurtT < 1.2f && foe != null && fleeT < -4 && F() < Mathf.Lerp(.35f, .8f, skill) && !me.gold) { var h = Hide(foe); if (h.HasValue) { fleeT = F(3.5f, 6); Go(h.Value, "flee"); return; } }
@@ -73,6 +81,29 @@ namespace TorchTag
             if (job != "roam" || (goal - me.p).sqrMagnitude < 2 || seekT <= 0) { if (job == "roam" && (goal - me.p).sqrMagnitude < 2 && F() < .6f) { holdT = F(2, 6); Go(me.p, "hold"); return; } seekT = F(8, 14); if (F() < .3f) lane = R.Next(4); Go(F() < .62f ? Near(dr.p + dr.o * 3, 4, 15, false) : Near(new Vector3(me.team == 0 ? F(-8, 12) : F(-12, 8), 0, F(-9, 12)), 0, 6, false), "roam"); }
         }
         float holdT;
+
+        /* ---------- bombs ---------- */
+        // he throws where he knows somebody behind a wall, or two of them together; and he runs when one lies near him
+        Vector3? bombAt; Vector3 bombV; float bombT, peekT, peekIn;
+        bool Bombing()
+        {
+            if (me.hold) return true; if (me.bombs <= 0 || !M.CanThrow(me) || me.reload > 0 || me.air || me.gold || M.clock < 12 || M.clock < M.nextBomb[me.team] || fleeT > 0 && job == "flee") return false; var from = M.From(me); SdMan b = null; float bk = 0; foreach (var o in M.men)
+            {
+                if (o.team == me.team || !o.Up || !M.Knows(me.team, o.id, 2.4f)) continue; var at = M.lastAt[me.team, o.id]; var d = at - me.p; float l = Mathf.Sqrt(d.x * d.x + d.z * d.z); if (l < 8.5f || l > 23 || Mathf.Abs(d.y) > 4) continue; int near = 0; foreach (var q in M.men) if (q != o && q.team == o.team && q.Up && M.Knows(me.team, q.id, 2.4f) && (M.lastAt[me.team, q.id] - at).sqrMagnitude < 16) near++; bool seen = vis && foe == o; float k = (seen ? .05f : .42f) + near * .35f + (o.keys > 1 ? .2f : 0); if (k > bk) { bk = k; b = o; }
+            }
+            if (b == null || F() > bk * Mathf.Lerp(.35f, .8f, skill)) return false; var to = M.lastAt[me.team, b.id] + new Vector3(F(-1.2f, 1.2f), .1f, F(-1.2f, 1.2f)); if (!M.Lob(from, to, out var v, out var end) || (end - me.p).sqrMagnitude < 42) return false; foreach (var q in M.men) if (q != me && q.team == me.team && q.Up && (q.p - from).sqrMagnitude < 2.2f && Vector3.Dot(q.p - from, v) > 0) return false;
+            bombV = v; bombAt = to; bombT = F(.5f, .75f); me.hold = true; me.leanTo = 0; M.nextBomb[me.team] = M.clock + 3; thinkT = 1; return true;
+        }
+        void Toss(float dt) { bombT -= dt; if (bombT > 0) return; var from = M.From(me); if (bombAt.HasValue && M.Lob(from, bombAt.Value, out var v, out _)) bombV = v; if (!M.Throw(me, from, bombV)) me.hold = false; bombAt = null; thinkT = .3f; }
+        void Watch(float dt)
+        {
+            foreach (var b in M.bombs)
+            {
+                if (b.team == me.team && b.by != me.id || b.seen[me.id] == 2 || b.t < .25f) continue; var d = b.p - me.p; if (d.sqrMagnitude > 52 || Mathf.Abs(d.y) > 3) continue; if (b.seen[me.id] == 0) { if (M.clock - b.born < Mathf.Lerp(1.5f, .7f, skill) || !W.Sees(me.Eye, b.p + new Vector3(0, .1f, 0))) continue; b.seen[me.id] = (byte)(F() < .25f + skill * .7f ? 1 : 2); if (b.seen[me.id] == 2) continue; }
+                // away: behind something, or as far as the time allows
+                b.seen[me.id] = 2; me.hold = false; Vector3 best = me.p; float bk = -1e9f; for (int i = 0; i < 16; i++) { float an = i * .3927f + F(0, .3f), q = F(3, 7.5f); int j = W.Closest(me.p + new Vector3(Mathf.Sin(an) * q, 0, Mathf.Cos(an) * q)); if (j < 0) continue; var p = W.NodeAt(j); if (Mathf.Abs(p.y - me.p.y) > 1.2f) continue; float far = (p - b.p).magnitude, run = (p - me.p).magnitude, k = Mathf.Min(far, 8) + (W.Sees(b.p + new Vector3(0, .25f, 0), p + new Vector3(0, 1, 0)) ? 0 : 5) - Mathf.Max(0, run - 6 * b.t) * 2; if (k > bk) { bk = k; best = p; } } fleeT = b.t + .25f; thinkT = b.t + .1f; me.leanTo = 0; Go(best, "flee"); wayT = 0; return;
+            }
+        }
         // a place to stand near something; sees: with a free look at it
         Vector3 Near(Vector3 c, float a, float b, bool sees) { var best = c; float bk = -1e9f; for (int i = 0; i < 14; i++) { var p = W.Somewhere(R); if (i % 2 == 0) { float an = F(0, 6.283f), q = F(a, b); int j = W.Closest(c + new Vector3(Mathf.Sin(an) * q, 0, Mathf.Cos(an) * q)); if (j < 0) continue; p = W.NodeAt(j); } float d = (p - c).magnitude, k = -Mathf.Max(0, d - b) - Mathf.Max(0, a - d) * .5f + F() * 2; if (sees && !W.Sees(p + Vector3.up * 1.5f, c + Vector3.up * 1.2f)) k -= 5; foreach (var o in M.men) if (o != me && o.team == me.team && o.alive && (o.p - p).sqrMagnitude < 9) k -= 2; if (k > bk) { bk = k; best = p; } } return best; }
 
@@ -103,7 +134,7 @@ namespace TorchTag
             foreach (var o in M.men) if (o != me && o.Up) { var d = me.p - o.p; if (Mathf.Abs(d.y) > 1) continue; d.y = 0; float q = d.sqrMagnitude; if (q < .72f && q > 1e-4f) wish += d * (.55f / Mathf.Sqrt(q)); }
             if (wish.sqrMagnitude > 1) wish = wish.normalized;
             // stuck: another way, and a jump
-            if (wish.sqrMagnitude > .2f) { stuckT += dt; if (stuckT > .7f) { if ((me.p - was).sqrMagnitude < .09f) { wayT = 0; jump = !me.air; side = -side; stuckN++; if (stuckN > 3) { thinkT = 0; job = ""; stuckN = 0; } } else stuckN = 0; was = me.p; stuckT = 0; } } else { stuckT = 0; was = me.p; }
+            if (wish.sqrMagnitude > .2f && me.leanTo == 0) { stuckT += dt; if (stuckT > .7f) { if ((me.p - was).sqrMagnitude < .09f) { wayT = 0; jump = !me.air; side = -side; stuckN++; if (stuckN > 3) { thinkT = 0; job = ""; stuckN = 0; } } else stuckN = 0; was = me.p; stuckT = 0; } } else { stuckT = 0; was = me.p; }
             return wish;
         }
         float crouchT, fleeT; int stuckN; public int Stuck => stuckN;
@@ -112,7 +143,8 @@ namespace TorchTag
         /* ---------- aiming ---------- */
         void Aim(float dt)
         {
-            float ty, tp, fast; if (foe != null && (vis || lost < 1.1f))
+            float ty, tp, fast; if (me.hold && bombAt.HasValue) { ty = Mathf.Atan2(bombV.x, bombV.z) * Mathf.Rad2Deg; tp = -14; fast = 420; }
+            else if (foe != null && (vis || lost < 1.1f || me.leanTo != 0 && lost < 3))
             {
                 // beside at first, then nearer and nearer; a running enemy is harder
                 errT -= dt; tight = Mathf.MoveTowards(tight, 1, dt * Mathf.Lerp(.55f, 1.4f, skill)); float still = Loose * Mathf.Lerp(3.9f, 1.35f, skill) * (me.hurtT < .5f ? 1.5f : 1), run = Loose * foe.vel.magnitude * Mathf.Lerp(.62f, .26f, skill) * (10 / Mathf.Max(5, (foe.p - me.p).magnitude)); if (errT <= 0) { errT = F(.16f, .36f); float s = (still + run) * Mathf.Lerp(3.0f, 1, tight); wy = Gauss() * s; wp = Gauss() * s * .62f; } ey = Mathf.Lerp(ey, wy, Mathf.Min(1, dt * 9)); ep = Mathf.Lerp(ep, wp, Mathf.Min(1, dt * 9));
@@ -131,7 +163,7 @@ namespace TorchTag
         /* ---------- shooting ---------- */
         void Shoot(float dt)
         {
-            var s = me.gun; me.cool -= dt; clickT -= dt; rest -= dt; burst -= dt; if (me.reload > 0) { me.reload -= dt * (me.boost > 0 ? 1.8f : 1); if (me.reload <= 0) me.ammo = s.mag; return; }
+            var s = me.gun; if (me.toss >= 0) return; me.cool -= dt; clickT -= dt; rest -= dt; burst -= dt; if (me.reload > 0) { me.reload -= dt * (me.boost > 0 ? 1.8f : 1); if (me.reload <= 0) me.ammo = s.mag; return; }
             if (me.ammo <= 0 || !vis && lost > 2.5f && me.ammo < s.mag * .55f) { me.reload = s.reload * 1.15f; hideT = 0; return; }
             if (foe == null || react > 0 || !vis || M.phase != SdPhase.Play || me.safe > 1.2f || me.sprint) return; var d = foe.Chest - me.Eye; float l = d.magnitude; float off = Vector3.Dot(d, me.Look) / Mathf.Max(.01f, l); float lim = Mathf.Cos(Mathf.Min(.5f, .45f / Mathf.Max(1, l) + .035f)); if (off < lim) return;
             if (s.cls == "shotgun" && l > 14) return; if (rest > 0) return; if (burst <= 0) { if (burst > -90) { rest = Slowly * F(.25f, .75f) * Mathf.Lerp(1.5f, .8f, skill); burst = -99; headish = F() < .1f + skill * .2f; return; } burst = l < 7 ? F(.6f, 1.2f) : F(.22f, .62f); }

@@ -10,7 +10,7 @@ namespace TorchTag
 {
     public enum SdRule { None, Dead, Shh, Ask }
     public enum SdPhase { Ready, Play, Over }
-    public enum SdEv { Shot, Hurt, Kill, Drop, Take, In, Open, Shine, Rule, RuleEnd, Gold, Answer, Back, Lie, Rise, Dust, Tea, Over, Loud, Near }
+    public enum SdEv { Shot, Hurt, Kill, Drop, Take, In, Open, Shine, Rule, RuleEnd, Gold, Answer, Back, Lie, Rise, Dust, Tea, Over, Loud, Near, Toss, Boom }
     public struct SdEvent { public SdEv k; public int a, b, c; public float f; public Vector3 p, q; public string s; }
 
     public class SdMan
@@ -19,18 +19,18 @@ namespace TorchTag
         // where he is and what he does
         public Vector3 p, vel; public float vy, yaw, pitch; public bool air, crouch, sprint, ads, lying; public float slide, stand = 1; public int ground;
         public float hp, hurtT = 99, safe, back, shown, noise, boost; public bool alive = true;
-        public int keys, kills, deaths, assists, carried, opened, best, row; public float landed; public bool gold; public float putT;
+        public int keys, kills, deaths, assists, carried, opened, best, row; public float landed; public bool gold; public float putT; public float lean, leanTo, toss = -1; public int bombs = SdMatch.BombsALife; public bool hold;      // leaning out (-1 left .. 1 right), the arm with the bomb
         public bool off; public bool remote, away; public int life; public bool Person => me || remote && !away;       // remote: a friend on another phone; away: he is lost for a moment, the computer plays for him
         public WeaponStats gun; public int ammo; public float cool, reload;
         public readonly float[] owed = new float[8];             // how much each enemy has hurt him in this life
         public bool Up => alive && !lying; public float Tall => lying ? .5f : Mathf.Lerp(SdWorld.Low, SdWorld.Tall, stand);
-        public Vector3 Eye => p + new Vector3(0, lying ? .32f : Mathf.Lerp(1.05f, 1.62f, stand), 0);
+        public Vector3 Eye => p + new Vector3(0, lying ? .32f : Mathf.Lerp(1.05f, 1.62f, stand) - Mathf.Abs(lean) * .07f, 0) + (lean == 0 ? Vector3.zero : SdMatch.Right(yaw) * (lean * SdMatch.LeanFar));
         public Vector3 Chest => p + new Vector3(0, lying ? .22f : Mathf.Lerp(.82f, 1.25f, stand), 0);
         public Vector3 Look => SdMatch.Dir(yaw, pitch);
     }
     public class SdKey { public int id; public Vector3 p; public float t, born; public bool gold, fake; public int by = -1, own = -1; public float ownT; public bool Mine(int id) => own == id && ownT > 0; }
 
-    public class SdMatch
+    public partial class SdMatch
     {
         public const float Hp = 130, BackIn = 5, OwnTime = 5, RuleTime = 60, KeyLife = 40; public const int DoorN = 7, Win = 4; public static int Locks = 5;
         public static float Run = 4.4f, Sprint = 6.2f, Crouch = 2.2f, Slow = 2.7f, Jump = 5.6f;
@@ -60,7 +60,7 @@ namespace TorchTag
         {
             // the start place of his own side that is furthest from the enemies
             var best = W.starts[0]; float bd = -1; int n = 0; foreach (var s in W.starts) { if ((flip ? 1 - s.team : s.team) != m.team) continue; float d = 60; foreach (var o in men) if (o != null && o.team != m.team && o.alive) d = Mathf.Min(d, (o.p - s.p).magnitude); d = Mathf.Min(d, 22) + (n++ == k ? .5f : 0) + F() * .2f; if (d > bd) { bd = d; best = s; } }
-            m.p = best.p + new Vector3(F(-.5f, .5f), 0, F(-1.2f, 1.2f)); m.p = W.Out(m.p, SdWorld.R, SdWorld.Tall, SdWorld.Step, out _); m.p.y = W.Floor(m.p, 1, .1f, out _); m.yaw = Open(m.p, best.yaw); m.pitch = 0; m.vel = Vector3.zero; m.vy = 0; m.air = false; m.stand = 1; m.crouch = m.lying = m.sprint = m.ads = false; m.slide = 0;
+            m.p = best.p + new Vector3(F(-.5f, .5f), 0, F(-1.2f, 1.2f)); m.p = W.Out(m.p, SdWorld.R, SdWorld.Tall, SdWorld.Step, out _); m.p.y = W.Floor(m.p, 1, .1f, out _); m.yaw = Open(m.p, best.yaw); m.pitch = 0; m.vel = Vector3.zero; m.vy = 0; m.air = false; m.stand = 1; m.crouch = m.lying = m.sprint = m.ads = false; m.slide = 0; m.lean = m.leanTo = 0; m.toss = -1; m.hold = false; m.bombs = BombsALife;
         }
 
         // where the view is widest, rather towards the enemy than away: nobody starts with his nose at a wall
@@ -74,8 +74,8 @@ namespace TorchTag
         public void Walk(SdMan m, Vector3 wish, bool jump, float dt)
         {
             if (m.lying) { wish = Vector3.zero; jump = false; }
-            bool low = m.crouch || m.slide > 0; if (!low && m.stand < 1 && !W.Free(m.p, SdWorld.R * .9f, SdWorld.Tall)) low = true; m.stand = Mathf.MoveTowards(m.stand, low ? 0 : 1, dt * 6.5f);
-            float top = m.ads ? Slow : m.crouch ? Crouch : m.sprint ? Sprint : Run; if (m.ads && m.crouch) top = 1.7f; if (m.gold) top *= .93f; if (m.boost > 0) top *= 1.05f; var want = wish * top;
+            Lean(m, dt); Arm(m, dt); bool low = m.crouch || m.slide > 0; if (!low && m.stand < 1 && !W.Free(m.p, SdWorld.R * .9f, SdWorld.Tall)) low = true; m.stand = Mathf.MoveTowards(m.stand, low ? 0 : 1, dt * 6.5f);
+            float top = m.ads ? Slow : m.crouch ? Crouch : m.sprint ? Sprint : Run; if (m.ads && m.crouch) top = 1.7f; if (m.leanTo != 0 && !m.crouch && !m.sprint) top = Mathf.Min(top, Slow); if (m.hold) top = Mathf.Min(top, 3.6f); if (m.gold) top *= .93f; if (m.boost > 0) top *= 1.05f; var want = wish * top;
             if (m.slide > 0) { m.slide -= dt; var f = m.vel; f.y = 0; float s = f.magnitude; if (s > .1f) want = f * (Mathf.Lerp(2.4f, 8.2f, Mathf.Clamp01(m.slide / .75f)) / s); if (m.air) m.slide = Mathf.Max(m.slide, .3f); }
             float acc = m.air ? 10 : want.sqrMagnitude > m.vel.sqrMagnitude ? 42 : 34; var dv = want - m.vel; dv.y = 0; m.vel += Vector3.ClampMagnitude(dv, acc * dt); m.vel.y = 0;
             if (jump && !m.air) { m.air = true; m.vy = Jump; if (m.slide > 0) m.slide = 0; m.crouch = false; }
@@ -97,8 +97,8 @@ namespace TorchTag
         {
             z = Zone.Body; if (!m.alive) return false; var mid = m.Chest; var to = mid - o; float along = Vector3.Dot(to, d); if (along < -1 || (to - d * along).sqrMagnitude > 3.2f) return false; bool hit = false;
             if (m.lying) { var f = Dir(m.yaw, 0); var a = m.p + new Vector3(0, .17f, 0) - f * .75f; var b = m.p + new Vector3(0, .17f, 0) + f * .45f; if (Pill(o, d, a, b, .19f + more, ref t)) hit = true; if (Ball(o, d, m.p + new Vector3(0, .16f, 0) + f * .78f, .14f + more, ref t)) { hit = true; z = Zone.Weak; } return hit; }
-            float e = Mathf.Lerp(1.05f, 1.62f, m.stand); var fw = Dir(m.yaw, 0); var foot = m.p + new Vector3(0, .14f, 0); var hip = m.p + new Vector3(0, e * .56f, 0); var neck = m.p + new Vector3(0, e * .85f, 0) + fw * (m.stand < .5f ? .12f : .03f);
-            if (Pill(o, d, foot, hip, .155f + more, ref t)) { hit = true; z = Zone.Legs; } if (Pill(o, d, hip, neck, .215f + more, ref t)) { hit = true; z = Zone.Body; } if (Ball(o, d, m.p + new Vector3(0, e + .03f, 0) + fw * (m.stand < .5f ? .18f : .06f), .135f + more * .6f, ref t)) { hit = true; z = Zone.Weak; } return hit;
+            float e = Mathf.Lerp(1.05f, 1.62f, m.stand); var fw = Dir(m.yaw, 0); var ls = m.lean == 0 ? Vector3.zero : Right(m.yaw) * m.lean; var foot = m.p + new Vector3(0, .14f, 0); var hip = m.p + new Vector3(0, e * .56f, 0) + ls * .09f; var neck = m.p + new Vector3(0, e * .85f - Mathf.Abs(m.lean) * .05f, 0) + fw * (m.stand < .5f ? .12f : .03f) + ls * .30f;
+            if (Pill(o, d, foot, hip, .155f + more, ref t)) { hit = true; z = Zone.Legs; } if (Pill(o, d, hip, neck, .215f + more, ref t)) { hit = true; z = Zone.Body; } if (Ball(o, d, m.p + new Vector3(0, e + .03f - Mathf.Abs(m.lean) * .07f, 0) + ls * LeanFar + fw * (m.stand < .5f ? .18f : .06f), .135f + more * .6f, ref t)) { hit = true; z = Zone.Weak; } return hit;
         }
         public struct Trace { public Vector3 end, n; public int mat; public SdMan man; public Zone zone; public bool wall; }
         public Trace Line(SdMan from, Vector3 o, Vector3 d, float help, bool friends = false)
@@ -112,11 +112,11 @@ namespace TorchTag
         // guns lose strength far away, short ones sooner
         public static float FarK(WeaponStats s, float d) { float a = s.cls == "shotgun" ? 6 : s.cls == "smg" || s.cls == "pistol" ? 13 : s.cls == "sniper" ? 60 : 24, b = a * 2.4f; return Mathf.Lerp(1, s.cls == "shotgun" ? .25f : .6f, Mathf.Clamp01((d - a) / (b - a))); }
         // one bullet that has met somebody. Returns true when he falls
-        public bool Hurt(SdMan m, SdMan by, float dmg, Zone z, Vector3 at)
+        public bool Hurt(SdMan m, SdMan by, float dmg, Zone z, Vector3 at, string with = null)
         {
             if (!m.alive || m.safe > 0 || phase != SdPhase.Play) return false; if (Mirror) { if (by.me) Net.Hurt(m, dmg, z, at); return false; } dmg *= ZoneK(z); m.hp -= dmg; m.hurtT = 0; m.owed[by.id] += dmg; Say(SdEv.Hurt, m.id, by.id, (int)z, dmg, at, by.p); if (m.brain != null) m.brain.Felt(by); if (m.lying && m.hp > 0) Rise(m); if (m.hp > 0) return false;
-            m.hp = 0; m.alive = false; m.back = School ? 1e9f : BackIn; m.deaths++; by.kills++; by.best = Mathf.Max(by.best, ++by.row); m.row = 0; foreach (var o in men) if (o != by && o.team == by.team && m.owed[o.id] > 25) o.assists++; Say(SdEv.Kill, m.id, by.id, (int)z, (at - by.Eye).magnitude, m.p, by.p, by.gun?.id); int n = 1 + m.keys; bool gold = m.gold; m.keys = 0; m.gold = false; m.lying = false; m.sprint = m.ads = false; if (Last) n = 0;          // at the seventh door only the golden key counts
-            for (int i = 0; i < n && keys.Count < 24; i++) { Drop(m, i, n, false, false); if (by.Person) { var mk = keys[keys.Count - 1]; mk.own = by.id; mk.ownT = OwnTime; } } if (gold) Drop(m, 0, 1, true, false); Array.Clear(m.owed, 0, 8); if (Fell != null) Fell(m, by); return true;
+            m.hp = 0; m.alive = false; m.back = School ? 1e9f : BackIn; m.deaths++; if (by != m) { by.kills++; by.best = Mathf.Max(by.best, ++by.row); } m.row = 0; foreach (var o in men) if (o != by && o.team == by.team && m.owed[o.id] > 25) o.assists++; Say(SdEv.Kill, m.id, by.id, (int)z, (at - by.Eye).magnitude, m.p, by.p, with ?? by.gun?.id); int n = 1 + m.keys; bool gold = m.gold; m.keys = 0; m.gold = false; m.lying = false; m.sprint = m.ads = false; if (Last) n = 0;          // at the seventh door only the golden key counts
+            for (int i = 0; i < n && keys.Count < 24; i++) { Drop(m, i, n, false, false); if (by.Person && by != m) { var mk = keys[keys.Count - 1]; mk.own = by.id; mk.ownT = OwnTime; } } if (gold) Drop(m, 0, 1, true, false); Array.Clear(m.owed, 0, 8); if (Fell != null) Fell(m, by); return true;
         }
         // the key of somebody you brought down is yours for five seconds: your own team leaves it (the others do not)
         public bool Kept(SdKey k, SdMan m) => k.ownT > 0 && k.own >= 0 && k.own != m.id && men[k.own].team == m.team && men[k.own].alive;
@@ -133,7 +133,7 @@ namespace TorchTag
 
         /* ---------- rule 1: play dead ---------- */
         public bool CanLie(SdMan m) => rule == SdRule.Dead && phase == SdPhase.Play && m.alive && !m.lying && !m.air && !m.gold;
-        public void Lie(SdMan m) { if (!CanLie(m)) return; if (Mirror) { Net.Lie(); return; } m.lying = true; m.sprint = m.ads = m.crouch = false; m.vel = Vector3.zero; m.slide = 0; Drop(m, 0, 1, false, true); Say(SdEv.Lie, m.id, -1, 0, 0, m.p); foreach (var o in men) if (o.brain != null && o.team != m.team) o.brain.SawFall(m); }
+        public void Lie(SdMan m) { if (!CanLie(m)) return; if (Mirror) { Net.Lie(); return; } m.lying = true; m.leanTo = m.lean = 0; m.hold = false; m.toss = -1; m.sprint = m.ads = m.crouch = false; m.vel = Vector3.zero; m.slide = 0; Drop(m, 0, 1, false, true); Say(SdEv.Lie, m.id, -1, 0, 0, m.p); foreach (var o in men) if (o.brain != null && o.team != m.team) o.brain.SawFall(m); }
         public void Rise(SdMan m) { if (!m.lying) return; if (Mirror) { Net.Rise(); return; } m.lying = false; m.stand = 0; for (int i = keys.Count - 1; i >= 0; i--) if (keys[i].fake && keys[i].by == m.id) { Say(SdEv.Dust, keys[i].id, m.id, 0, 0, keys[i].p); keys.RemoveAt(i); } Say(SdEv.Rise, m.id, -1, 0, 0, m.p); }
 
         /* ---------- rule 2: shh ---------- */
@@ -156,7 +156,7 @@ namespace TorchTag
         {
             if (phase == SdPhase.Over) { over += dt; return; } if (Mirror) { Follow(dt); return; }
             if (phase == SdPhase.Ready) { wait -= dt; if (wait > 0) return; phase = SdPhase.Play; Shine(); }
-            clock += dt; answerT = Mathf.Max(0, answerT - dt); if (shineIn > 0) { shineIn -= dt; if (shineIn <= 0) Shine(); }
+            clock += dt; Bombs(dt); if (phase != SdPhase.Play) return; answerT = Mathf.Max(0, answerT - dt); if (shineIn > 0) { shineIn -= dt; if (shineIn <= 0) Shine(); }
             for (int i = 0; i < 3; i++) if (tea[i] > 0) tea[i] -= dt;
             foreach (var m in men)
             {
@@ -178,7 +178,7 @@ namespace TorchTag
         // on a friend's phone the match only follows what the leading phone tells: here just the clocks run on
         void Follow(float dt)
         {
-            if (phase == SdPhase.Ready) { wait -= dt; return; } clock += dt; ruleT = Mathf.Max(0, ruleT - dt); answerT = Mathf.Max(0, answerT - dt); for (int i = 0; i < 3; i++) if (tea[i] > 0) tea[i] -= dt; foreach (var k in keys) k.t -= dt; paths = 1;
+            if (phase == SdPhase.Ready) { wait -= dt; return; } clock += dt; Bombs(dt); ruleT = Mathf.Max(0, ruleT - dt); answerT = Mathf.Max(0, answerT - dt); for (int i = 0; i < 3; i++) if (tea[i] > 0) tea[i] -= dt; foreach (var k in keys) k.t -= dt; paths = 1;
             foreach (var m in men) { m.safe = Mathf.Max(0, m.safe - dt); m.shown = Mathf.Max(0, m.shown - dt); m.boost = Mathf.Max(0, m.boost - dt); m.hurtT += dt; if (!m.alive) m.back = Mathf.Max(0, m.back - dt); }
         }
         // somebody comes into a running match: his fighter starts afresh, in his own hands
@@ -217,8 +217,8 @@ namespace TorchTag
         public void Real(float after) { Clean(); School = false; Order(); foreach (var m in men) { m.off = false; m.alive = true; Put(m, m.id % 4); m.safe = 0; if (m.brain != null) m.brain.Fresh(); } phase = SdPhase.Ready; wait = after; }
         void Clean()
         {
-            keys.Clear(); ev.Clear(); bag.Clear(); rule = SdRule.None; ruleT = shineIn = clock = over = 0; at = winner = -1; shots = hits = 0; answerT = 0; for (int i = 0; i < 2; i++) { score[i] = locks[i] = 0; asked[i] = false; } for (int i = 0; i < DoorN; i++) won[i] = -1; for (int i = 0; i < 3; i++) tea[i] = 0;
-            foreach (var m in men) { m.hp = Hp; m.hurtT = 99; m.back = m.shown = m.noise = m.boost = m.putT = 0; m.keys = m.kills = m.deaths = m.assists = m.carried = m.opened = m.best = m.row = 0; m.gold = m.lying = m.crouch = m.sprint = m.ads = m.air = false; m.vel = Vector3.zero; m.vy = m.slide = 0; m.stand = 1; m.reload = m.cool = 0; Array.Clear(m.owed, 0, 8); }
+            keys.Clear(); bombs.Clear(); nextBomb[0] = nextBomb[1] = 0; ev.Clear(); bag.Clear(); rule = SdRule.None; ruleT = shineIn = clock = over = 0; at = winner = -1; shots = hits = 0; answerT = 0; for (int i = 0; i < 2; i++) { score[i] = locks[i] = 0; asked[i] = false; } for (int i = 0; i < DoorN; i++) won[i] = -1; for (int i = 0; i < 3; i++) tea[i] = 0;
+            foreach (var m in men) { m.hp = Hp; m.hurtT = 99; m.back = m.shown = m.noise = m.boost = m.putT = 0; m.keys = m.kills = m.deaths = m.assists = m.carried = m.opened = m.best = m.row = 0; m.gold = m.lying = m.crouch = m.sprint = m.ads = m.air = false; m.vel = Vector3.zero; m.vy = m.slide = 0; m.stand = 1; m.lean = m.leanTo = 0; m.toss = -1; m.hold = false; m.bombs = BombsALife; m.reload = m.cool = 0; Array.Clear(m.owed, 0, 8); }
         }
         public void Finish(int w) { if (phase != SdPhase.Over) End(w); }
         void End(int w) { EndRule(); phase = SdPhase.Over; winner = w; Say(SdEv.Over, w); }
