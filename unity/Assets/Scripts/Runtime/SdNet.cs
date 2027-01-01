@@ -41,7 +41,7 @@ namespace TorchTag
         public abstract void Before(float dt); public abstract void After(float dt); public abstract void Shot(SdMatch.Trace t); public abstract void Hurt(SdMan m, float dmg, Zone z, Vector3 at); public abstract void Lie(); public abstract void Rise(); public abstract void Ask(int q); public float Loud; public abstract void Move(int seat); public abstract void Ready();
         // somebody who is moved by messages: standing up, crouching, reloading go on by themselves
         protected static void Limbs(SdMan m, float dt) { m.stand = Mathf.MoveTowards(m.stand, m.crouch || m.lying || m.slide > 0 ? 0 : 1, dt * 6.5f); m.slide = Mathf.Max(0, m.slide - dt); m.reload = Mathf.Max(0, m.reload - dt); }
-        protected static void Pose(SdMan m, P.Man s) { bool was = m.air; m.crouch = s.crouch; m.air = s.air; m.sprint = s.sprint; m.ads = s.ads; if (s.slide) m.slide = Mathf.Max(m.slide, .25f); else m.slide = 0; if (s.reload && m.reload <= 0) m.reload = Gun(s.gun).reload * 1.15f; else if (!s.reload) m.reload = 0; m.gun = Gun(s.gun); m.landed = was && !s.air ? 3.2f : 0; }
+        protected static void Pose(SdMan m, P.Man s) { bool was = m.air; m.crouch = s.crouch; m.air = s.air; m.sprint = s.sprint; m.ads = s.ads; if (s.slide) m.slide = Mathf.Max(m.slide, .25f); else m.slide = 0; if (s.reload && m.reload <= 0) { m.reload = Gun(s.gun).reload * 1.15f; m.ammo = 1; } else if (!s.reload) m.reload = 0; m.gun = Gun(s.gun); m.landed = was && !s.air ? 3.2f : 0; }
         public virtual void Dispose() { L.Dispose(); }
     }
 

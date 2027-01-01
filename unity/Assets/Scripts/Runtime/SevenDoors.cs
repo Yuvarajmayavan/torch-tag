@@ -135,6 +135,7 @@ namespace TorchTag
             if (SdKeys.AimMode == 1) { if (pad.Hit(SdKeyId.Aim)) aimOn = !aimOn; } else aimOn = pad.Down(SdKeyId.Aim); if (W.Reloading) aimOn = aimOn && SdKeys.AimMode == 0; if (pad.Hit(SdKeyId.Reload)) W.Reload();
             bool run = pad.sprint && !fire && !aimOn && Me.slide <= 0; bool jump = false; if (pad.Hit(SdKeyId.Jump)) { if (Me.crouch && !Me.air) Me.crouch = false; else jump = true; } if (pad.Hit(SdKeyId.Crouch)) { if (Me.sprint && Me.vel.magnitude > 4.8f && !Me.air) { Me.slide = .78f; Me.crouch = true; aimOn = false; Sfx.I.Play("cloth", .8f, .8f); } else Me.crouch = !Me.crouch; } if (run && Me.crouch && Me.slide <= 0 && pad.move.y > .8f) Me.crouch = false;
             Me.sprint = run && !Me.crouch; Me.ads = W.Aim > .35f; W.wantFire = fire && !Me.lying && W.RunK < .4f; W.wantAim = aimOn && Me.slide <= 0; float a0 = Yaw * Mathf.Deg2Rad; var f = new Vector3(Mathf.Sin(a0), 0, Mathf.Cos(a0)); var r = new Vector3(f.z, 0, -f.x); var mv = pad.move; if (mv.y < 0) mv.y *= .82f; mv.x *= .94f; M.Walk(Me, r * mv.x + f * mv.y, jump, dt); if (jump) Sfx.I.Play("cloth", .5f, 1.1f);
+            Me.reload = W.Reloading ? Mathf.Max(.05f, W.ReloadLeft) : 0; if (W.Reloading) Me.ammo = W.ReloadEmpty ? 0 : 1;       // so that friends see it
             if (Me.landed > 3) { dipV -= Me.landed * .05f; Sfx.I.Play("step1", .7f, .8f); }
         }
         // the build check and the self test: a computer player walks and aims for you, your own gun does the shooting
