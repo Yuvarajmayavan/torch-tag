@@ -13,7 +13,7 @@ namespace TorchTag
         public SdBombShow(SdStreet s, Transform root, Game game)
         {
             S = s; on = root; g = game; mesh = Make(); mat = new Material(Shader.Find("RoomWars/SdGun")); I = this; Light(S.W.starts[0].p + Vector3.up); for (int i = 0; i < 6; i++) pool.Add(New());
-            line = new Mesh { name = "throw" }; line.MarkDynamic(); var t = new int[Dots * 6]; for (int i = 0; i < Dots; i++) { int a = i * 4, b = i * 6; t[b] = a; t[b + 1] = a + 1; t[b + 2] = a + 2; t[b + 3] = a; t[b + 4] = a + 2; t[b + 5] = a + 3; uv[a] = new Vector2(0, 0); uv[a + 1] = new Vector2(0, 1); uv[a + 2] = new Vector2(1, 1); uv[a + 3] = new Vector2(1, 0); }
+            line = new Mesh { name = "throw" }; line.MarkDynamic(); var t = new int[Dots * 6]; for (int i = 0; i < Dots; i++) { int a = i * 4, b = i * 6; t[b] = a; t[b + 1] = a + 1; t[b + 2] = a + 2; t[b + 3] = a; t[b + 4] = a + 2; t[b + 5] = a + 3; uv[a] = uv[a + 3] = new Vector2(.5f, 0); uv[a + 1] = uv[a + 2] = new Vector2(.5f, 1); }
             line.vertices = lv; line.uv = uv; line.colors = lc; line.triangles = t; line.bounds = new Bounds(Vector3.zero, Vector3.one * 200); lineGo = Thing("throw", line, lineM = new Material(g.matAlpha) { mainTexture = TT.Glow }); var ring = GameObject.CreatePrimitive(PrimitiveType.Quad); Object.Destroy(ring.GetComponent<Collider>()); ring.name = "where it lies"; ringT = ring.transform; ringT.SetParent(on, false); ringM = new Material(g.matAdd) { mainTexture = TT.Ring }; var r = ring.GetComponent<MeshRenderer>(); r.sharedMaterial = ringM; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; lineGo.SetActive(false); ring.SetActive(false);
         }
         GameObject Thing(string n, Mesh m, Material x) { var go = new GameObject(n); go.transform.SetParent(on, false); go.AddComponent<MeshFilter>().sharedMesh = m; var r = go.AddComponent<MeshRenderer>(); r.sharedMaterial = x; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false; return go; }
@@ -46,15 +46,17 @@ namespace TorchTag
         }
 
         /* ---------- the line of your throw ---------- */
-        const int Dots = 36; readonly Vector3[] way = new Vector3[Dots], lv = new Vector3[Dots * 4]; readonly Color[] lc = new Color[Dots * 4]; readonly Vector2[] uv = new Vector2[Dots * 4]; readonly Mesh line; readonly GameObject lineGo; readonly Material lineM, ringM; readonly Transform ringT; bool lineOn;
+        const int Dots = 56; readonly Vector3[] way = new Vector3[Dots], lv = new Vector3[Dots * 4]; readonly Color[] lc = new Color[Dots * 4]; readonly Vector2[] uv = new Vector2[Dots * 4]; readonly Mesh line; readonly GameObject lineGo; readonly Material lineM, ringM; readonly Transform ringT; bool lineOn;
         public void Line(SdMatch M, bool on_, Vector3 p, Vector3 v, Camera cam)
         {
-            if (on_ != lineOn) { lineOn = on_; lineGo.SetActive(on_); ringT.gameObject.SetActive(on_); } if (!on_) return; int n = M.Path(p, v, way, out var end, 2); var eye = cam.transform.position; float run = Mathf.Repeat(Time.time * 2.2f, 1);
-            for (int i = 0; i < Dots; i++)
+            if (on_ != lineOn) { lineOn = on_; lineGo.SetActive(on_); ringT.gameObject.SetActive(on_); } if (!on_) return; int n = M.Path(p, v, way, out var end, 2); var eye = cam.transform.position; float run = Mathf.Repeat(Time.time * 1.1f, 1);
+            // one ribbon from the hand to the ground: its edges meet from piece to piece, a light runs along it
+            Vector3 w0 = Vector3.zero; for (int i = 0; i < Dots; i++)
             {
-                int o = i * 4; if (i >= n) { lv[o] = lv[o + 1] = lv[o + 2] = lv[o + 3] = Vector3.zero; continue; } var a = way[i]; if (i + 1 < n) a = Vector3.Lerp(a, way[i + 1], run); var b = i + 1 < n ? way[i + 1] : end; var d = b - way[i]; if (d.sqrMagnitude < 1e-5f) d = Vector3.forward * .01f; d = d.normalized; var w = Vector3.Cross(d, (a - eye).normalized).normalized; float far = (a - eye).magnitude, z = .020f + far * .0050f, l = z * 2.3f; lv[o] = a - d * l - w * z; lv[o + 1] = a - d * l + w * z; lv[o + 2] = a + d * l + w * z; lv[o + 3] = a + d * l - w * z; var c = Color.Lerp(new Color(1, .96f, .84f, .95f), new Color(1, .52f, .16f, .95f), i / (float)Mathf.Max(1, n)); c.a *= Mathf.Clamp01((i + run) / 1.5f); lc[o] = lc[o + 1] = lc[o + 2] = lc[o + 3] = c;
+                int o = i * 4; if (i >= n) { lv[o] = lv[o + 1] = lv[o + 2] = lv[o + 3] = Vector3.zero; continue; } var a = way[i]; var b = i + 1 < n ? way[i + 1] : end; var d = (i + 2 < n ? way[i + 2] : end) - a; if (d.sqrMagnitude < 1e-5f) d = Vector3.up * .01f; var w = Vector3.Cross(d, b - eye); w = w.sqrMagnitude > 1e-8f ? w.normalized * (.014f + (b - eye).magnitude * .0032f) : w0; if (i == 0) w0 = w; lv[o] = a - w0; lv[o + 1] = a + w0; lv[o + 2] = b + w; lv[o + 3] = b - w; w0 = w;
+                float k = i / (float)Mathf.Max(1, n - 1), lit1 = Mathf.Pow(.5f + .5f * Mathf.Cos((i * .22f - run * 2 * Mathf.PI)), 6); var c = Color.Lerp(new Color(1, .95f, .82f, .62f), new Color(1, .50f, .14f, .85f), k); c = Color.Lerp(c, new Color(1, 1, .92f, 1), lit1 * .8f); c.a *= Mathf.Clamp01((i - 1) / 3f); lc[o] = lc[o + 1] = lc[o + 2] = lc[o + 3] = c;
             }
-            line.vertices = lv; line.colors = lc; float gy = S.W.Floor(end, .3f, .05f, out _); ringT.SetPositionAndRotation(new Vector3(end.x, gy + .03f, end.z), Quaternion.Euler(90, 0, 0)); ringT.localScale = Vector3.one * (1.5f + .12f * Mathf.Sin(Time.time * 7)); ringM.SetColor("_TintColor", new Color(1, .45f, .14f, .55f));
+            line.vertices = lv; line.colors = lc; float gy = S.W.Floor(end, .3f, .05f, out _); ringT.SetPositionAndRotation(new Vector3(end.x, gy + .03f, end.z), Quaternion.Euler(90, 0, 0)); ringT.localScale = Vector3.one * (1.5f + .12f * Mathf.Sin(Time.time * 7)); ringM.SetColor("_TintColor", new Color(1, .45f, .14f, .8f));
         }
 
         /* ---------- it goes off ---------- */

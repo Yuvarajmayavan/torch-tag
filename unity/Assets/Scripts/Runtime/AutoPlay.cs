@@ -265,10 +265,11 @@ namespace TorchTag
         // a bomb in your own hand, the line, the throw, the bang; leaning out to both sides; from inside and from behind
         IEnumerator Bombs(SevenDoors q)
         {
-            var M = q.M; int v0 = SdKeys.View; for (int view = 0; view < 2; view++)
+            var M = q.M; int v0 = SdKeys.View; var at = M.W.Harbour ? new Vector3(-26, 0, 9.2f) : q.Me.p; float yaw = 0, far = 0; for (int k = 0; k < 72; k++) if (!M.W.Ray(at + Vector3.up * 1.4f, SdMatch.Dir(k * 5, 0), 32, out float l, out _, out _) || l > far) { if (l <= 0 || l > 32) l = 32; if (l > far) { far = l; yaw = k * 5; } } Say("bombs are shown at " + at + " looking " + yaw + ", free for " + far.ToString("0") + " m");
+            for (int view = 0; view < 2; view++)
             {
-                SdKeys.View = view; string t = view == 1 ? "_tpp" : ""; q.Me.hp = 130; q.Me.safe = 30; q.Me.bombs = 2; yield return Wait(20); q.CheckPress(SdKeyId.Bomb, 60); yield return Wait(50); See("bo_hold" + t); int had = M.thrown, bang = M.blasted; yield return Wait(13); See("bo_throw" + t); yield return Wait(3); See("bo_throw2" + t); if (M.thrown == had) { Say("NO BOMB WAS THROWN" + t); ok = false; }
-                yield return Wait(22); See("bo_fly" + t); int n = 0; while (g.Doors && M.blasted == bang && n++ < 400) { q.Me.safe = 30; yield return null; } yield return Wait(2); See("bo_bang" + t); yield return Wait(5); See("bo_bang2" + t); Say("bomb" + t + ": off after " + n + " pictures"); yield return Wait(40);
+                SdKeys.View = view; string t = view == 1 ? "_tpp" : ""; q.Me.hp = 130; q.Me.safe = 30; q.Me.bombs = 2; q.CheckStand(at, yaw, 1); yield return Wait(20); q.CheckPress(SdKeyId.Bomb, 60); yield return Wait(50); See("bo_hold" + t); int had = M.thrown, bang = M.blasted; yield return Wait(13); See("bo_throw" + t); yield return Wait(3); See("bo_throw2" + t); if (M.thrown == had) { Say("NO BOMB WAS THROWN" + t); ok = false; }
+                yield return Wait(9); See("bo_fly" + t); int n = 0; while (g.Doors && M.blasted == bang && n++ < 400) { q.Me.safe = 30; yield return null; } yield return Wait(2); See("bo_bang" + t); yield return Wait(5); See("bo_bang2" + t); Say("bomb" + t + ": off after " + n + " pictures"); yield return Wait(40);
                 foreach (var k in new[] { SdKeyId.PeekR, SdKeyId.PeekL }) { q.Me.safe = 30; q.CheckPress(k, 1); yield return Wait(26); See("bo_" + (k == SdKeyId.PeekR ? "right" : "left") + t); Say("leaning " + q.Me.lean.ToString("0.00") + ", eye " + Vector3.Dot(q.EyeAt - q.Me.p, SdMatch.Right(q.Yaw)).ToString("0.00") + " m beside the feet"); q.CheckPress(k, 1); yield return Wait(14); }
             }
             // one that lies beside you: the warning

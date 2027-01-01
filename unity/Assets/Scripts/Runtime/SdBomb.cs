@@ -59,7 +59,7 @@ namespace TorchTag
             foreach (var m in men) if (m.brain != null && m.team != b.team && (m.p - b.p).magnitude < 24) m.brain.Heard(by, 12);
         }
         // the line a bomb would take: places at every twelfth of a second, for the line on the screen and for the computer players
-        readonly SdBomb trial = new SdBomb(); public int Path(Vector3 p, Vector3 v, Vector3[] line, out Vector3 end, int knocks = 2) { var b = trial; b.p = p; b.v = v; b.t = Fuse; b.rest = b.gone = false; b.knocks = 0; int n = 0; for (int i = 0; i < 180; i++) { if (i % 5 == 0 && n < line.Length && b.knocks < knocks) line[n++] = b.p; Fly(b); if (b.rest) break; } end = b.p; return n; }
+        readonly SdBomb trial = new SdBomb(); public int Path(Vector3 p, Vector3 v, Vector3[] line, out Vector3 end, int knocks = 2) { var b = trial; b.p = p; b.v = v; b.t = Fuse; b.rest = b.gone = false; b.knocks = 0; int n = 0; for (int i = 0; i < 180; i++) { if (i % 3 == 0 && n < line.Length && b.knocks < knocks) line[n++] = b.p; Fly(b); if (b.rest) break; } end = b.p; return n; }
         static readonly Vector3[] none = new Vector3[0];
         // a throw that lands near a place: two heights are tried
         public bool Lob(Vector3 from, Vector3 to, out Vector3 v, out Vector3 end)

@@ -121,7 +121,7 @@ namespace TorchTag
             Steps(dt); Guide.Tick(dt, !intro && !over); g.Hp = Me.hp; H.Tick(dt, g); H.TickDoors(dt, this, pad); TT.Step("hud"); if (over) Ending(Time.unscaledDeltaTime);
         }
 
-        Vector3 eyeWas; int lookN; Vector2 force; int forceN; SdKeyId press; int pressN; bool pressed; public void CheckPress(SdKeyId k, int pictures) { press = k; pressN = pictures; pressed = false; } public float Walked { get; private set; } public void CheckWalk(Vector2 v, int pictures) { force = v; forceN = pictures; }
+        Vector3 eyeWas; int lookN; Vector2 force; int forceN; SdKeyId press; int pressN; bool pressed; public void CheckStand(Vector3 p, float yaw, float up) { Me.p = p; Me.vel = Vector3.zero; Yaw = yaw; pitch = up; } public void CheckPress(SdKeyId k, int pictures) { press = k; pressN = pictures; pressed = false; } public float Walked { get; private set; } public void CheckWalk(Vector2 v, int pictures) { force = v; forceN = pictures; }
         // you: the stick, the buttons, your thumb and the turn sensor
         void Mine(float dt, bool scope)
         {
@@ -139,7 +139,7 @@ namespace TorchTag
             if (Me.landed > 3) { dipV -= Me.landed * .05f; Sfx.I.Play("step1", .7f, .8f); }
         }
         // leaning out: a tap goes out, another tap back (or hold, in CONTROLS). Running, jumping and sliding end it
-        float newsT; void News(float dt) { if (Demo || M.School || M.phase != SdPhase.Play || PlayerPrefs.GetInt("sd-knows-bombs", 0) != 0) return; newsT += dt; if (newsT > 9 && newsT - dt <= 9) g.Hud.Banner("NEW:  BOMBS AND PEEK", "HOLD THE BOMB BUTTON, LOOK, LET GO   \u00b7   PEEK LEANS YOU OUT OF COVER", 5); if (newsT > 14) PlayerPrefs.SetInt("sd-knows-bombs", 1); }
+        float newsT; void News(float dt) { if (Demo || M.School || M.phase != SdPhase.Play || PlayerPrefs.GetInt("sd-knows-bombs", 0) != 0) return; newsT += dt; if (newsT > 9 && newsT - dt <= 9) g.Hud.Banner("NEW:  BOMBS AND PEEK", "HOLD BOMB, AIM, LET GO   \u00b7   PEEK = LEAN OUT", 5); if (newsT > 14) PlayerPrefs.SetInt("sd-knows-bombs", 1); }
         void Peeking() { if (SdKeys.PeekMode == 0) Me.leanTo = pad.Down(SdKeyId.PeekL) ? -1 : pad.Down(SdKeyId.PeekR) ? 1 : 0; else { int q = pad.Hit(SdKeyId.PeekL) ? -1 : pad.Hit(SdKeyId.PeekR) ? 1 : 0; if (q != 0) { Me.leanTo = Me.leanTo == q ? 0 : q; Sfx.I.Play("cloth", .45f, Me.leanTo == 0 ? .95f : 1.1f); } } }
         // a bomb: hold the button and see where it will lie, let go to throw it, FIRE puts it away. true: the hands are busy with it
         bool throwSoon; int thrownN, bombed; float leaned; bool Bombing()
