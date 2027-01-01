@@ -30,7 +30,7 @@ namespace TorchTag
         Gun G => guns[Cur];
         public WeaponStats Stats => G.s;
         public int Ammo => G.ammo;
-        public bool Reloading => reloadT > 0;
+        public bool Reloading => reloadT > 0; public bool ReloadEmpty => reloadEmpty;
         public float ReloadK => reloadT > 0 ? 1 - reloadT / reloadLen : 0;
         float reloadLen = 1, lastR, boltT = -1, pumpT = -1, slideKick, jolt; bool reloadEmpty, dropped;
         public float Kick { get; private set; }         // how hard the last shot shook the view (the HUD and camera use it)
@@ -40,7 +40,7 @@ namespace TorchTag
         float cool, reloadT, swapT, flashT, bloom;
         int burstLeft; bool wasFire;
         Vector3 kickPos, kickVel; Vector3 kickRot, kickRotVel;
-        Quaternion lastCamRot; Vector2 sway, swayVel;
+        Quaternion lastCamRot; Vector2 sway, swayVel; public Vector3 Go; Vector3 lag, lagV;       // Go: how you walk (right, up, ahead; 1 = running). The gun is heavy: it comes a little late and swings back
         float bob, breath, climb;
         float idleT, inspT, inspK;                   // inspect: after a quiet spell the player turns the gun over to look at it
         int fireFinger = -1, aimFinger = -1;
@@ -409,7 +409,8 @@ namespace TorchTag
             int at = IndexOf(id); if (at < 0) return null; var x = guns[at]; Still(x); var go = new GameObject("held-" + id); var m = Instantiate(x.model.gameObject, go.transform, false); m.transform.localPosition = x.model.localPosition; m.transform.localRotation = x.model.localRotation; m.transform.localScale = x.model.localScale; m.SetActive(true);
             if (skin != Skins.Of(id) && parts.TryGetValue(id, out var ps)) { var map = new Dictionary<Material, Material>(); foreach (var r in m.GetComponentsInChildren<Renderer>(true)) { var ms = r.sharedMaterials; for (int i = 0; i < ms.Length; i++) { if (!ms[i]) continue; if (!map.TryGetValue(ms[i], out var n)) { n = new Material(ms[i]); foreach (var p in ps) if (p.m == ms[i]) Skins.Apply(n, p.col, p.paint, skin); map[ms[i]] = n; } ms[i] = n; } r.sharedMaterials = ms; } }
             var c = x.card; bool shotgun = x.s.cls == "shotgun" && !x.s.id.StartsWith("my:") || c.pose == "shotgun"; var h = new HeldGun { go = go, id = id, pistol = x.s.cls == "pistol", muzzle = x.m.muzzle.z }; h.grip = h.pistol ? new Vector3(0, -.045f, .006f) : shotgun ? new Vector3(0, -.06f, -.012f) : new Vector3(0, -.118f, .004f);
-            h.fore = h.pistol ? new Vector3(-.012f, -.062f, .016f) : new Vector3(0, shotgun ? -.052f : -.062f, c.pump.z > .1f ? c.pump.z - .01f : Mathf.Clamp(Mathf.Min(c.magFront + .1f, h.muzzle * .62f), .18f, .36f)); return h;
+            h.fore = h.pistol ? new Vector3(-.012f, -.062f, .016f) : new Vector3(0, shotgun ? -.052f : -.062f, c.pump.z > .1f ? c.pump.z - .01f : Mathf.Clamp(Mathf.Min(c.magFront + .1f, h.muzzle * .62f), .18f, .36f));
+            if (x.mag) h.mag = FindDeep(go.transform, "Mag"); h.spots = new GunSpots { pistol = h.pistol, bolt = c.Bolt, pump = c.pump.z > .1f, drum = c.drum, grip = h.grip, fore = h.fore, mag = c.mag, handle = c.handle, muzzle = h.muzzle, magLow = c.magLow, magFront = c.magFront, magBack = c.magBack, magTilt = c.magTilt }; return h;
         }
         public string NameOf(int i) => guns[(i % guns.Count + guns.Count) % guns.Count].s.name;
         public string TypeOf(int i) => guns[(i % guns.Count + guns.Count) % guns.Count].s.type;
@@ -833,7 +834,7 @@ namespace TorchTag
             Vector2 target = new Vector2(-w.y, w.x) * (1 - Aim * .8f) * .45f;
             for (float rest = Mathf.Min(dt, .25f); rest > 0; rest -= .0167f) { float h = Mathf.Min(rest, .0167f); swayVel += ((target - sway) * 120 - swayVel * 14) * h; sway += swayVel * h; }
             if (float.IsNaN(kickPos.x + kickRot.x + sway.x)) { kickPos = kickVel = kickRot = kickRotVel = Vector3.zero; sway = swayVel = Vector2.zero; }
-            sway = Vector2.ClampMagnitude(sway, 6);
+            sway = Vector2.ClampMagnitude(sway, 6); if (!Direct) Go = Vector3.zero; for (float rest = Mathf.Min(dt, .25f); rest > 0; rest -= .0167f) { float h = Mathf.Min(rest, .0167f); lagV += ((Go - lag) * 95 - lagV * 11) * h; lag += lagV * h; } if (float.IsNaN(lag.x + lag.y + lag.z)) lag = lagV = Vector3.zero; lag = Vector3.ClampMagnitude(lag, 1.8f); float hv = Direct ? 1 - Aim * .78f : 0;
 
             // movement bob (from camera motion)
             bob += dt * (g.CamSpeed > .25f ? 9 : 2); if (Direct) bob = StepK * Mathf.PI;
@@ -897,9 +898,9 @@ namespace TorchTag
             var re = gun.card.Pistol ? new Vector3(-24, -30, 14) : new Vector3(-16, -40, 8);
             basePos += kickPos * .03f + rp * up + new Vector3(0, -.25f * sw + jo * .008f, -jo * .004f);
             basePos += new Vector3(-.05f, .035f, -.03f) * ik;
-            gun.holder.localPosition = basePos + new Vector3(sway.x * .0035f, sway.y * .0035f, 0);
+            gun.holder.localPosition = basePos + new Vector3(sway.x * .0035f - lag.x * .011f * hv, sway.y * .0035f - lag.y * .020f * hv, -lag.z * .012f * hv);
             climb = Mathf.MoveTowards(climb, 0, dt * (Firing ? 3 : 14));
-            gun.holder.localRotation = Quaternion.Euler(kickRot.x * .4f - climb + re.x * up - jo * 2.2f + sw * 40 - ik * 8 + iw * 3, kickRot.y * .4f + sway.x * .6f + re.y * up + ik * 42, kickRot.z * .4f + re.z * up + jo * .8f + sway.x * 1.4f - ik * 30 + iw * 4);
+            gun.holder.localRotation = Quaternion.Euler(lag.y * 3.2f * hv + kickRot.x * .4f - climb + re.x * up - jo * 2.2f + sw * 40 - ik * 8 + iw * 3, kickRot.y * .4f + sway.x * .6f + re.y * up + ik * 42, kickRot.z * .4f + re.z * up + jo * .8f + sway.x * 1.4f - lag.x * 3.6f * hv - ik * 30 + iw * 4);
             if (Direct)
             {
                 // running: the gun is held across the chest and swings with the steps, a pistol points up beside the head

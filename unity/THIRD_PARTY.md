@@ -28,6 +28,10 @@
 - `Assets/Resources/Harbour/*` (SEVEN DOORS, second map): boats, buildings, containers, signs, sea and light are the game's own, built by
   tools/street/harbour.py. Surfaces, small props and the morning sky ("kloppenheim_06_puresky", changed) from Poly Haven
   (https://polyhaven.com), CC0. The sound of the sea is made from scratch (tools/sound/harbour.py).
+- `Assets/Resources/Fighters/sd_steps.bytes` (SEVEN DOORS, steps in every direction): recordings from the 100STYLE dataset by Ian Mason,
+  Sebastian Starke and Taku Komura (https://zenodo.org/records/8127870), CC BY 4.0, cut, mirrored and moved onto our fighters; and from the
+  CMU Graphics Lab Motion Capture Database (http://mocap.cs.cmu.edu, free for every use; "The data used in this project was obtained from
+  mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217."), BVH files by Bruce Hahne. Made by tools/motion/steps.py.
 - `Assets/Resources/Fighters/sd_moves.bytes` (SEVEN DOORS): motions from the Universal Animation Library by Quaternius
   (https://quaternius.com), CC0, moved onto our own fighters by tools/fighters/ual.py.
 
