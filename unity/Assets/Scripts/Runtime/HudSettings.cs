@@ -54,6 +54,7 @@ namespace TorchTag
             Row(ap, 1, "MUSIC", "Menu and battle music.", Steps, () => Step(Settings.MusicVol), v => Settings.MusicVol = v / 4f);
             Row(ap, 2, "VOICES", "Your crew on the radio.", Steps, () => Step(Settings.VoiceVol), v => Settings.VoiceVol = v / 4f);
             Row(ap, 3, "VIBRATION", "The phone kicks with every shot and hit.", new[] { "OFF", "ON" }, () => Settings.Vibration ? 1 : 0, v => Settings.Vibration = v == 1);
+            Label(ap, "Movements in SEVEN DOORS, changed by us: 100STYLE dataset by I. Mason, S. Starke and T. Komura (CC BY 4.0), CMU Graphics Lab Motion Capture Database, Quaternius.", 20, Dim, new Vector2(0, 0), new Vector2(860, 24), new Vector2(1680, 60), TextAnchor.LowerLeft, true);
 
             var cp = setPages[2].transform;
             rowGap = 126; Row(cp, 0, "FIRE CONTROLS", "Split screen: hold right half to fire, left half to aim. Buttons: glass FIRE and AIM buttons that jump under your thumb and follow it.", new[] { "SPLIT SCREEN", "BUTTONS" }, () => Settings.Controls, v => Settings.Controls = v);

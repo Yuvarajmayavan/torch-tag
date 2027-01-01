@@ -44,8 +44,8 @@ namespace TorchTag
             rig.localRotation = Quaternion.identity; rig.localScale = Vector3.one;
             var all = new Dictionary<string, Transform>();
             foreach (var t in inst.GetComponentsInChildren<Transform>(true)) if (!all.ContainsKey(t.name)) all[t.name] = t;
-            bones = new Transform[ArmPoses.Bones.Length];
-            for (int i = 0; i < bones.Length; i++) { all.TryGetValue(ArmPoses.Bones[i], out bones[i]); if (bones[i]) bones[i].localRotation = set.hold[i]; }
+            bones = new Transform[ArmPoses.Bones.Length]; flat = new Quaternion[bones.Length];
+            for (int i = 0; i < bones.Length; i++) { all.TryGetValue(ArmPoses.Bones[i], out bones[i]); if (bones[i]) { flat[i] = bones[i].localRotation; bones[i].localRotation = set.hold[i]; } }
             foreach (var r in inst.GetComponentsInChildren<Renderer>(true))
             {
                 if (Mat) r.sharedMaterial = Mat;
@@ -85,7 +85,7 @@ namespace TorchTag
         static void Kill(Object o) { if (Application.isPlaying) Object.Destroy(o); else Object.DestroyImmediate(o); }
 
         public void Show(bool on) { if (rig.gameObject.activeSelf != on) rig.gameObject.SetActive(on); }
-        public void Shot() { trigger = 1; }
+        public void Shot() { trigger = 1; } public bool OneHand; public Vector3 HandP, HandN, HandF; public float HandC; readonly Quaternion[] flat;       // only the right hand is in the picture and holds a bomb: where the palm is, where it faces, where the fingers point, how much they close
 
         /* ---------- gun-space helpers ---------- */
         Vector3 Pos(Transform t) => holder.InverseTransformPoint(t.position);
@@ -142,6 +142,11 @@ namespace TorchTag
             if (card == null || L == null || R == null) return;
             for (int i = 0; i < bones.Length; i++) if (bones[i]) bones[i].localRotation = hold[i];
             trigger = Mathf.Max(0, trigger - dt * 11);
+            if (OneHand)
+            {
+                Solve(L, L.hold.Off(new Vector3(-.35f, -.85f, -.45f)), LPole); Solve(R, Place(R, new Palm(HandP, HandN, HandF, 0)), RPole);
+                for (int i = 0; i < 12; i++) { var b = R.finger[i]; int k = b ? System.Array.IndexOf(bones, b) : -1; if (k >= 0) b.localRotation = flat[k] * Quaternion.Euler(Bend[i % 3] * HandC, 0, 0); } return;
+            }
             if (reloadK >= 0) Reload(reloadK, empty, fall);
             else if (pump >= 0) Solve(L, L.hold.Off(new Vector3(0, 0, -.075f * PumpK(pump))), LPole);
             if (reloadK < 0 && bolt >= 0) Bolt(bolt);
