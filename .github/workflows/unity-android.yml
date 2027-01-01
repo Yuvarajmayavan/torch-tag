@@ -214,7 +214,7 @@ jobs:
           body: |
             WARDOOR for Android, 0.9.${{ github.run_number }}.
 
-            New: a second map, THE HARBOUR, twice as big as the street. And FPP or TPP: one button changes the view during the match.
+            New: people move with recorded human steps in every direction, and reload, shoot and lean like people. BOMBS: hold, look, let go. PEEK: lean out of cover and fire. A second map, THE HARBOUR, and FPP or TPP with one button.
             SEVEN DOORS is 4 against 4. Shoot an enemy, take his key, run to the door. The first team with 4 doors wins.
             Play alone, with friends on one hotspot without internet, or online with a room number.
 
